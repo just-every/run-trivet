@@ -9,6 +9,8 @@ export interface ScopedRow {
   source: Source
   interactions: number[]
   cohort: 'selected' | 'unknown' | 'outside'
+  foreign: boolean
+  accounts: string[]
   pairs: Pair[]
   notes: Set<string>
 }
@@ -63,9 +65,14 @@ function related<T>(rows: Source[], values: (row: Source) => T[]) {
 export function scope(rows: Source[], period: Period): ScopedRow[] {
   const asOf = day(period.asOf)
   const inMonth = (value: string) => value.startsWith(period.month + '-') && day(value) <= asOf
+  const clickAccounts = index(rows, row => row.click ? [row.click] : [],
+    row => suppliedPairs(row).map(pair => pair.account))
+  const accountsFor = (row: Source) => [...new Set(
+    [row.account,row.mappedAccount,...(clickAccounts.get(row.click) ?? [])].filter(Boolean),
+  )]
   const foreign = (row: Source) => {
-    const declared = [row.account,row.mappedAccount].filter(Boolean)
-    return declared.length > 0 && !declared.includes(period.account)
+    const accounts = accountsFor(row)
+    return accounts.length > 0 && !accounts.includes(period.account)
   }
   const local = rows.filter(row => !foreign(row))
   const pairs = new Map<string, Pair>()
@@ -84,7 +91,7 @@ export function scope(rows: Source[], period: Period): ScopedRow[] {
   return rows.map(source => {
     const notes = new Set<string>()
     if (foreign(source)) return {
-      source, interactions: [], cohort: 'outside', notes: new Set(['Evidence belongs to another account']), pairs: [],
+      source, interactions: [], cohort: 'outside', foreign: true, accounts: accountsFor(source), notes: new Set(['Evidence belongs to another account']), pairs: [],
     }
     const dates = source.interaction ? [source.interaction] : dated(source)
     const selected = dates.filter(inMonth)
@@ -106,7 +113,7 @@ export function scope(rows: Source[], period: Period): ScopedRow[] {
     if (source.click && !exact.length) notes.add('Missing click mapping')
     const needsAssociation = exact.length ? !source.interaction : !source.click
     const nearby = needsAssociation ? campaignEvidence(source) : []
-    return { source, interactions: selected.map(day), cohort, notes, pairs: [...new Set([...exact, ...nearby])] }
+    return { source, interactions: selected.map(day), cohort, foreign: false, accounts: accountsFor(source), notes, pairs: [...new Set([...exact, ...nearby])] }
   })
 }
 

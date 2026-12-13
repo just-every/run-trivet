@@ -20,7 +20,7 @@ export function renderReport({ id, report, recorded, actor }: Decision, input: S
   <p class="lede">${escape(p.month)} · ${escape(p.currency)} · Account ${escape(p.account)} · Sales through ${escape(p.asOf)}</p>
   <section class="metrics">
   ${metric(history.incompleteSpend ? 'Known campaign spend' : 'Campaign spend',money(history.spend),money(report.unmatchedSpend)+' without qualified matches')}
-  ${metric('Qualified leads',String(sum('qualified')),sum('won')+' won deals')}
+  ${metric('Qualified leads',String(sum('qualified')),sum('won')+' won deals'+ (evidence.withheldQualified?.length ? ' · '+evidence.withheldQualified.length+' qualified withheld' : ''))}
   ${metric('Matched receipts',money(matched),!evidence.exceptions?.some(item => item.kind==='net') && all > 0 && matched >= 0 && matched <= all ? (100*matched/all).toFixed(1)+'% of known net cash' : 'Net coverage unavailable')}
   </section>
   <section class="callout"><h2>Why this decision</h2>
@@ -34,6 +34,8 @@ export function renderReport({ id, report, recorded, actor }: Decision, input: S
   <p>Return divides matched net by campaign spend. A dash means unavailable. Missing evidence can hide sales.</p>
   <h2>Unmatched business</h2>
   ${evidence.unresolved.map(({currency,totals:t}) => `<p>${escape(currency)} · ${money(t.net,currency)} net · ${money(t.booked,currency)} booked · ${t.qualified} qualified · ${t.won} won</p>`).join('') || '<p>No unresolved totals in the supplied records.</p>'}
+  ${details('Withheld qualified contacts', (evidence.withheldQualified ?? []).map(item =>
+    `Records ${item.rows.join(', ')} · ${item.reason}`))}
   ${details('Withheld amounts', (evidence.exceptions ?? []).map(item =>
     `Records ${item.rows.join(', ')} · ${item.reason} · ${item.amounts.map(({currency,micros}) =>
       currency ? money(micros,currency) : String(micros / 1e6) + ' (currency unknown)').join(' or ') || 'Amount unavailable'}`))}

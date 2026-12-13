@@ -29,7 +29,7 @@ itself. Applied migrations never change; schema changes go in new numbered files
 
 [take-update](https://github.com/runeditrun/agent-harness/blob/main/skills/take-update/SKILL.md) merges a release;
 a pin move is `node /path/to/base/foundation/pin-move.mjs --to VERSION`, then regenerate the source lock last.
-Ad reports and sales evidence come in at `/app`; [backup-and-restore](https://github.com/runeditrun/agent-harness/blob/main/skills/backup-and-restore/SKILL.md).
+Import ad reports and sales evidence at `/app`. Follow the [operations guide](OPERATIONS.md) for local archives and hosted recovery.
 
 <!-- The sections above are Base's, regenerated from Base's foundation/template/AGENTS.md. Everything below is this seed's own and is kept as it is. -->
 

@@ -40,17 +40,19 @@ export function reconcileHistory(input: Submission, table: string[][]): HistoryS
   const campaigns: Spend[] = []
   const overlaps: Overlap[] = []
   const dailyCosts = new Map<string, (number | null)[]>()
+  let incompleteSelectedCost = false
   for (const [campaign, rows] of grouped(active.filter(row => !row.total), row => row.campaign)) {
     const byDate = grouped(rows, row => row.day ?? '')
     const dailyDates = dates.filter(day => byDate.has(day))
     const missingDates = dates.filter(day => !byDate.has(day))
-    const daily = totals(dailyDates.map(day => {
+    const days = dailyDates.map(day => {
       const metrics = rollup(byDate.get(day)!, `Campaign ${campaign} on ${day}`, findings)
       const costs = dailyCosts.get(day) ?? []
-      costs.push(metrics.cost)
+      costs.push(metrics.costIncomplete ? null : metrics.cost)
       dailyCosts.set(day, costs)
       return metrics
-    }))
+    })
+    const daily = totals(days)
     const monthlyRows = byDate.get('')
     const monthly = monthlyRows && rollup(monthlyRows, `Campaign ${campaign} in ${input.month}`, findings)
     const dominated = monthly && metricNames.every(field => {
@@ -82,6 +84,7 @@ export function reconcileHistory(input: Submission, table: string[][]): HistoryS
       findings.push(`Campaign ${campaign} has no daily figures for ${missingDates.join(', ')}.`)
     }
     const selected = monthSelected ?? daily
+    if (monthSelected ? monthSelected.costIncomplete : days.some(day => day.costIncomplete)) incompleteSelectedCost = true
     const latest = [...rows].sort(newer).reverse().find(row => row.name)
     campaigns.push({
       campaign, name: latest?.name ?? campaign, grain, missingDays: missingDates,
@@ -90,7 +93,7 @@ export function reconcileHistory(input: Submission, table: string[][]): HistoryS
     })
   }
 
-  const incompleteSpend = campaigns.some(campaign => campaign.cost === null) ||
+  const incompleteSpend = incompleteSelectedCost || campaigns.some(campaign => campaign.cost === null) ||
     findings.some(finding => /was excluded|ambiguous/.test(finding) &&
       !/after the as-of date|customer differs|outside the selected month/.test(finding))
   const spend = sum(campaigns.map(campaign => campaign.cost ?? 0), 'cost')

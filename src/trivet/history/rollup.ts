@@ -146,7 +146,7 @@ function groupMetrics(rows: SourceRow[], label: string, findings: string[]): Met
   }
 }
 
-export function rollup(rows: ActiveRow[], label: string, findings: string[]): Metrics {
+export function rollup(rows: ActiveRow[], label: string, findings: string[]): Metrics & { costIncomplete: boolean } {
   const groups = grouped(rows, row => row.groupKey)
   const campaign = groups.get('')
   const groupTotals = [...groups].flatMap(([id, group]) => id ? [groupMetrics(group, `${label} ad group ${id.slice(id.indexOf(':') + 1)}`, findings)] : [])
@@ -161,11 +161,12 @@ export function rollup(rows: ActiveRow[], label: string, findings: string[]): Me
       }
     }
   }
-  if (base?.cost == null && (!groupTotals.length || groupTotals.some(group => group.cost === null))) {
+  const costIncomplete = base?.cost == null && (!groupTotals.length || groupTotals.some(group => group.cost === null))
+  if (costIncomplete) {
     findings.push(`${label} has incomplete cost in rows ${rows.map(row => row.row).join(', ')}.`)
   }
   return {
-    cost: base?.cost ?? fallback.cost, clicks: base?.clicks ?? fallback.clicks,
+    costIncomplete, cost: base?.cost ?? fallback.cost, clicks: base?.clicks ?? fallback.clicks,
     impressions: base?.impressions ?? fallback.impressions, conversions: base?.conversions ?? fallback.conversions,
   }
 }

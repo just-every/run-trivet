@@ -68,6 +68,7 @@ export interface ValueException {
 
 export interface Evidence {
   exceptions?: ValueException[]
+  withheldQualified?: { rows: number[]; reason: string }[]
   matches: Match[]
   attributed: { campaign: string; totals: Outcomes }[]
   unresolved: { currency: string; totals: Outcomes }[]

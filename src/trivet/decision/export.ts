@@ -9,7 +9,7 @@ const columns = [
   'matched_booked_micros', 'unresolved_booked_micros', 'booked_coverage',
   'matched_net_micros', 'unresolved_net_micros', 'net_coverage',
   'cost_per_qualified_micros', 'matched_return_on_spend',
-  'history_rows', 'evidence_rows', 'spend_grain', 'missing_spend_days',
+  'history_rows', 'evidence_rows', 'spend_grain', 'missing_spend_days', 'withheld_qualified',
 ] as const
 
 type Cell = string | number | bigint | null
@@ -43,7 +43,8 @@ export function comparisonCsv({ id, actor, recorded, report }: Decision): string
   rows.push({
     record_type: 'qualified_coverage', matched_qualified: data.matchedQualified,
     unresolved_qualified: data.unresolvedQualified,
-    qualified_coverage: share(BigInt(data.matchedQualified), BigInt(data.unresolvedQualified)),
+    withheld_qualified: evidence.withheldQualified?.length ?? 0,
+    qualified_coverage: evidence.withheldQualified?.length ? null : share(BigInt(data.matchedQualified), BigInt(data.unresolvedQualified)),
   })
   for (const [currency, { matched, unresolved }] of data.values) {
     rows.push({
@@ -86,6 +87,9 @@ export function comparisonCsv({ id, actor, recorded, report }: Decision): string
       })
     }
   }
+  for (const item of evidence.withheldQualified ?? []) rows.push({
+    record_type: 'withheld_qualification', value: item.reason, evidence_rows: item.rows.join(' '), withheld_qualified: 1,
+  })
   for (const item of evidence.exceptions ?? []) {
     const choices = item.amounts.length ? item.amounts : [{currency:null,micros:null}]
     for (const {currency,micros} of choices) rows.push({

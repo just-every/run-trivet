@@ -17,8 +17,8 @@ export function compare(period: Period, history: History, evidence: Evidence): R
       won: outcome?.totals.won ?? 0,
       booked: native?.booked ?? 0,
       net,
-      costPerQualified: qualified > 0 && spend.cost !== null ? Math.round(spend.cost / qualified) : null,
-      returnOnSpend: !spend.cost || !data.completeCash || (outcome && !native) ? null : net / spend.cost,
+      costPerQualified: qualified > 0 && spend.cost !== null && !history.incompleteSpend && !evidence.withheldQualified?.length ? Math.round(spend.cost / qualified) : null,
+      returnOnSpend: !spend.cost || history.incompleteSpend || !data.completeCash || (outcome && !native) ? null : net / spend.cost,
     }
   })
   const unmatchedSpend = campaigns.reduce(

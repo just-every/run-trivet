@@ -67,7 +67,8 @@ function safeTotal(value: bigint): number {
 export function reconcileRows(period: Period, history: History, grid: string[][]): Evidence {
   const { rows, finding } = readSource(grid)
   const exceptions: NonNullable<Evidence['exceptions']> = []
-  const result: Evidence = { exceptions, matches: [], attributed: [], unresolved: [], findings: finding ? [finding] : [] }
+  const withheldQualified: NonNullable<Evidence['withheldQualified']> = []
+  const result: Evidence = { exceptions, withheldQualified, matches: [], attributed: [], unresolved: [], findings: finding ? [finding] : [] }
   const currency = period.currency.toUpperCase()
   const asOf = day(period.asOf)
   if (!period.account || !Number.isFinite(day(period.month + '-01')) || !Number.isFinite(asOf) ||
@@ -79,9 +80,17 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
   const campaigns = new Set(history.campaigns.map(item => item.campaign))
   const normalized = { ...period, account: accountId(period.account) }
   const scoped = scope(rows, normalized)
-  const sameAccount = scoped.filter(row => !row.notes.has('Evidence belongs to another account'))
+  const sameAccount = scoped.filter(row => !row.foreign)
   const groupsInPeriod = (key: 'contact' | 'deal' | 'receipt', ...data: (keyof Source)[]) =>
-    groups(sameAccount, key, ...data).filter(group => group.some(row => row.cohort !== 'outside'))
+    groups(scoped, key, ...data).filter(group => group.some(row => row.cohort !== 'outside') &&
+      (!group.some(row => row.foreign) || hasAccount(group)))
+  const accountConflict = (rows: ScopedRow[]) => rows.some(row =>
+    row.accounts.some(account => account !== normalized.account) ||
+    row.pairs.some(pair => pair.account !== normalized.account))
+  const hasAccount = (rows: ScopedRow[]) => rows.some(row =>
+    row.accounts.includes(normalized.account) || row.pairs.some(pair => pair.account === normalized.account))
+  const scopeIssue = (rows: ScopedRow[]) => accountConflict(rows) ? 'associated with competing advertising accounts'
+    : conflict(rows) ? 'associated with competing interaction months' : ''
   const conflict = (rows: ScopedRow[]) => rows.some(row =>
     row.cohort === 'outside' || row.notes.has('Conflicting interaction cohorts'))
   for (const row of sameAccount) {
@@ -118,23 +127,27 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
   }
 
   for (const rows of groupsInPeriod('contact', 'qualified')) {
-    if (conflict(rows)) {
-      for (const row of rows) row.notes.add('Contact is associated with competing interaction months')
+    const issue = scopeIssue(rows)
+    const qualified = stage(rows, 'qualified', period)
+    if (issue && qualified) {
+      const reason = 'Qualified contact is ' + issue
+      for (const row of rows) row.notes.add(reason)
+      withheldQualified.push({rows:rows.map(row => row.source.row), reason})
       continue
     }
-    const qualified = stage(rows, 'qualified', period)
     if (qualified) credit(rows, qualified.row, 'qualified', 1, currency, qualified.reason)
   }
   for (const rows of groupsInPeriod('deal', 'won', 'booked')) {
-    if (conflict(rows)) {
-      if (rows.some(row => row.source.booked)) withhold(exceptions,rows,'booked','Deal is associated with competing interaction months')
-      else for (const row of rows) row.notes.add('Deal is associated with competing interaction months')
+    const issue = scopeIssue(rows)
+    const won = stage(rows, 'won', period)
+    if (issue) {
+      if (won || rows.some(row => row.source.booked)) withhold(exceptions,rows,'booked','Deal is ' + issue)
       continue
     }
-    const won = stage(rows, 'won', period)
     const booked = money(rows, 'booked', exceptions)
     if (won) credit(rows, won.row, 'won', 1, currency, won.reason)
     if (won && booked) credit(rows, booked.row, 'booked', booked.amount, booked.currency, won.reason)
+    if (won && rows.every(row => !row.source.booked)) withhold(exceptions,rows,'booked','Missing booked amount for a won deal')
     if (!won && booked && !rows.some(row => day(row.source.won) > asOf))
       withhold(exceptions, rows, 'booked', 'Booked value requires an eligible won date')
   }
@@ -145,8 +158,18 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
       for (const { row } of dated) row.notes.add('Payment date after the as-of date')
       continue
     }
-    if (conflict(rows)) {
-      withhold(exceptions,rows,'amount','Receipt is associated with competing interaction months')
+    const issue = scopeIssue(rows)
+    if (issue) {
+      withhold(exceptions,rows,'amount','Receipt is ' + issue)
+      continue
+    }
+    if (!hasAccount(rows)) {
+      withhold(exceptions,rows,'amount','Receipt has no confirmed advertising account')
+      continue
+    }
+    if (!rows.some(row => row.cohort === 'selected') || rows.some(row =>
+      row.source.interaction && !Number.isFinite(day(row.source.interaction)))) {
+      withhold(exceptions,rows,'amount','Receipt has no confirmed interaction month')
       continue
     }
     const cash = money(rows, 'amount', exceptions)
@@ -163,8 +186,8 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
       withhold(exceptions,rows,'amount','Conflicting payment dates for the same ID')
       continue
     }
-    const before = dated.some(({ row, date }) =>
-      row.interactions.some(interaction => date < interaction))
+    const before = dated.some(({ date }) =>
+      rows.some(row => row.interactions.some(interaction => date < interaction)))
     if (before) {
       withhold(exceptions,rows,'amount','Payment before a possible interaction')
       continue
@@ -174,6 +197,10 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
 
   for (const row of scoped) {
     const { source, notes } = row
+    if (row.foreign) {
+      result.findings.push('Evidence CSV record ' + source.row + ' — Evidence belongs to another account')
+      continue
+    }
     const entries = credits.get(row)
     if (!entries && row.cohort !== 'outside' && (source.contact || source.deal || source.receipt || source.click)) {
       const { reason } = attribution([row], normalized.account, campaigns)

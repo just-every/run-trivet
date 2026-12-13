@@ -147,7 +147,10 @@ export function readRows(input: Period, table: string[][], findings: string[]): 
       }
       const month = monthValue.slice(0, 7) || day?.slice(0, 7) || input.month
       if (day && !day.startsWith(month)) throw new Error('Day and Month disagree')
-      if (month !== input.month) throw new Error(`period ${month} is outside ${input.month}`)
+      if (month !== input.month) {
+        findings.push(`Row ${row} belongs to a different reporting month (${month}).`)
+        continue
+      }
       const extracted = get('extracted') || input.extracted
       if (!date(extracted)) throw new Error('invalid extraction date')
       if (extracted > input.asOf) throw new Error('extraction is after the as-of date')

@@ -30,7 +30,7 @@ export function decisionReasons(
 ): string[] {
   const { matchedQualified, unresolvedQualified } = data
   const reasons = [
-    `Qualified-lead coverage by count: ${describeShare(BigInt(matchedQualified), BigInt(unresolvedQualified))}.`,
+    `Qualified-lead coverage by count: ${describeShare(BigInt(matchedQualified), BigInt(unresolvedQualified), !evidence.withheldQualified?.length)}.`,
     `Spend without a matched qualified lead: ${unmatchedSpend} of ${history.spend} ${period.currency} micros imported.`,
     `Provider spend control: ${period.controlMicros} ${period.currency} micros, with a control-minus-imported variance of ${history.variance}.`,
     `Cohort basis: ${period.month} spend in ${period.timeZone}, a ${period.windowDays}-day window, and evidence as of ${period.asOf}.`,
@@ -43,6 +43,8 @@ export function decisionReasons(
     )
   }
 
+  if (evidence.withheldQualified?.length)
+    reasons.push(`${evidence.withheldQualified.length} qualified contacts have competing attribution. Cost per qualified lead is unavailable until resolved.`)
   if (history.incompleteSpend) reasons.push('Some campaign costs are unavailable. Spend totals include the amounts that could be read.')
   if (evidence.exceptions?.length) reasons.push('Resolve withheld amounts before relying on coverage or return.')
   reasons.push(dates.immature
