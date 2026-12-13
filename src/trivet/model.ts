@@ -1,0 +1,89 @@
+// One report is a dated snapshot for one ad account. Money uses integer millionths
+// of the named currency, including refunds (negative). Dates are YYYY-MM-DD.
+export interface Period {
+  account: string
+  month: string // YYYY-MM in the source time zone
+  currency: string
+  timeZone: string
+  extracted: string
+  asOf: string
+  windowDays: number
+  qualification: string // definition and version
+  controlMicros: number // provider account spend total
+}
+
+export interface Submission extends Period {
+  historyCsv: string
+  evidenceCsv: string
+}
+
+export interface Spend {
+  campaign: string
+  name: string
+  cost: number
+  clicks: number | null
+  impressions: number | null
+  conversions: number | null
+  rows: number[] // source row numbers
+  grain: 'monthly' | 'daily'
+  missingDays: string[]
+}
+
+export interface History {
+  campaigns: Spend[]
+  spend: number
+  variance: number // control less imported
+  findings: string[]
+}
+
+export interface Match {
+  contact: string
+  deal: string
+  receipt: string
+  click: string
+  campaign: string | null
+  reason: string | null
+  qualified: boolean
+  won: boolean
+  booked: number
+  net: number
+  currency: string
+  row: number
+}
+
+export interface Outcomes {
+  qualified: number
+  won: number
+  booked: number
+  net: number
+}
+
+export interface Evidence {
+  matches: Match[]
+  attributed: { campaign: string; totals: Outcomes }[]
+  unresolved: { currency: string; totals: Outcomes }[]
+  findings: string[]
+}
+
+export interface Comparison extends Spend, Outcomes {
+  costPerQualified: number | null
+  returnOnSpend: number | null
+}
+
+export interface Report {
+  period: Period
+  history: History
+  evidence: Evidence
+  campaigns: Comparison[]
+  unmatchedSpend: number // campaigns without any qualified match
+  recommendation: string
+  reasons: string[]
+  revisit: string
+}
+
+export interface Decision {
+  id: string
+  recorded: string
+  actor: string
+  report: Report
+}
