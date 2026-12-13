@@ -8,14 +8,30 @@ The primary journey: The company's agent retrieves past spend and sales records,
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 0 | 10 | 0 | 10 |
+| Core | 1 | 10 | 0 | 11 |
 | Agent surface | 0 | 1 | 0 | 1 |
 | Later | 0 | 0 | 2 | 2 |
-| Full target | 0 | 11 | 2 | 13 |
+| Full target | 1 | 11 | 2 | 14 |
 
-Judged from the code and tests at commit `806121431497` (2026-12-13). The historical comparison runs without ad-network credentials. Preparation and readback tools use supplied account observations. Field proof register: 0 rows; 0 passed, 0 failed, 0 not run.
+Judged from the code and tests at commit `de97357ded9d` (2026-12-13). The historical comparison runs without ad-network credentials. Preparation and readback tools use supplied account observations. Field proof register: 0 rows; 0 passed, 0 failed, 0 not run.
 
 ## Core
+
+### Core · Historical comparison
+
+#### ADS-CLOSE-001 — Reconcile a closed month from exports
+
+Core · published · **done**
+
+**Requirement.** An owner or administrator can compare one closed month of Google Ads spend with supplied first-party sales and payment records, trace matched business and unresolved evidence, and save a recommendation without new spend.
+
+**Acceptance.**
+
+1. Supply a monthly campaign export and an independent account spend total with dated, scoped sales evidence. Open the campaign comparison and trace the control difference, qualified leads, and matched and unresolved net receipts to their source rows.
+2. Save the recommendation, revise the sales evidence, then reopen both decisions with their separate figures. Export the comparison. The workflow needs no ad-network credentials and performs no provider writes.
+
+**Evidence.** `tests/workspace.mjs` and `tests/comparison.test.mjs`
+**Gap.** None.
 
 ### Core
 

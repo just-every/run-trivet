@@ -1,6 +1,6 @@
 # Trivet target product contract
 
-Paid advertising by Run Edit Run. These requirements describe the target. See Status for delivered capabilities.
+Paid advertising by Run Edit Run. The published clause describes the workflow available in this edition. The target clauses describe the wider product.
 
 ## Product target
 
@@ -22,6 +22,21 @@ The primary journey: The company's agent retrieves past spend and sales records,
 The agent researches the destination and terms, obtains evidence, executes permitted work under existing policy and Pause, checks the result independently and follows up. It solves missing tooling through permitted routes. It skips banned promotion. If original human writing is required it supplies sources alone. Only an actual restriction can reserve an otherwise permitted act to a person. Prepare all allowed material, explain that one act and the restriction, continue independent work, resume from observed state and verify. Never enter a person's password or second factor.
 
 Shared duties in [BASELINE.md](BASELINE.md) apply. The clauses below describe what Trivet adds.
+
+## Published clauses
+
+- `ADS-CLOSE-001`: *Tier:* Core
+
+### Core · Historical comparison
+
+#### ADS-CLOSE-001 — Reconcile a closed month from exports
+
+**Requirement.** An owner or administrator can compare one closed month of Google Ads spend with supplied first-party sales and payment records, trace matched business and unresolved evidence, and save a recommendation without new spend.
+
+**Acceptance.**
+
+1. Supply a monthly campaign export and an independent account spend total with dated, scoped sales evidence. Open the campaign comparison and trace the control difference, qualified leads, and matched and unresolved net receipts to their source rows.
+2. Save the recommendation, revise the sales evidence, then reopen both decisions with their separate figures. Export the comparison. The workflow needs no ad-network credentials and performs no provider writes.
 
 ## Target clauses
 
@@ -222,16 +237,17 @@ Vane or another analytics product measures site activity. CRM and billing tools 
 
 ## Status
 
-Judged from the code and tests at commit `806121431497` (2026-12-13). The historical comparison runs without ad-network credentials. Preparation and readback tools use supplied account observations.
+Judged from the code and tests at commit `de97357ded9d` (2026-12-13). The historical comparison runs without ad-network credentials. Preparation and readback tools use supplied account observations.
 
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Published | 0 | 0 | 0 | 0 |
+| Published | 1 | 0 | 0 | 1 |
 | Target and push further | 0 | 11 | 2 | 13 |
-| All | 0 | 11 | 2 | 13 |
+| All | 1 | 11 | 2 | 14 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
+| `ADS-CLOSE-001` | Reconcile a closed month from exports | published | done | `tests/workspace.mjs` and `tests/comparison.test.mjs` | |
 | `ADS-HISTORY-001` | Recover account and campaign history | target | partial | `tests/history.test.mjs` | Live reporting transport remains to be connected. |
 | `ADS-EVIDENCE-001` | Match qualified leads and net receipts | target | partial | `tests/evidence.test.mjs` | Evidence removal recomputes a supplied source. Installation-wide erasure and connected import remain open. |
 | `ADS-DECISION-001` | Decide which spend merits another test | target | partial | `tests/comparison.test.mjs` and `tests/decision.test.mjs` | The initial journey records a no-spend recommendation. Live follow-through remains open. |
