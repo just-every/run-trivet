@@ -2325,7 +2325,7 @@
       "executable": false
     },
     "tests/workspace.mjs": {
-      "sha256": "8afdeecd64818154b5196055fde126bc18fc6489cbbed4dfdc131405f7edaea2",
+      "sha256": "88b20fe864ec24981b11a4dba28ea7ebdd624d88a283e1eb1bed4793c4168ef1",
       "executable": false
     },
     "tsconfig.json": {
