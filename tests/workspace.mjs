@@ -28,7 +28,7 @@ try {
     maxRedirects:0,headers:{origin},
     data:{token:claimToken,displayName:'Analyst',returnTo:'/app'},
   })
-  assert.equal(response.status(),303)
+  assert.equal(response.status(),303, response.ok() ? undefined : 'Signed claim status ' + response.status() + ' ' + (await response.json().catch(() => ({}))).error)
   await page.goto(origin+response.headers().location)
   assert.equal(new URL(page.url()).pathname,'/app')
   await page.setViewportSize({width:1440,height:940})

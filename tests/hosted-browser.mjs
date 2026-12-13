@@ -21,7 +21,7 @@ export async function serveBrowser(hosted) {
       if (headers.get('origin') === local) headers.set('origin',hosted.origin)
       const method = request.method
       const body = ['GET','HEAD'].includes(method) ? undefined : await Array.fromAsync(request).then(chunks => Buffer.concat(chunks))
-      const result = await hosted.fetch(url.pathname.slice(1)+url.search,{method,headers,body})
+      const result = await hosted.fetch(url.pathname.slice(1)+url.search,{method,headers:Object.fromEntries(headers),body})
       const output = Object.fromEntries(result.headers)
       const cookies = result.headers.getSetCookie()
       delete output['content-encoding']
