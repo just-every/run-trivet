@@ -9,7 +9,8 @@ nav { min-height:80px }
 nav a { text-decoration:none; font-weight:550 }
 .brand { gap:10px; font-size:25px; font-weight:700; letter-spacing:-.04em; margin-right:auto }
 main { padding:52px 0 84px }
-.kicker { color:#92401d; font-size:.83rem; text-transform:uppercase; letter-spacing:.12em; font-weight:650 }
+.workspace-links { display:flex; flex-wrap:wrap; gap:8px 24px; margin-bottom:24px; font-weight:600 }
+.rationale { white-space:pre-wrap; max-width:72ch; font-size:1.1rem }
 h1,h2,legend { letter-spacing:-.035em; line-height:1.1 }
 h1 { max-width:24ch; font-size:clamp(2.1rem,4.3vw,3.7rem); margin:14px 0; text-wrap:balance }
 h2,legend { font-size:1.45rem; font-weight:600 }

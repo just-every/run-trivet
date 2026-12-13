@@ -1,3 +1,4 @@
+import { proposal } from './budget/proposal.ts'
 import { allocate } from './budget/allocate.ts'
 import { balance } from './budget/balance.ts'
 import { plan } from './budget/plan.ts'
@@ -14,7 +15,11 @@ const operations = {
 
 export function runBudget(input: unknown): unknown {
   try {
-    const v = object(input, ['op', 'state', ...Object.values(operations).flat()])
+    const v = object(input, ['op', 'proposal', 'state', ...Object.values(operations).flat()])
+    if (v.op === 'propose') {
+      object(v, ['op','proposal'])
+      return {ok:true, proposal:proposal(v.proposal)}
+    }
     const op = oneOf(v.op, ['plan', 'allocate', 'suggestBoost', 'reconcileBoost'], 'op')
     object(v, ['op', 'state', ...operations[op]])
     const state = readState(v.state)

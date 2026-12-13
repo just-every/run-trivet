@@ -1,0 +1,61 @@
+import { ToolRefusal, type ToolContext } from '../../modules/agent-door/index.ts'
+import { retire } from '../../modules/agent-door/retired-refs.ts'
+import type { Proposal } from './proposal.ts'
+
+export type Draft = {
+  id:string; previousId:string|null; revision:number; recorded:string; actor:string; proposal:Proposal
+}
+
+export async function draftId(ctx: ToolContext, key: string) {
+  const intent = JSON.stringify(['trivet.budget.save',ctx.person.id,ctx.agent.id,key])
+  const bytes = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(intent))
+  return Array.from(new Uint8Array(bytes),n => n.toString(16).padStart(2,'0')).join('')
+}
+
+export async function loadDraft(db: D1Database, id: string): Promise<Draft|null> {
+  const row = await db.prepare(`SELECT id,previous_id AS previousId,revision,recorded,actor,proposal
+    FROM trivet_budget_drafts WHERE id=?`).bind(id).first<Omit<Draft,'proposal'> & {proposal:string}>()
+  return row && {...row,proposal:JSON.parse(row.proposal)}
+}
+
+export async function recentDrafts(db: D1Database) {
+  return (await db.prepare(`SELECT id,revision,recorded,actor,json_extract(proposal,'$.month') AS month
+    FROM trivet_budget_drafts ORDER BY rowid DESC LIMIT 50`)
+    .all<Pick<Draft,'id'|'revision'|'recorded'|'actor'> & {month:string}>()).results
+}
+
+export async function saveDraft(ctx: ToolContext, proposal: Proposal, previousId: string|null) {
+  if (!ctx.idempotencyKey) throw new ToolRefusal('idempotency_key_required')
+  const id = await draftId(ctx,ctx.idempotencyKey)
+  const {db,actor,person} = ctx
+  const recorded = new Date(ctx.now()).toISOString()
+  const data = JSON.stringify(proposal)
+  const uri = 'trivet://budget/' + id
+  const eventId = 'trivet-budget-' + id
+  const event = await retire(db,{id:eventId,type:'budget.saved',uri,actor:{kind:'agent',...actor},at:recorded})
+  // The predecessor is the revision token. A unique successor prevents a
+  // second editor (including a delayed approval) from branching a stale draft.
+  await db.batch([
+    db.prepare(`INSERT INTO trivet_budget_drafts(id,previous_id,revision,recorded,actor,actor_id,proposal)
+      SELECT ?,?,coalesce(parent.revision,0)+1,?,?,?,?
+      FROM (SELECT 1) LEFT JOIN trivet_budget_drafts parent ON parent.id=?
+      WHERE (? IS NULL OR (parent.id IS NOT NULL AND json_extract(parent.proposal,'$.month')=?))
+        AND EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND status='active' AND role IN ('owner','admin'))
+        AND NOT EXISTS(SELECT 1 FROM agent_door_state WHERE id=1
+          AND (local_paused=1 OR json_extract(envelope,'$.paused')=1))
+        AND (? IS NULL OR EXISTS(SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=0))
+      ON CONFLICT DO NOTHING`)
+      .bind(id,previousId,recorded,actor.label,person.id,data,previousId,previousId,proposal.month,person.id,ctx.consent ?? null),
+    db.prepare(`INSERT INTO agent_door_events(id,uri,event) SELECT ?,?,${event.sql}
+      WHERE EXISTS(SELECT 1 FROM trivet_budget_drafts WHERE id=? AND proposal=? AND previous_id IS ?)
+      ON CONFLICT(id) DO NOTHING`).bind(eventId,uri,event.value,id,data,previousId),
+  ])
+  const saved = await loadDraft(db,id)
+  if (!saved) {
+    if (await db.prepare(`SELECT 1 FROM agent_door_state WHERE id=1
+      AND (local_paused=1 OR json_extract(envelope,'$.paused')=1)`).first()) throw new ToolRefusal('agents_paused')
+    throw new ToolRefusal(previousId ? 'revision_conflict' : 'forbidden')
+  }
+  if (saved.previousId !== previousId || JSON.stringify(saved.proposal) !== data) throw new ToolRefusal('idempotency_conflict')
+  return {id,revision:saved.revision,url:ctx.origin+'/app?budget='+id,providerWrites:0}
+}

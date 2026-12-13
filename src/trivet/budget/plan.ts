@@ -22,16 +22,16 @@ export function plan(state: State, asOf: string, staleAfterDays: number) {
     return { refreshedOn, ageDays, stale: ageDays > staleAfterDays }
   }
 
-  function pace(spend: Spend, plannedMicros: number, commitmentMicros: number) {
+  function pace(spend: Spend, plannedMicros: number, commitmentMicros: number | null) {
     const covered = spend ? daysBetween(start, spend.through) + 1 : 0
     const lagDays = elapsed - covered
     const reported = spend ? source(spend.refreshedOn) : null
     const runRateMicros = spend ? scale(spend.micros, days, covered) : null
     const projectedMicros = runRateMicros === null || covered === days
-      ? runRateMicros : Math.max(commitmentMicros, runRateMicros)
+      ? runRateMicros : Math.max(commitmentMicros ?? 0, runRateMicros)
     return {
       plannedMicros, plannedToDateMicros: scale(plannedMicros, elapsed, days),
-      spendToDateMicros: spend?.micros ?? 0,
+      spendToDateMicros: spend?.micros ?? null,
       projectedMicros, knownProjectedMicros: projectedMicros ?? commitmentMicros,
       measuredThrough: spend?.through ?? null, lagDays,
       source: reported && { ...reported, stale: reported.stale || lagDays > staleAfterDays },
@@ -40,7 +40,7 @@ export function plan(state: State, asOf: string, staleAfterDays: number) {
 
   const accounts = state.accounts.map((a, index) => {
     const campaigns = a.campaigns.map(c => ({
-      id: c.id, type: c.type, billing: c.billing, budgetId: c.budgetId, ...pace(c.spend, c.allocationMicros, 0),
+      id: c.id, type: c.type, billing: c.billing, budgetId: c.budgetId, ...pace(c.spend, c.allocationMicros, null),
     }))
     const boosts = a.boosts.map(b => {
       const lastReceipt = b.receipts.at(-1) ?? null
@@ -82,15 +82,19 @@ export function plan(state: State, asOf: string, staleAfterDays: number) {
   }
 }
 
-type Projection = { spendToDateMicros: number; projectedMicros: number | null; knownProjectedMicros: number }
+type Projection = { spendToDateMicros: number | null; projectedMicros: number | null; knownProjectedMicros: number | null }
 
 function projection(items: Projection[], limitMicros: number) {
-  const spendToDateMicros = sum(items.map(item => item.spendToDateMicros))
-  const knownProjectedMicros = sum(items.map(item => item.knownProjectedMicros))
+  function observed(field: keyof Projection) {
+    const values = items.map(item => item[field]).filter(value => value !== null)
+    return values.length ? sum(values) : null
+  }
+  const spendToDateMicros = observed('spendToDateMicros')
+  const knownProjectedMicros = observed('knownProjectedMicros')
   const projectedMicros = items.every(item => item.projectedMicros !== null) ? knownProjectedMicros : null
   return {
     spendToDateMicros, knownProjectedMicros, projectedMicros,
-    projectedOverrunMicros: knownProjectedMicros > limitMicros || projectedMicros !== null
+    projectedOverrunMicros: knownProjectedMicros !== null && (knownProjectedMicros > limitMicros || projectedMicros !== null)
       ? Math.max(0, knownProjectedMicros - limitMicros) : null,
   }
 }
@@ -103,6 +107,6 @@ function driver(
   return {
     provider: account.provider, account: account.id, kind, id: item.id,
     plannedMicros: item.plannedMicros, projectedMicros: item.projectedMicros,
-    abovePlanMicros: item.knownProjectedMicros - item.plannedMicros,
+    abovePlanMicros: item.knownProjectedMicros === null ? 0 : item.knownProjectedMicros - item.plannedMicros,
   }
 }

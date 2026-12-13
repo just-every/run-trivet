@@ -13,6 +13,10 @@ pnpm exec rer dev
 
 Open the private sign-in link printed by the command on this computer. Keep it out of logs and shared messages. Stop the local installation with `pnpm exec rer dev --stop`. For the offline deployment plan, backup and recovery see [Operations](OPERATIONS.md).
 
+## Before the first campaign
+
+Ask your [paired agent](docs/agents.md#save-a-first-budget) to propose a monthly budget and save its reasons. A proposal can recommend zero new spend even when past activity is unknown. Sign in at `/app` and open **Budget drafts** to review the amount, author and earlier revisions. Saving a proposal never starts an ad or authorises a payment.
+
 ## Reconcile a month
 
 An authorised agent can use the [agent tools](docs/agents.md) for this entire job. Owners and administrators can also open **New comparison** at `/app`.

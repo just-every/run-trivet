@@ -156,6 +156,12 @@
       "name": "0025_decision_actor.sql",
       "sha256": "1e13d873adb257ae32ba583c600abd214aad8f3d6f197422510da02aeb28f22e",
       "sql": "ALTER TABLE trivet_decisions ADD COLUMN actor_id TEXT;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0026_budget_drafts.sql",
+      "sha256": "f8c63e196aaf4b236fd04d86baf9b50da6a4408d7cf17e0448f4b800a1266b3d",
+      "sql": "CREATE TABLE trivet_budget_drafts (\n  id TEXT PRIMARY KEY,\n  previous_id TEXT UNIQUE,\n  revision INTEGER NOT NULL CHECK(revision > 0),\n  recorded TEXT NOT NULL,\n  actor TEXT NOT NULL,\n  actor_id TEXT NOT NULL,\n  proposal TEXT NOT NULL CHECK(json_valid(proposal))\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

@@ -1,7 +1,7 @@
 {
-  "version": "0.1.0",
-  "previousVersion": null,
-  "publicReleaseNotes": "Trivet compares a closed month of Google Ads spend with qualified business and records a recommendation without new spend.",
+  "version": "0.1.1",
+  "previousVersion": "0.1.0",
+  "publicReleaseNotes": "Save and reopen private budget proposals before the first campaign. Ordinary planning now uses planning:read. Transfer import and restore move to trivet.transfer.ingest with transfer:import.",
   "migrations": [
     "0001_owner.sql",
     "0002_outbox.sql",
@@ -27,8 +27,9 @@
     "0022_agent_door.sql",
     "0023_replay_aliases.sql",
     "0024_decisions.sql",
-    "0025_decision_actor.sql"
+    "0025_decision_actor.sql",
+    "0026_budget_drafts.sql"
   ],
-  "breaking": false,
-  "agentUpdateInstructions": "Freeze writes and preserve the exact signed source and private configuration. Use the local archive or the approved hosted D1 recovery procedure for the installation type. Verify access, saved comparisons and exports before serving traffic. See OPERATIONS.md."
+  "breaking": true,
+  "agentUpdateInstructions": "Freeze writes. Preserve the previous source, configuration and database. Apply migration 0026. Retire operations:read and request only the new scopes needed for each task in docs/agents.md. Verify signed-in proposal and comparison readback. See OPERATIONS.md before rollback."
 }

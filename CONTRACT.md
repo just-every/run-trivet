@@ -4,7 +4,7 @@ Paid advertising by Run Edit Run. The published clause describes the workflow av
 
 ## Product target
 
-Trivet is a paid media operations desk for a small US business that needs to know which advertising produced qualified business and what to change next. It replaces the campaign reporting and management work a buyer does in Google Ads, Optmyzr, Adalysis, Opteo and agency spreadsheets. It starts with historic Google Search spend and company-held sales evidence. It carries the next budget decision through campaign changes, destination checks and provider-confirmed results across Google Search, Microsoft Search and Meta Ads.
+Trivet is a paid media operations desk for a small US business that needs to know which advertising produced qualified business and what to change next. It replaces the campaign reporting and management work a buyer does in Google Ads, Optmyzr, Adalysis, Opteo and agency spreadsheets. It can start with a private budget before the first campaign or with historic Google Search spend and company-held sales evidence. It carries the next budget decision through campaign changes, destination checks and provider-confirmed results across Google Search, Microsoft Search and Meta Ads.
 
 | Product question | Target |
 | --- | --- |
@@ -22,6 +22,12 @@ The primary journey: The company's agent retrieves past spend and sales records,
 The agent researches the destination and terms, obtains evidence, executes permitted work under existing policy and Pause, checks the result independently and follows up. It solves missing tooling through permitted routes. It skips banned promotion. If original human writing is required it supplies sources alone. Only an actual restriction can reserve an otherwise permitted act to a person. Prepare all allowed material, explain that one act and the restriction, continue independent work, resume from observed state and verify. Never enter a person's password or second factor.
 
 Shared duties in [BASELINE.md](BASELINE.md) apply. The clauses below describe what Trivet adds.
+
+## First budget
+
+Before an account, history or a closed month exists, a paired agent can preview proposed new spend with `trivet.operations.plan` under `planning:read`, save privately with `trivet.budget.save` under `budgets:write` and verify the returned ID with `trivet.budget.read` under `budgets:read`. An owner or administrator can find the same revisions under **Budget drafts**. A proposal can be zero. It records no measured outcome, permission, commitment or provider action.
+
+Only `trivet.decision.record` with `decisions:write` ingests monthly sources. Only `trivet.transfer.ingest` with `transfer:import` accepts handover import and restore. The [scope guide](docs/agents.md#scope-boundaries) and [tool declaration](agent-surface.json) describe the installed tools. The target table below includes future capabilities.
 
 ## Published clauses
 
@@ -89,6 +95,7 @@ Shared duties in [BASELINE.md](BASELINE.md) apply. The clauses below describe wh
 1. Allocate $600 to Google Search and $400 to Microsoft Search from one $1,000 monthly envelope. Reallocating $100 from Google to Microsoft produces $500 and $500 and identifies affected shared budgets. A linked Meta boost appears once under its provider account and promotion ID. When Stump manages that boost, Trivet counts its commitment and spend once. The agent follows the suggested change through Stump and reconciles the receipt. Trivet makes zero provider writes to the boost.
 2. Given a $50 Google average daily budget, show that most eligible campaigns may be billed up to $100 in a day, flag exceptions by campaign type, and distinguish daily settings from the company envelope. Mark stale sources with their last refresh.
 3. When two editors allocate the same remaining money, the second sees the changed balance before committing. A forecast identifies its assumptions and the campaigns driving a projected overrun.
+4. With no observations, propose zero new spend, save once under replay and read the same ID after restart. Revise it and reject a stale edit. The owner can reopen both revisions. The comparison count stays unchanged and measured spend stays unknown.
 
 #### ADS-CREATIVE-001 — Bind the ad to the page it promises
 
@@ -237,7 +244,7 @@ Vane or another analytics product measures site activity. CRM and billing tools 
 
 ## Status
 
-Judged from the code and tests at commit `de97357ded9d` (2026-12-13). The historical comparison runs without ad-network credentials. Preparation and readback tools use supplied account observations.
+Judged from the code and tests at commit `3f761574acef` (2026-12-13). Private proposals need no history. Historical comparisons use supplied exports without ad-network credentials.
 
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
@@ -251,13 +258,13 @@ Judged from the code and tests at commit `de97357ded9d` (2026-12-13). The histor
 | `ADS-HISTORY-001` | Recover account and campaign history | target | partial | `tests/history.test.mjs` | Live reporting transport remains to be connected. |
 | `ADS-EVIDENCE-001` | Match qualified leads and net receipts | target | partial | `tests/evidence.test.mjs` | Evidence removal recomputes a supplied source. Installation-wide erasure and connected import remain open. |
 | `ADS-DECISION-001` | Decide which spend merits another test | target | partial | `tests/comparison.test.mjs` and `tests/decision.test.mjs` | The initial journey records a no-spend recommendation. Live follow-through remains open. |
-| `ADS-BUDGET-001` | Pace money across accounts and channels | target | partial | `tests/budget.test.mjs` | Persistence of shared plan revisions and Stump receipt retrieval remain open. |
+| `ADS-BUDGET-001` | Pace money across accounts and channels | target | partial | `tests/budget.test.mjs` and `tests/budget-door.test.mjs` | Private proposal revisions persist. Shared allocation persistence and Stump receipt retrieval remain open. |
 | `ADS-CREATIVE-001` | Bind the ad to the page it promises | target | partial | `tests/creative.test.mjs` | Authenticated reads and corrective writes through controlling tools remain open. |
 | `ADS-CHANGE-001` | Execute a paid campaign change | target | partial | `tests/change.test.mjs` | Provider transports and durable execution journal remain open. |
 | `ADS-RECOVER-001` | Contain and recover from campaign changes | target | partial | `tests/recovery.test.mjs` | Provider incident retrieval and dispatch remain open. |
 | `ADS-TRANSFER-001` | Take over or hand back campaign operations | target | partial | `tests/transfer.test.mjs` | Connected inventory and installation handover persistence remain open. |
 | `ADS-SIGNAL-001` | Return eligible sales outcomes to Google | target | partial | `tests/signal.test.mjs` | Authenticated ingestion and processing readback remain open. |
 | `ADS-MOBILE-001` | Respond to a campaign incident from a phone | target | partial | `public/trivet.css` | Incident controls and native apps remain open. |
-| `ADS-AGENT-001` | Operate the same campaigns through MCP | target | partial | `agent-surface.json` and `docs/agents.md` | Covers comparison, decisions and planning. Connected operations remain open. |
+| `ADS-AGENT-001` | Operate the same campaigns through MCP | target | partial | `agent-surface.json` and `docs/agents.md` | Covers comparison, decisions, private proposals and planning. Connected operations remain open. |
 | `ADS-EXPAND-001` | Extend buying beyond search and Meta | target | missing |  | Additional networks remain open. |
 | `ADS-TEST-001` | Measure incremental return | target | missing |  | Experiment execution and causal measurement remain open. |

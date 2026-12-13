@@ -5,12 +5,13 @@ import { chromium } from '@playwright/test'
 import { serveBrowser } from './hosted-browser.mjs'
 import { serveHosted } from '../node_modules/@runeditrun/rer/cli/hosted-output.mjs'
 import { ownerKeys, ownerBindings, ownerClaim } from '../node_modules/@runeditrun/rer/cli/hosted-owner.mjs'
+import { paired, person, proposal } from './paired.mjs'
 import { month } from './month.mjs'
 import manifest from '../rer-setup.json' with {type:'json'}
 
 const claim = manifest.steps.find(s => s.type === 'owner-claim')
-const email = 'analyst@example.invalid'
-const keys = await ownerKeys(process.cwd(), {}, {email,sub:'analyst'})
+const {email} = person
+const keys = await ownerKeys(process.cwd(), {}, person)
 const hosted = await serveHosted(process.cwd(),{
   bindings:ownerBindings(keys,{claim,native:{},email}),
   outboundService:async () => { throw Error('Unexpected network request') },
@@ -31,6 +32,27 @@ try {
   assert.equal(response.status(),303, response.ok() ? undefined : 'Signed claim status ' + response.status() + ' ' + (await response.json().catch(() => ({}))).error)
   await page.goto(origin+response.headers().location)
   assert.equal(new URL(page.url()).pathname,'/app')
+  const agent = paired(async req=>hosted.fetch(new URL(req.url).pathname.slice(1),{
+    method:req.method,headers:Object.fromEntries(req.headers),body:await req.text(),
+  }),hosted.origin,keys)
+  await agent.bind()
+  await agent.policy()
+  const draft = await agent.call('budgets:write','budget.save',{proposal,idempotency_key:crypto.randomUUID()})
+  assert.ok(draft.id)
+  const guest = await browser.newPage()
+  await guest.goto(origin+'/app?budget='+draft.id)
+  assert.equal(new URL(guest.url()).pathname,'/signin')
+  await guest.close()
+  for (const width of [1440,390]) {
+    await page.setViewportSize({width,height:920})
+    await page.goto(origin+'/app')
+    await page.locator('a[href="/app?budgets"]').click()
+    await page.locator('a[href="/app?budget='+draft.id+'"]').click()
+    await page.reload()
+    assert.ok((await page.locator('main').innerText()).includes(proposal.rationale))
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  }
+  await page.goto(origin+'/app?new')
   await page.setViewportSize({width:1440,height:940})
   for (const [key,value] of Object.entries(month)) {
     const name = key.endsWith('Csv') ? key+'Text' : key === 'controlMicros' ? 'control' : key

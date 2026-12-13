@@ -3,7 +3,9 @@ import type { Submission } from './model.ts'
 import { exportComparison } from './decision.ts'
 import { load, recent, reconcile } from './store.ts'
 import { readForm } from './form.ts'
-import { page } from './page.ts'
+import { loadDraft, recentDrafts } from './budget/drafts.ts'
+import { budgetView } from './budget/view.ts'
+import { page, workspacePage } from './page.ts'
 import { save } from './record.ts'
 
 const headers = {
@@ -31,6 +33,12 @@ export async function workspace(request: Request, env: Bindings, actor: {id:stri
     return new Response(null,{status:303,headers:{...headers,location:'/app?id='+id}})
   }
   if (request.method !== 'GET') return new Response(null,{status:405,headers})
+  if (params.has('budget') || params.has('budgets')) {
+    const id = params.get('budget')
+    const draft = id ? await loadDraft(env.DB,id) : null
+    if (id !== null && !draft) return new Response('Unknown budget proposal',{status:404,headers})
+    return html(workspacePage(name,budgetView(await recentDrafts(env.DB),draft)))
+  }
   const list = await recent(env.DB)
   const id = params.get('id') ?? (params.has('new') ? undefined : list[0]?.id)
   const record = id ? await load(env.DB,id) : null

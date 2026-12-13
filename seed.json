@@ -1,14 +1,18 @@
 {
   "id": "trivet",
   "name": "Trivet",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "maturity": "initial",
   "category": "marketing",
+  "importScopes": [
+    "decisions:write",
+    "transfer:import"
+  ],
   "spine": {
     "id": "decision",
     "record": "Dated campaign comparison"
   },
-  "description": "Paid advertising by Run Edit Run. Match historical Google Ads spend to qualified leads and net receipts and identify gaps before deciding what to change.",
+  "description": "Plan a private advertising budget before spending. Compare historical Google Ads spend with qualified leads and net receipts when evidence is available.",
   "capabilities": [
     {
       "id": "monthly-comparison",
@@ -16,6 +20,13 @@
         "ADS-HISTORY-001",
         "ADS-EVIDENCE-001",
         "ADS-DECISION-001",
+        "ADS-AGENT-001"
+      ]
+    },
+    {
+      "id": "budget-proposals",
+      "clauses": [
+        "ADS-BUDGET-001",
         "ADS-AGENT-001"
       ]
     }

@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict'
+import { accessToken, autonomousPolicy, policyEnvelope, seconds, signJws } from '../node_modules/@runeditrun/rer/modules/agent-door/conformance/crypto.mjs'
+import surface from '../agent-surface.json' with {type:'json'}
+
+export const person = {email:'analyst@example.invalid',sub:'analyst'}
+export const proposal = {
+  month:'2027-04',newSpendMicros:0,
+  rationale:'Confirm parts availability & service capacity before advertising the spring range.',
+  revisit:'2027-04-15',
+}
+
+export function paired(request, origin, keys) {
+  const {pair,kid,installationId,business,issuer} = keys
+  const context = {signer:{privateKey:pair.privateKey,kid,installationId,issuer},person,origin,business,
+    surface,agentId:'planner',consent:crypto.randomUUID(),seq:0,revision:0}
+  const post = (path,body,headers={}) => request(new Request(origin+path,{
+    method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(body),
+  }))
+  async function bind() {
+    const iat = seconds()
+    const settings = await signJws(pair.privateKey,kid,'rer-business-settings+jwt',{
+      v:1,iss:issuer,aud:origin,sub:installationId,business,email:person.email,owner_id:person.sub,
+      jti:crypto.randomUUID(),iat,exp:iat+300,rev:1,values:{},logo:null,team:null,
+    })
+    assert.equal((await post('/api/rer/business-settings',{settings})).status,200)
+  }
+  async function policy(paused=false) {
+    const {policy,payload} = await policyEnvelope(context,autonomousPolicy(),{paused})
+    assert.equal((await post('/api/rer/agent-policy',{policy})).status,200)
+    Object.assign(context,{seq:payload.seq,revision:payload.revision})
+  }
+  async function rpc(scope,method,params={}) {
+    const token = await accessToken(context,{scope})
+    const response = await post('/mcp',{jsonrpc:'2.0',id:1,method,params},{authorization:'Bearer '+token})
+    const {result,error} = await response.json()
+    return error ? {code:error.data?.code,status:response.status} : result
+  }
+  async function call(scope,name,args) {
+    const response = await rpc(scope,'tools/call',{name:'trivet.'+name,arguments:args})
+    return response.structuredContent ?? response._meta?.['com.runeditrun/error'] ?? response
+  }
+  return {bind,policy,rpc,call}
+}

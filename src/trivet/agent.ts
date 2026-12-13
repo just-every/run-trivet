@@ -1,5 +1,7 @@
 import { agentDecisionId, RecordConflict, RecordPaused, save } from './record.ts'
-import { jobNames, plan } from './planning.ts'
+import { permit, facts } from './authority.ts'
+import { budgetSave, budgetRead, budgetResource } from './budget/tools.ts'
+import { jobNames, plan, ingest } from './planning.ts'
 import branding from '../branding.json'
 import { createAgentDoor, operatorAuthPeople, ToolRefusal, defineTool } from '../modules/agent-door/index.ts'
 import type { Trust, ToolContext, JsonSchemaObject, ToolDefinition } from '../modules/agent-door/index.ts'
@@ -18,10 +20,6 @@ const properties = {
 }
 const inputSchema: JsonSchemaObject = {type:'object',properties,additionalProperties:false,required:Object.keys(properties)}
 const clauses = ['ADS-HISTORY-001','ADS-EVIDENCE-001','ADS-DECISION-001','ADS-AGENT-001']
-function permit(person: {active:boolean;role:string}) {
-  if (!person.active || !['owner','admin'].includes(person.role)) throw new ToolRefusal('forbidden')
-}
-const facts = (count: number) => [{class:'sensitive' as const,facts:{kind:'personal',measure:count}}]
 function analyze(args: Record<string,unknown>,ctx: ToolContext) {
   permit(ctx.person)
   try {
@@ -91,8 +89,8 @@ const snapshot = defineTool({
 })
 const planning = defineTool({
   name:'trivet.operations.plan',title:'Prepare a campaign operation',
-  description:'Evaluate dated observations, prepare a scoped action or reconcile receipts. Supply a job name and its JSON document from docs/<job>.md. Does not apply changes or contact providers.',
-  scope:'operations:read',readOnly:true,classes:['sensitive'],
+  description:'Preview a private budget with job budget and {"op":"propose","proposal":{...}} as JSON, evaluate observations or reconcile receipts. Transfer import and restore require trivet.transfer.ingest. Supply a job name and its JSON document from docs/<job>.md. Does not apply changes or contact providers.',
+  scope:'planning:read',readOnly:true,classes:['sensitive'],
   clauses:['ADS-BUDGET-001','ADS-CHANGE-001','ADS-CREATIVE-001','ADS-RECOVER-001','ADS-SIGNAL-001','ADS-TRANSFER-001','ADS-AGENT-001'],
   inputSchema:{type:'object',properties:{job:{type:'string',enum:jobNames},input:csv},required:['job','input'],additionalProperties:false},
   outputSchema:{type:'object'},untrusted:true,
@@ -103,6 +101,19 @@ const planning = defineTool({
   async run(args,ctx) {
     permit(ctx.person)
     try { return {result:await plan(String(args.job),String(args.input))} }
+    catch { throw new ToolRefusal('invalid_arguments') }
+  },
+})
+const transfer = defineTool({
+  name:'trivet.transfer.ingest',title:'Import campaign evidence or restore a handover',
+  description:'Pass the import or restore document from docs/transfer.md as JSON in input. Returns caller-held state. No installation or provider changes.',
+  scope:'transfer:import',readOnly:true,classes:['sensitive'],clauses:['ADS-TRANSFER-001','ADS-AGENT-001'],
+  inputSchema:{type:'object',properties:{input:csv},required:['input'],additionalProperties:false},
+  outputSchema:{type:'object'},untrusted:true,
+  classify(args,ctx) { permit(ctx.person); return facts(new TextEncoder().encode(String(args.input)).byteLength) },
+  async run(args,ctx) {
+    permit(ctx.person)
+    try { return {result:await ingest(String(args.input))} }
     catch { throw new ToolRefusal('invalid_arguments') }
   },
 })
@@ -119,9 +130,9 @@ export function agentDoor(env: Bindings, extra: ToolDefinition[] = []) {
   const people = operatorAuthPeople({db, session:request => operatorAuth(env).getSession(request)})
   return createAgentDoor({
     seed:'trivet',name:branding.name,specialist:'paid advertising',db,origin:env.AUTH_ORIGIN,trust:trust(env),people,
-    instructions:'Retrieve authorised exports. Reconcile an account and month, trace gaps, record the decision and verify it by reading the decision resource. Revisit after late receipts. No ads or signals are sent.',
-    tools:[snapshot,monthly(false),monthly(true),list,planning,...extra],
-    resources:[{
+    instructions:'Check authorised records and distinguish unknown ad use from confirmed inactivity. Before history exists, use trivet.operations.plan with planning:read to propose a budget, including zero new spend. Save privately with trivet.budget.save and verify by ID with trivet.budget.read. Only compare a closed month with real exports and a control total. Honour Pause and report exact refusals. No ads or signals are sent.',
+    tools:[snapshot,monthly(false),monthly(true),list,planning,transfer,budgetSave,budgetRead,...extra],
+    resources:[budgetResource,{
       uriTemplate:'trivet://decision/{id}',scope:'decisions:read',name:'Monthly decision',classes:['sensitive'],
       classify(record,ctx) {
         permit(ctx.person)
@@ -143,7 +154,7 @@ export function agentDoor(env: Bindings, extra: ToolDefinition[] = []) {
         const row=await db.prepare("SELECT id FROM oa_operators WHERE role='owner' AND status='active' ORDER BY created_at,id LIMIT 1").first<{id:string}>()
         return row ? people.person(row.id) : null
       },
-      jobs:[{id:'reconciliation',title:'Reconcile historical advertising',scopes:['decisions:read','decisions:write','operations:read']}],
+      jobs:[{id:'reconciliation',title:'Reconcile historical advertising',scopes:['decisions:read','decisions:write','planning:read','transfer:import']}],
     },
   })
 }

@@ -1,0 +1,65 @@
+import { defineTool, ToolRefusal, type ResourceDefinition, type ToolContext } from '../../modules/agent-door/index.ts'
+import { permit } from '../authority.ts'
+import { draftId, loadDraft, saveDraft } from './drafts.ts'
+import { proposal, proposedAmount } from './proposal.ts'
+
+const id = {type:'string',pattern:'^[a-f0-9]{64}$'}
+const schema = {
+  type:'object',additionalProperties:false,required:['month','newSpendMicros','rationale'],
+  properties:{
+    month:{type:'string',pattern:'^[0-9]{4}-[0-9]{2}$'},
+    newSpendMicros:{type:'integer',minimum:0,maximum:Number.MAX_SAFE_INTEGER},
+    currency:{type:'string',pattern:'^[A-Z]{3}$'},
+    rationale:{type:'string',minLength:1,maxLength:4000},
+    revisit:{type:'string',format:'date'},
+  },
+}
+const facts = [{class:'sensitive' as const,facts:{kind:'budget',measure:1}}]
+const shared = {
+  classes:['sensitive' as const], clauses:['ADS-BUDGET-001','ADS-AGENT-001'],
+  outputSchema:{type:'object'},untrusted:true,
+}
+function checked(args: Record<string,unknown>, ctx: ToolContext) {
+  permit(ctx.person)
+  try { return proposal(args.proposal) }
+  catch { throw new ToolRefusal('invalid_arguments') }
+}
+
+export const budgetSave = defineTool({
+  ...shared, name:'trivet.budget.save',scope:'budgets:write',readOnly:false,title:'Save a private budget proposal',
+  description:'Propose new spend in millionths for YYYY-MM. Zero needs no currency. Include a rationale and optional revisit date. Omit previousId for a new draft or supply the latest ID to revise. No ad account, approval or spend is created.',
+  inputSchema:{type:'object',properties:{proposal:schema,previousId:id},required:['proposal'],additionalProperties:false},
+  classify(args,ctx) { checked(args,ctx); return facts },
+  summary(args,ctx) {
+    const p = checked(args,ctx)
+    return {target:{name:'Private budget for '+p.month},items:[proposedAmount(p),'Draft only. No spending authority.']}
+  },
+  async run(args,ctx) {
+    const saved = await saveDraft(ctx,checked(args,ctx),typeof args.previousId === 'string' ? args.previousId : null)
+    return {result:saved,resources:[{uri:'trivet://budget/'+saved.id,name:'Budget proposal'}]}
+  },
+})
+
+export const budgetRead = defineTool({
+  ...shared,name:'trivet.budget.read',scope:'budgets:read',readOnly:true,title:'Read a private budget proposal',
+  description:'Read a saved revision by id or check this agent’s original saveKey after an interrupted call.',
+  inputSchema:{type:'object',properties:{id,saveKey:{type:'string',minLength:1,maxLength:200}},
+    oneOf:[{required:['id']},{required:['saveKey']}],additionalProperties:false},
+  classify(_args,ctx) { permit(ctx.person); return facts },
+  async run(args,ctx) {
+    permit(ctx.person)
+    const id = typeof args.id === 'string' ? args.id : await draftId(ctx,String(args.saveKey))
+    const found = await loadDraft(ctx.db,id)
+    return {result:found ? {committed:true,...found} : {committed:false}}
+  },
+})
+
+export const budgetResource: ResourceDefinition = {
+  uriTemplate:'trivet://budget/{id}',scope:'budgets:read',name:'Budget proposal',classes:['sensitive'],
+  classify(_record,ctx) { permit(ctx.person); return facts },
+  async read(uri,ctx) {
+    permit(ctx.person)
+    const draft = await loadDraft(ctx.db,uri.split('/').at(-1)!)
+    return draft ? {json:draft,untrusted:true} : null
+  },
+}

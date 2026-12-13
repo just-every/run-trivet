@@ -69,7 +69,7 @@
     },
     {
       "name": "trivet.operations.plan",
-      "scope": "operations:read",
+      "scope": "planning:read",
       "readOnly": true,
       "classes": [
         "sensitive"
@@ -83,10 +83,47 @@
         "ADS-TRANSFER-001",
         "ADS-AGENT-001"
       ]
+    },
+    {
+      "name": "trivet.budget.save",
+      "scope": "budgets:write",
+      "readOnly": false,
+      "classes": [
+        "sensitive"
+      ],
+      "clauses": [
+        "ADS-BUDGET-001",
+        "ADS-AGENT-001"
+      ]
+    },
+    {
+      "name": "trivet.budget.read",
+      "scope": "budgets:read",
+      "readOnly": true,
+      "classes": [
+        "sensitive"
+      ],
+      "clauses": [
+        "ADS-BUDGET-001",
+        "ADS-AGENT-001"
+      ]
+    },
+    {
+      "name": "trivet.transfer.ingest",
+      "scope": "transfer:import",
+      "readOnly": true,
+      "classes": [
+        "sensitive"
+      ],
+      "clauses": [
+        "ADS-TRANSFER-001",
+        "ADS-AGENT-001"
+      ]
     }
   ],
   "resources": [
-    "trivet://decision/{id}"
+    "trivet://decision/{id}",
+    "trivet://budget/{id}"
   ],
   "notTools": [],
   "witness": {
@@ -189,6 +226,63 @@
       "args": {
         "job": "budget",
         "input": "{\"op\":\"plan\",\"asOf\":\"2026-02-14\",\"staleAfterDays\":2,\"state\":{\"month\":\"2026-02\",\"revision\":0,\"envelopes\":[{\"currency\":\"USD\",\"limitMicros\":1000000000}],\"accounts\":[]}}"
+      },
+      "expect": [
+        {
+          "class": "sensitive"
+        }
+      ]
+    },
+    {
+      "id": "draft",
+      "tool": "trivet.budget.save",
+      "args": {
+        "proposal": {
+          "month": "2027-03",
+          "newSpendMicros": 0,
+          "rationale": "Confirm catalogue margins before testing search."
+        }
+      },
+      "expect": [
+        {
+          "class": "sensitive"
+        }
+      ],
+      "resource": {
+        "uriTemplate": "trivet://budget/{id}",
+        "state": {
+          "id": {
+            "$from": "draft",
+            "pointer": "/id"
+          },
+          "proposal": {
+            "month": "2027-03",
+            "newSpendMicros": 0,
+            "rationale": "Confirm catalogue margins before testing search."
+          }
+        }
+      }
+    },
+    {
+      "id": "reopen",
+      "tool": "trivet.budget.read",
+      "args": {
+        "id": {
+          "$from": "draft",
+          "pointer": "/id"
+        }
+      },
+      "expect": [
+        {
+          "class": "sensitive"
+        }
+      ]
+    },
+    {
+      "id": "handover",
+      "tool": "trivet.transfer.ingest",
+      "args": {
+        "input": "{\"op\":\"restore\",\"state\":{\"accounts\":[],\"campaigns\":[],\"assets\":[],\"rules\":[],\"totals\":[],\"changes\":[],\"cases\":[],\"work\":[],\"permissions\":[],\"dependencies\":[],\"evidence\":[]},\"package\":{\"version\":1,\"state\":{\"accounts\":[],\"campaigns\":[],\"assets\":[],\"rules\":[],\"totals\":[],\"changes\":[],\"cases\":[],\"work\":[],\"permissions\":[],\"dependencies\":[],\"evidence\":[]}}}"
       },
       "expect": [
         {

@@ -13,7 +13,7 @@ The primary journey: The company's agent retrieves past spend and sales records,
 | Later | 0 | 0 | 2 | 2 |
 | Full target | 1 | 11 | 2 | 14 |
 
-Judged from the code and tests at commit `de97357ded9d` (2026-12-13). The historical comparison runs without ad-network credentials. Preparation and readback tools use supplied account observations. Field proof register: 0 rows; 0 passed, 0 failed, 0 not run.
+Judged from the code and tests at commit `3f761574acef` (2026-12-13). Private proposals need no history. Historical comparisons use supplied exports without ad-network credentials. Field proof register: 0 rows; 0 passed, 0 failed, 0 not run.
 
 ## Core
 
@@ -91,9 +91,10 @@ Core · target · **partial**
 1. Allocate $600 to Google Search and $400 to Microsoft Search from one $1,000 monthly envelope. Reallocating $100 from Google to Microsoft produces $500 and $500 and identifies affected shared budgets. A linked Meta boost appears once under its provider account and promotion ID. When Stump manages that boost, Trivet counts its commitment and spend once. The agent follows the suggested change through Stump and reconciles the receipt. Trivet makes zero provider writes to the boost.
 2. Given a $50 Google average daily budget, show that most eligible campaigns may be billed up to $100 in a day, flag exceptions by campaign type, and distinguish daily settings from the company envelope. Mark stale sources with their last refresh.
 3. When two editors allocate the same remaining money, the second sees the changed balance before committing. A forecast identifies its assumptions and the campaigns driving a projected overrun.
+4. With no observations, propose zero new spend, save once under replay and read the same ID after restart. Revise it and reject a stale edit. The owner can reopen both revisions. The comparison count stays unchanged and measured spend stays unknown.
 
-**Evidence.** `tests/budget.test.mjs`
-**Gap.** Persistence of shared plan revisions and Stump receipt retrieval remain open.
+**Evidence.** `tests/budget.test.mjs` and `tests/budget-door.test.mjs`
+**Gap.** Private proposal revisions persist. Shared allocation persistence and Stump receipt retrieval remain open.
 
 #### ADS-CREATIVE-001 — Bind the ad to the page it promises
 
@@ -214,7 +215,7 @@ Agent surface · target · **partial**
 3. An authorised agent closes a reporting period, prepares and applies an allowed campaign change, checks its destination and reconciles the provider result. Provider limits, pagination, data windows and company spending limits stay visible. An actual provider-reserved identity step yields the named party, purpose, provider link and waiting condition. The agent prepares the available context, continues other work and resumes from observed provider state without storing private identity documents as campaign evidence.
 
 **Evidence.** `agent-surface.json` and `docs/agents.md`
-**Gap.** Covers comparison, decisions and planning. Connected operations remain open.
+**Gap.** Covers comparison, decisions, private proposals and planning. Connected operations remain open.
 
 ## Later
 
