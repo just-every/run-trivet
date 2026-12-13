@@ -2296,6 +2296,10 @@
       "sha256": "ffd165301a9fc9f372e6e38fc9e42cd293ba1306c46c0001c85d31f419b1a1fb",
       "executable": false
     },
+    "tests/hosted-browser.mjs": {
+      "sha256": "5a4e861991bc6b50d5c45d6da7d3c29c3779ff55187c54cf4745e948222672e1",
+      "executable": false
+    },
     "tests/incremental-typecheck.test.mjs": {
       "sha256": "a11d6b89e7219137540c7052683c5f4d9ba7ddf16f66d34c1f56ae34029c0a95",
       "executable": false
@@ -2325,7 +2329,7 @@
       "executable": false
     },
     "tests/workspace.mjs": {
-      "sha256": "88b20fe864ec24981b11a4dba28ea7ebdd624d88a283e1eb1bed4793c4168ef1",
+      "sha256": "60727af7c06c9f7f51245f36f22f010311e3e551c554857bfda4d4b8e4b7b260",
       "executable": false
     },
     "tsconfig.json": {
