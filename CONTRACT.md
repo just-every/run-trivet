@@ -153,7 +153,7 @@ Shared duties in [BASELINE.md](BASELINE.md) apply. The clauses below describe wh
 
 *Tier:* Agent surface
 
-**Requirement.** The agent operates the full workflow for a named person within that person's role and standing authority, using the same records and controls as the buyer interface. BASE-AGENT-002, BASE-AGENT-006, BASE-AGENT-007 and BASE-AGENT-011 apply. The company's own policy decides the disposition from the action, resources, amount, role and risk. People set policy and Pause. The agent cannot widen its authority. Attribution names who acted and for whom. The agent uses an authorised API, export or other permitted provider interface. When policy, terms or a genuine access restriction reserves a step to a person, request only that step, with the precise scope and why it is required. The named person supplies their own provider authentication or identity proof. The agent never solves a CAPTCHA.
+**Requirement.** The agent operates the full workflow for a named person within that person's role and standing authority, using the same records and controls as the buyer interface. BASE-AGENT-002, BASE-AGENT-006, BASE-AGENT-007, BASE-AGENT-010 and BASE-AGENT-011 apply. The company's own policy decides the disposition from the action, resources, amount, role and risk. People set policy and Pause. The agent cannot widen its authority. Attribution names who acted and for whom. The agent uses an authorised API, export or other permitted provider interface. When policy, terms or a genuine access restriction reserves a step to a person, request only that step, with the precise scope and why it is required. The named person supplies their own provider authentication or identity proof. The agent never solves a CAPTCHA.
 
 | MCP tools | Job | Core clauses | Possible risk classes |
 | --- | --- | --- | --- |
@@ -222,26 +222,26 @@ Vane or another analytics product measures site activity. CRM and billing tools 
 
 ## Status
 
-Judged from the code and tests at commit `95ba3ad68ef2` (2026-12-13). This is the unmodified Base starting point.
+Judged from the code and tests at commit `806121431497` (2026-12-13). The historical comparison runs without ad-network credentials. Preparation and readback tools use supplied account observations.
 
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 0 | 0 | 0 | 0 |
-| Target and push further | 0 | 0 | 13 | 13 |
-| All | 0 | 0 | 13 | 13 |
+| Target and push further | 0 | 11 | 2 | 13 |
+| All | 0 | 11 | 2 | 13 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
-| `ADS-HISTORY-001` | Recover account and campaign history | target | missing |  | No Trivet implementation yet. |
-| `ADS-EVIDENCE-001` | Match qualified leads and net receipts | target | missing |  | No Trivet implementation yet. |
-| `ADS-DECISION-001` | Decide which spend merits another test | target | missing |  | No Trivet implementation yet. |
-| `ADS-BUDGET-001` | Pace money across accounts and channels | target | missing |  | No Trivet implementation yet. |
-| `ADS-CREATIVE-001` | Bind the ad to the page it promises | target | missing |  | No Trivet implementation yet. |
-| `ADS-CHANGE-001` | Execute a paid campaign change | target | missing |  | No Trivet implementation yet. |
-| `ADS-RECOVER-001` | Contain and recover from campaign changes | target | missing |  | No Trivet implementation yet. |
-| `ADS-TRANSFER-001` | Take over or hand back campaign operations | target | missing |  | No Trivet implementation yet. |
-| `ADS-SIGNAL-001` | Return eligible sales outcomes to Google | target | missing |  | No Trivet implementation yet. |
-| `ADS-MOBILE-001` | Respond to a campaign incident from a phone | target | missing |  | No Trivet implementation yet. |
-| `ADS-AGENT-001` | Operate the same campaigns through MCP | target | missing |  | No Trivet implementation yet. |
-| `ADS-EXPAND-001` | Extend buying beyond search and Meta | target | missing |  | No Trivet implementation yet. |
-| `ADS-TEST-001` | Measure incremental return | target | missing |  | No Trivet implementation yet. |
+| `ADS-HISTORY-001` | Recover account and campaign history | target | partial | `tests/history.test.mjs` | Live reporting transport remains to be connected. |
+| `ADS-EVIDENCE-001` | Match qualified leads and net receipts | target | partial | `tests/evidence.test.mjs` | Evidence removal recomputes a supplied source. Installation-wide erasure and connected import remain open. |
+| `ADS-DECISION-001` | Decide which spend merits another test | target | partial | `tests/comparison.test.mjs` and `tests/decision.test.mjs` | The initial journey records a no-spend recommendation. Live follow-through remains open. |
+| `ADS-BUDGET-001` | Pace money across accounts and channels | target | partial | `tests/budget.test.mjs` | Persistence of shared plan revisions and Stump receipt retrieval remain open. |
+| `ADS-CREATIVE-001` | Bind the ad to the page it promises | target | partial | `tests/creative.test.mjs` | Authenticated reads and corrective writes through controlling tools remain open. |
+| `ADS-CHANGE-001` | Execute a paid campaign change | target | partial | `tests/change.test.mjs` | Provider transports and durable execution journal remain open. |
+| `ADS-RECOVER-001` | Contain and recover from campaign changes | target | partial | `tests/recovery.test.mjs` | Provider incident retrieval and dispatch remain open. |
+| `ADS-TRANSFER-001` | Take over or hand back campaign operations | target | partial | `tests/transfer.test.mjs` | Connected inventory and installation handover persistence remain open. |
+| `ADS-SIGNAL-001` | Return eligible sales outcomes to Google | target | partial | `tests/signal.test.mjs` | Authenticated ingestion and processing readback remain open. |
+| `ADS-MOBILE-001` | Respond to a campaign incident from a phone | target | partial | `public/trivet.css` | Incident controls and native apps remain open. |
+| `ADS-AGENT-001` | Operate the same campaigns through MCP | target | partial | `agent-surface.json` and `docs/agents.md` | Covers comparison, decisions and planning. Connected operations remain open. |
+| `ADS-EXPAND-001` | Extend buying beyond search and Meta | target | missing |  | Additional networks remain open. |
+| `ADS-TEST-001` | Measure incremental return | target | missing |  | Experiment execution and causal measurement remain open. |

@@ -8,12 +8,12 @@ The primary journey: The company's agent retrieves past spend and sales records,
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 0 | 0 | 10 | 10 |
-| Agent surface | 0 | 0 | 1 | 1 |
+| Core | 0 | 10 | 0 | 10 |
+| Agent surface | 0 | 1 | 0 | 1 |
 | Later | 0 | 0 | 2 | 2 |
-| Full target | 0 | 0 | 13 | 13 |
+| Full target | 0 | 11 | 2 | 13 |
 
-Judged from the code and tests at commit `95ba3ad68ef2` (2026-12-13). This is the unmodified Base starting point. Field proof register: 0 rows; 0 passed, 0 failed, 0 not run.
+Judged from the code and tests at commit `806121431497` (2026-12-13). The historical comparison runs without ad-network credentials. Preparation and readback tools use supplied account observations. Field proof register: 0 rows; 0 passed, 0 failed, 0 not run.
 
 ## Core
 
@@ -21,7 +21,7 @@ Judged from the code and tests at commit `95ba3ad68ef2` (2026-12-13). This is th
 
 #### ADS-HISTORY-001 — Recover account and campaign history
 
-Core · target · **missing**
+Core · target · **partial**
 
 **Requirement.** Import Google Ads reporting and Editor CSVs or use the reporting API. Keep account, campaign and available ad group IDs, including removed or renamed entities, source time zone, currency, granularity and extraction date. Preserve daily cost, clicks, impressions and reported conversion actions at their actual reporting grain. Extend BASE-DATA-001 with provider control totals.
 
@@ -31,12 +31,12 @@ Core · target · **missing**
 2. For history only available monthly, the operator can see the source month, missing dates and dimensions. Reimporting an amended export shows which source values changed. A provider timeout resumes at the last completed page without dropping or duplicating a row.
 3. On an account with all campaigns paused or removed, the report is usable from a file with no live credentials. An import produces no provider mutation or scheduled launch.
 
-**Evidence.** None.
-**Gap.** No Trivet implementation yet.
+**Evidence.** `tests/history.test.mjs`
+**Gap.** Live reporting transport remains to be connected.
 
 #### ADS-EVIDENCE-001 — Match qualified leads and net receipts
 
-Core · target · **missing**
+Core · target · **partial**
 
 **Requirement.** Map CRM and billing records from HubSpot exports, other documented CSVs or connected company tools. Keep the company's versioned qualification definition, opportunity IDs, receipts, refunds, click/campaign evidence, event dates and native currency. Raw customer records stay within the authorised business boundary. Extend BASE-DATA-003 with removal of individual match evidence and recomputation of derived totals.
 
@@ -46,12 +46,12 @@ Core · target · **missing**
 2. A missing click mapping, conflicting candidate campaigns, a missing historical stage date and a withheld identifier each get a reason and source. A matching UTM label alone cannot create an individual sale-to-click match. Counts and total known cash reconcile across matched and unresolved records.
 3. Compare older and newer sales cohorts under an explicit date basis, attribution window and as-of date. A late payment or refund revises the relevant cohort with the change visible. A mixed-currency report keeps native amounts separate unless it records an exchange rate, source and date.
 
-**Evidence.** None.
-**Gap.** No Trivet implementation yet.
+**Evidence.** `tests/evidence.test.mjs`
+**Gap.** Evidence removal recomputes a supplied source. Installation-wide erasure and connected import remain open.
 
 #### ADS-DECISION-001 — Decide which spend merits another test
 
-Core · target · **missing**
+Core · target · **partial**
 
 **Requirement.** Compare campaigns by spend, Google-reported conversions, qualified leads, booked value and matched net receipts. Show the basis for cost per qualified lead and matched return on spend, coverage by count and value, and which data or uncertainty might reverse a recommendation.
 
@@ -61,12 +61,12 @@ Core · target · **missing**
 2. A campaign with cheap form fills and no verified downstream outcomes displays the evidence gap. Under company policy the agent records a decision to retain, pause, run a bounded experiment or collect better data, with its reasoning, responsible actor and revisit date. It follows through when authorised.
 3. Reopen a saved decision after the CRM changes. The original as-of report and the revised figures are distinguishable. Exporting the comparison includes unresolved amounts, source dates and the effect of incomplete cohorts.
 
-**Evidence.** None.
-**Gap.** No Trivet implementation yet.
+**Evidence.** `tests/comparison.test.mjs` and `tests/decision.test.mjs`
+**Gap.** The initial journey records a no-spend recommendation. Live follow-through remains open.
 
 #### ADS-BUDGET-001 — Pace money across accounts and channels
 
-Core · target · **missing**
+Core · target · **partial**
 
 **Requirement.** Set a company's period budget and allocations by account and campaign. Show spend to date, planned and projected spend, measurement lag, shared provider budgets, currency and provider spending rules.
 
@@ -76,12 +76,12 @@ Core · target · **missing**
 2. Given a $50 Google average daily budget, show that most eligible campaigns may be billed up to $100 in a day, flag exceptions by campaign type, and distinguish daily settings from the company envelope. Mark stale sources with their last refresh.
 3. When two editors allocate the same remaining money, the second sees the changed balance before committing. A forecast identifies its assumptions and the campaigns driving a projected overrun.
 
-**Evidence.** None.
-**Gap.** No Trivet implementation yet.
+**Evidence.** `tests/budget.test.mjs`
+**Gap.** Persistence of shared plan revisions and Stump receipt retrieval remain open.
 
 #### ADS-CREATIVE-001 — Bind the ad to the page it promises
 
-Core · target · **missing**
+Core · target · **partial**
 
 **Requirement.** Keep each paid creative version, platform or asset-library ID, offer, claims evidence, rights and expiry evidence, intended audience, final URL, tracking values and destination-page revision or dated capture together. The page and assets may come from any publishing or creative tool.
 
@@ -92,12 +92,12 @@ Core · target · **missing**
 3. The agent applies a permitted correction through the page or creative tool using the required dimensions, text, destination and evidence. It rechecks the actual destination and keeps the previous and replacement evidence. A correction outside its authority remains a specific open dependency while independent work continues.
 4. A clip licensed for website and ad use loses its paid scope. Recheck the issuing library's current grant and asset revision before launching an ad. An older saved copy cannot authorise a new use. Identify affected live placements, stop the managed uses through their controlling tool and request action from any external custodian with sole control. Reconcile observed stops and keep unconfirmed removals open.
 
-**Evidence.** None.
-**Gap.** No Trivet implementation yet.
+**Evidence.** `tests/creative.test.mjs`
+**Gap.** Authenticated reads and corrective writes through controlling tools remain open.
 
 #### ADS-CHANGE-001 — Execute a paid campaign change
 
-Core · target · **missing**
+Core · target · **partial**
 
 **Requirement.** Create, edit, launch, pause and resume Google and Microsoft Search campaigns and Meta paid campaigns within each network's supported capabilities. A change names its account, audience or targeting, creative, schedule, bid or budget effect, current values, expected outcome and observation date. Extend BASE-AGENT-012 with provider comparison and readback.
 
@@ -107,12 +107,12 @@ Core · target · **missing**
 2. On Microsoft Search and Meta, perform a supported change using the network's native campaign/ad group or campaign/ad set/ad identifiers. An unsupported field is identified before submission. The provider's effective delivery and review state remain visible separately from its configured state.
 3. If an agency edits the target after preview, the agent reads the changed value, recomputes the change under the same policy and checks current authority before applying a new revision. A partial batch reports each result. A timeout triggers readback against the original request and provider IDs. The agent resumes confirmed unapplied work and leaves any unconfirmed outcome open without creating a second campaign or budget change.
 
-**Evidence.** None.
-**Gap.** No Trivet implementation yet.
+**Evidence.** `tests/change.test.mjs`
+**Gap.** Provider transports and durable execution journal remain open.
 
 #### ADS-RECOVER-001 — Contain and recover from campaign changes
 
-Core · target · **missing**
+Core · target · **partial**
 
 **Requirement.** Trace a budget spike, broken destination or provider rejection to relevant changes and the last observed settings. Support pause and a compensating change wherever the provider supports them. Extend BASE-AUDIT-001 with external action IDs and evidence of the effective state.
 
@@ -122,12 +122,12 @@ Core · target · **missing**
 2. A campaign paused at the provider records when that status was observed. Late spend, already served impressions, purchases and expired auction opportunities remain part of the record.
 3. An ad disapproval retains the provider's reason, affected creative, corrective evidence, appeal reference and latest provider decision. When provider review is pending, a ticket submission does not turn the ad green.
 
-**Evidence.** None.
-**Gap.** No Trivet implementation yet.
+**Evidence.** `tests/recovery.test.mjs`
+**Gap.** Provider incident retrieval and dispatch remain open.
 
 #### ADS-TRANSFER-001 — Take over or hand back campaign operations
 
-Core · target · **missing**
+Core · target · **partial**
 
 **Requirement.** Inventory customer accounts, account holders, billing responsibility, manager links, active rules, conversion actions, creatives, pages, permissions and open commitments. Import Optmyzr report spreadsheets, Opteo changelog exports and available agency/Adalysis report files as evidence. Extend BASE-BACKUP-001 with a restorable, credential-free handover.
 
@@ -137,12 +137,12 @@ Core · target · **missing**
 2. After restore into an empty installation, totals, campaign-to-asset links, changes, external cases and open work match. Tokens and active provider instructions are absent from the package. Restoring it never starts a live campaign.
 3. The agent retrieves records and carries out the transfer with existing access, using a permitted reporting API, export or provider interface. If only the incumbent controls an asset or can grant a right, the agent requests that precise contribution from the administrator, with the provider link and scope. It records who acted, reads the effective permission and resumes the dependent work. Other work continues while the request is open.
 
-**Evidence.** None.
-**Gap.** No Trivet implementation yet.
+**Evidence.** `tests/transfer.test.mjs`
+**Gap.** Connected inventory and installation handover persistence remain open.
 
 #### ADS-SIGNAL-001 — Return eligible sales outcomes to Google
 
-Core · target · **missing**
+Core · target · **partial**
 
 **Requirement.** Use Google's supported Data Manager path to send eligible first-party conversion events to the selected account and conversion action. Publication is a separate operation from local reconciliation. Preserve purpose, consent evidence, time, value, order/event identity, submission and processing diagnostics. Extend BASE-DATA-004 with a destination-specific disclosure record.
 
@@ -152,12 +152,12 @@ Core · target · **missing**
 2. A batch with one invalid event preserves each diagnostic and successful event identity. Repeating the same submission under its event identity produces no additional counted local event. A correction identifies the original and reports whether the provider can apply it.
 3. A successful transport response shows receipt and separately records the strongest processing or attribution evidence actually available. A local per-sale Google attribution is never inferred from an aggregate diagnostic.
 
-**Evidence.** None.
-**Gap.** No Trivet implementation yet.
+**Evidence.** `tests/signal.test.mjs`
+**Gap.** Authenticated ingestion and processing readback remain open.
 
 #### ADS-MOBILE-001 — Respond to a campaign incident from a phone
 
-Core · target · **missing**
+Core · target · **partial**
 
 **Requirement.** Native iOS and Android apps show budget and provider alerts and make the same campaign inspection, change and recovery operations available for urgent cases. Extend BASE-ACCESSIBILITY-001 with accessible native actions on critical alerts.
 
@@ -166,8 +166,8 @@ Core · target · **missing**
 1. On each platform, an alert opens the correct account, campaign, remaining budget, evidence time and affected destination. Opening an old alert refreshes the current state.
 2. From either app, a person can submit a pause or budget change and see the same provider readback and audit reference on desktop. Losing connectivity leaves the outcome explicit and never replays a stale spend change silently.
 
-**Evidence.** None.
-**Gap.** No Trivet implementation yet.
+**Evidence.** `public/trivet.css`
+**Gap.** Incident controls and native apps remain open.
 
 ## Agent surface
 
@@ -175,9 +175,9 @@ Core · target · **missing**
 
 #### ADS-AGENT-001 — Operate the same campaigns through MCP
 
-Agent surface · target · **missing**
+Agent surface · target · **partial**
 
-**Requirement.** The agent operates the full workflow for a named person within that person's role and standing authority, using the same records and controls as the buyer interface. BASE-AGENT-002, BASE-AGENT-006, BASE-AGENT-007 and BASE-AGENT-011 apply. The company's own policy decides the disposition from the action, resources, amount, role and risk. People set policy and Pause. The agent cannot widen its authority. Attribution names who acted and for whom. The agent uses an authorised API, export or other permitted provider interface. When policy, terms or a genuine access restriction reserves a step to a person, request only that step, with the precise scope and why it is required. The named person supplies their own provider authentication or identity proof. The agent never solves a CAPTCHA.
+**Requirement.** The agent operates the full workflow for a named person within that person's role and standing authority, using the same records and controls as the buyer interface. BASE-AGENT-002, BASE-AGENT-006, BASE-AGENT-007, BASE-AGENT-010 and BASE-AGENT-011 apply. The company's own policy decides the disposition from the action, resources, amount, role and risk. People set policy and Pause. The agent cannot widen its authority. Attribution names who acted and for whom. The agent uses an authorised API, export or other permitted provider interface. When policy, terms or a genuine access restriction reserves a step to a person, request only that step, with the precise scope and why it is required. The named person supplies their own provider authentication or identity proof. The agent never solves a CAPTCHA.
 
 | MCP tools | Job | Core clauses | Possible risk classes |
 | --- | --- | --- | --- |
@@ -197,8 +197,8 @@ Agent surface · target · **missing**
 2. Two companies can choose different policies for the same live budget action. The recorded actor, represented person, risk, decision and provider effect match each company's settings. Loss of authority or a person's Pause takes effect before another provider call, and includes the disposition of work already submitted.
 3. An authorised agent closes a reporting period, prepares and applies an allowed campaign change, checks its destination and reconciles the provider result. Provider limits, pagination, data windows and company spending limits stay visible. An actual provider-reserved identity step yields the named party, purpose, provider link and waiting condition. The agent prepares the available context, continues other work and resumes from observed provider state without storing private identity documents as campaign evidence.
 
-**Evidence.** None.
-**Gap.** No Trivet implementation yet.
+**Evidence.** `agent-surface.json` and `docs/agents.md`
+**Gap.** Covers comparison, decisions and planning. Connected operations remain open.
 
 ## Later
 
@@ -216,7 +216,7 @@ Later · target · **missing**
 2. A provider-specific edit, failure and recovery are visible independently of other channels in the same portfolio.
 
 **Evidence.** None.
-**Gap.** No Trivet implementation yet.
+**Gap.** Additional networks remain open.
 
 #### ADS-TEST-001 — Measure incremental return
 
@@ -230,7 +230,7 @@ Later · target · **missing**
 2. Insufficient information yields an inconclusive result. A completed test separates its estimate and uncertainty from the ordinary attributed revenue report.
 
 **Evidence.** None.
-**Gap.** No Trivet implementation yet.
+**Gap.** Experiment execution and causal measurement remain open.
 
 ## Field proof register
 
