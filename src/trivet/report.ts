@@ -1,0 +1,48 @@
+import type { Decision, Submission, Outcomes } from './model.ts'
+
+export const escape = (value: unknown) => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!))
+
+export function renderReport({ id, report, recorded, actor }: Decision, input: Submission) {
+  const { period: p, history, evidence, campaigns } = report
+  const money = (v: number, currency = p.currency) => !/^[A-Z]{3}$/.test(currency) ? 'Currency unavailable' : new Intl.NumberFormat('en-US', {
+    style: 'currency', currency, maximumFractionDigits: 6, minimumFractionDigits: 2,
+  }).format(v / 1e6)
+  const sum = (k: keyof Outcomes) => campaigns.reduce((n,c) => n + c[k],0)
+  const metric = (title: string, value: string, note: string) =>
+    `<div><span>${title}</span><strong>${escape(value)}</strong><small>${escape(note)}</small></div>`
+  const unknown = evidence.unresolved.find(r => r.currency === p.currency)?.totals
+  const matched = sum('net')
+  const all = matched + (unknown?.net ?? 0)
+  const notes = new Set([...history.findings,...evidence.findings])
+  const reasons = report.reasons.filter(line => !notes.has(line) && !line.includes(' micros'))
+  const details = (title: string, lines: string[]) => lines.length ? `<details><summary>${title} (${lines.length})</summary><ul>${lines.map(line => `<li>${escape(line)}</li>`).join('')}</ul></details>` : ''
+  return `<h1>${escape(report.recommendation)}</h1>
+  <p class="lede">${escape(p.month)} · ${escape(p.currency)} · Account ${escape(p.account)} · Sales through ${escape(p.asOf)}</p>
+  <section class="metrics">
+  ${metric('Campaign spend',money(history.spend),money(report.unmatchedSpend)+' without qualified matches')}
+  ${metric('Qualified leads',String(sum('qualified')),sum('won')+' won deals')}
+  ${metric('Matched receipts',money(matched),all > 0 && matched >= 0 && matched <= all ? (100*matched/all).toFixed(1)+'% of known net cash' : 'Net coverage unavailable')}
+  </section>
+  <section class="callout"><h2>Why this decision</h2>
+  ${reasons.slice(0,2).map(r => `<p>${escape(r)}</p>`).join('')}
+  ${details('Attribution and limits',reasons.slice(2))}
+  <p><b>Revisit ${escape(report.revisit)}</b> · No money spent</p></section>
+  <h2>Campaign comparison</h2>
+  <p>Provider total ${money(p.controlMicros)} · Difference ${money(history.variance)} · Extracted ${escape(p.extracted)}</p>
+  <div class="scroll" tabindex="0"><table><thead><tr><th>Campaign</th><th>Spend</th><th>Reported conversions</th><th>Qualified</th><th>Cost per lead</th><th>Won</th><th>Booked</th><th>Net</th><th>Return</th></tr></thead>
+  <tbody>${campaigns.map((c,i) => `<tr><th><a href="#c${i}">${escape(c.name || c.campaign)}</a></th><td data-label="Spend">${money(c.cost)}</td><td data-label="Reported conversions">${c.conversions ?? '—'}</td><td data-label="Qualified">${c.qualified}</td><td data-label="Cost per lead">${c.costPerQualified == null ? '—' : money(c.costPerQualified)}</td><td data-label="Won">${c.won}</td><td data-label="Booked">${money(c.booked)}</td><td data-label="Net">${money(c.net)}</td><td data-label="Return">${c.returnOnSpend == null ? '—' : c.returnOnSpend.toFixed(2)+'×'}</td></tr>`).join('')}</tbody></table></div>
+  <p>Return divides matched net by campaign spend. A dash means unavailable. Missing evidence can hide sales.</p>
+  <h2>Unmatched business</h2>
+  ${evidence.unresolved.map(({currency,totals:t}) => `<p>${escape(currency)} · ${money(t.net,currency)} net · ${money(t.booked,currency)} booked · ${t.qualified} qualified · ${t.won} won</p>`).join('') || '<p>No unresolved totals in the supplied records.</p>'}
+  ${details('Unmatched source rows',evidence.matches.filter(m => m.campaign === null && m.reason).map(m => `Row ${m.row} · ${m.receipt || m.deal || m.contact} · ${money(m.net,m.currency)} · ${m.reason}`))}
+  ${details('Source findings',[...history.findings,...evidence.findings])}
+  <h2>Evidence by campaign</h2>
+  ${campaigns.map((c,i) => `<details id="c${i}"><summary>${escape(c.name)} · ${escape(c.campaign)}</summary>
+  <p>${c.grain} · Report rows ${escape(c.rows.join(', '))} · Clicks ${c.clicks ?? '—'} · Impressions ${c.impressions ?? '—'}</p>
+  ${details('Missing days',c.missingDays)}
+  ${evidence.matches.filter(m => m.campaign === c.campaign).map(m => `<p>Row ${m.row} · Click ${escape(m.click || '—')} · Contact ${escape(m.contact || '—')} · Deal ${escape(m.deal || '—')} · Receipt ${escape(m.receipt || '—')} · ${money(m.net,m.currency)}</p>`).join('') || '<p>No confirmed matches.</p>'}</details>`).join('')}
+  <p>${escape(p.qualification)} · ${p.windowDays} days from interaction · ${escape(p.timeZone)}</p>
+  <p>Recorded by ${escape(actor)} · ${escape(recorded)}</p>
+  <details><summary>Source exports</summary><pre>${escape(input.historyCsv)}</pre><pre>${escape(input.evidenceCsv)}</pre></details>
+  <footer><a class="action" href="/app?id=${id}&amp;revise">Revise sources</a> <a href="/app?id=${id}&amp;csv">Export comparison</a></footer>`
+}

@@ -1,0 +1,47 @@
+{
+  "push": [
+    {
+      "name": "source",
+      "browser": false,
+      "hosted": false,
+      "commands": [
+        "node src/base/contract-docs.mjs check",
+        "pnpm exec rer check --profile first-party",
+        "node node_modules/@runeditrun/rer/edition-authoring/cli.mjs check",
+        "node --experimental-strip-types --test tests/budget.test.mjs tests/change.test.mjs tests/comparison.test.mjs tests/creative.test.mjs tests/decision.test.mjs tests/evidence.test.mjs tests/history.test.mjs tests/recovery.test.mjs tests/signal.test.mjs tests/transfer.test.mjs"
+      ]
+    },
+    {
+      "name": "typecheck",
+      "browser": false,
+      "hosted": false,
+      "commands": [
+        "pnpm run typecheck",
+        "pnpm run test:typecheck"
+      ]
+    },
+    {
+      "name": "runtime",
+      "browser": true,
+      "hosted": true,
+      "commands": [
+        "pnpm run build",
+        "pnpm run test:runtime",
+        "pnpm check:deployment-spec",
+        "node tests/workspace.mjs"
+      ]
+    }
+  ],
+  "nightly": [
+    {
+      "name": "journeys",
+      "browser": true,
+      "hosted": false,
+      "commands": [
+        "pnpm run build",
+        "node tests/workspace.mjs"
+      ]
+    }
+  ],
+  "readers": {}
+}

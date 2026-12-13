@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "projectId": "just-every/run-trivet",
+  "name": "Trivet",
+  "sourceRepository": "https://github.com/just-every/run-trivet",
+  "license": "MIT",
+  "deployment": {
+    "target": "cloudflare-workers",
+    "artifactFile": "rer-worker-artifact.json"
+  },
+  "operations": {
+    "setup": "pnpm install --frozen-lockfile && pnpm exec rer install",
+    "build": "pnpm run build",
+    "verify": "pnpm run verify",
+    "artifact": "node scripts/delivery/base/cli.mjs artifact --config packaging.json",
+    "recovery": "Freeze writes, preserve the private configuration and source, restore the installation archive into an empty store, verify the owner and compare the saved monthly decisions before serving traffic. See OPERATIONS.md."
+  },
+  "setup": {
+    "path": "rer-setup.json",
+    "sha256": "da005d086c24d76e1b4d7d97d29ff65b1b29c6adce82824d10fb91de1e7fbaff"
+  }
+}

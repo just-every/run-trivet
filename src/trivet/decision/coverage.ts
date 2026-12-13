@@ -1,0 +1,67 @@
+import type { Evidence, History, Outcomes } from '../model.ts'
+
+interface Value {
+  booked: bigint
+  net: bigint
+}
+
+function emptyValue(): { matched: Value; unresolved: Value } {
+  return { matched: { booked: 0n, net: 0n }, unresolved: { booked: 0n, net: 0n } }
+}
+
+export function coverage(currency: string, history: History, evidence: Evidence) {
+  const campaignIds = new Set(history.campaigns.map(({ campaign }) => campaign))
+  const sourceCurrencies = new Map<string, Set<string>>()
+  for (const match of evidence.matches) {
+    if (match.campaign === null || (match.booked === 0 && match.net === 0)) continue
+    const currencies = sourceCurrencies.get(match.campaign) ?? new Set<string>()
+    currencies.add(match.currency)
+    sourceCurrencies.set(match.campaign, currencies)
+  }
+
+  const attributed = new Map<string, { totals: Outcomes; currency: string | null }>()
+  const values = new Map([[currency, emptyValue()]])
+  const withoutSpend: string[] = []
+  let completeValueCoverage = true
+  let matchedQualified = 0
+  let unresolvedQualified = 0
+
+  function addValue(code: string, totals: Outcomes, bucket: 'matched' | 'unresolved') {
+    const value = values.get(code) ?? emptyValue()
+    value[bucket].booked += BigInt(totals.booked)
+    value[bucket].net += BigInt(totals.net)
+    values.set(code, value)
+  }
+
+  for (const summary of evidence.attributed) {
+    const { campaign, totals } = summary
+    const sources = sourceCurrencies.get(campaign)
+    // A campaign summary has no currency field. Its monetary rows can identify
+    // a single denomination, but they cannot split a deduplicated mixed total.
+    const code = sources && sources.size > 1 ? null : (sources?.values().next().value ?? currency)
+    attributed.set(campaign, { totals, currency: code })
+    if (code === null) completeValueCoverage = false
+
+    if (campaignIds.has(campaign)) {
+      matchedQualified += totals.qualified
+      if (code !== null) addValue(code, totals, 'matched')
+    } else {
+      withoutSpend.push(campaign)
+      unresolvedQualified += totals.qualified
+      if (code !== null) addValue(code, totals, 'unresolved')
+    }
+  }
+  for (const unresolved of evidence.unresolved) {
+    unresolvedQualified += unresolved.totals.qualified
+    addValue(unresolved.currency, unresolved.totals, 'unresolved')
+  }
+
+  return { attributed, values, withoutSpend, completeValueCoverage, matchedQualified, unresolvedQualified }
+}
+
+export function share(matched: bigint, unresolved: bigint): number | null {
+  const total = matched + unresolved
+  return matched >= 0n && unresolved >= 0n && total > 0n
+    ? Number(matched) / Number(total)
+    : null
+}

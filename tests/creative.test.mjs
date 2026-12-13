@@ -1,0 +1,139 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { runCreative } from '../src/trivet/creative.ts'
+
+const time = clock => `2026-04-16T${clock}:00Z`
+const proof = (tool, ref, clock) => ({ tool, ref, at: time(clock) })
+const checkpoint = { id: 'test-preflight', since: time('10:00'), asOf: time('10:30') }
+const url = 'https://clearwater.example/demo?utm_campaign=april-demo'
+const creative = {
+  target: { provider: 'meta', account: 'ac-91', campaign: 'cmp-42', ad: 'ad-18' },
+  revision: 'ad-rev-1',
+  variation: '15-second clip',
+  goal: 'Demo bookings',
+  audience: 'Regional facilities managers',
+  offer: 'free-workflow-demo',
+  text: 'Book a free workflow demo',
+  dimensions: { width: 1080, height: 1920 },
+  finalUrl: url,
+  tracking: { utm_campaign: 'april-demo' },
+  claims: [{ text: 'Free demo', evidence: proof('page-editor', 'offer-approved', '08:00') }],
+  assets: [{ issuer: 'clip-library', asset: 'clip-104', revision: 'cut-3' }],
+}
+
+const page = (ref, clock, changes = {}) => ({
+  evidence: proof('page-observer', ref, clock),
+  requestedUrl: url, resolvedUrl: url, status: 200, revision: 'page-11',
+  offers: ['free-workflow-demo'], ...changes,
+})
+const grant = (ref, clock, changes = {}) => ({
+  ...creative.assets[0],
+  evidence: proof('clip-library', ref, clock),
+  checkpoint: 'test-preflight', grant: 'grant-22', scopes: ['website', 'paid'],
+  expiresAt: time('19:00'), ...changes,
+})
+const binding = {
+  id: 'served-1', at: time('09:30'), creative,
+  observed: proof('ads-readback', 'ad-report-1', '09:00'),
+  destination: page('capture-1', '09:10'),
+  rights: [grant('saved-grant', '09:20', { checkpoint: null })],
+}
+const external = { mode: 'external', tool: 'agency-ads', custodian: 'Agency traffic desk', restriction: 'Sole account operator' }
+const managed = { mode: 'managed', tool: 'ads-control', custodian: 'Media desk' }
+
+function check(changes = {}) {
+  return runCreative({
+    operation: 'destination.check', checkpoint, bindings: [binding],
+    destinations: [{ binding: binding.id, observation: page('capture-2', '10:03') }],
+    rights: [grant('issuer-read-1', '10:05')], placements: [], ...changes,
+  })
+}
+
+test('binds the ad and reports dated destination failures against its version', () => {
+  const saved = runCreative({ operation: 'creative.bind', binding })
+  assert.equal(saved.ok, true)
+  assert.equal(saved.binding.creative.target.ad, 'ad-18')
+  assert.equal(saved.binding.destination.revision, 'page-11')
+  assert.equal(saved.assessment.launchReady, false)
+  assert.equal(check().checks[0].launchReady, true)
+
+  const redirect = page('redirect-capture', '10:03', {
+    resolvedUrl: 'https://clearwater.example/pricing', offers: ['standard-plan'],
+  })
+  const result = check({ destinations: [{ binding: binding.id, observation: redirect }] })
+  assert.deepEqual(result.checks[0].findings, [
+    { code: 'redirect_wrong_offer' },
+    { code: 'tracking_missing', parameter: 'utm_campaign' },
+  ])
+  for (const [changes, expected] of [
+    [{ status: 404 }, { code: 'destination_http_status', status: 404 }],
+    [{ offers: [] }, { code: 'offer_missing' }],
+    [{ resolvedUrl: `${url}&utm_campaign=other` }, { code: 'tracking_incorrect', parameter: 'utm_campaign' }],
+  ]) {
+    const result = check({ destinations: [{ binding: binding.id, observation: page('failed-check', '10:03', changes) }] })
+    assert.deepEqual(result.checks[0].findings, [expected])
+  }
+})
+
+test('fresh issuer evidence controls launch and routes affected placements to their own controllers', () => {
+  assert.equal(check({ rights: [] }).checks[0].findings[0].code, 'rights_unobserved')
+  assert.equal(check({ rights: binding.rights }).checks[0].findings[0].code, 'rights_not_rechecked')
+  assert.equal(check({ rights: [grant('expired', '10:05', { expiresAt: time('10:30') })] })
+    .checks[0].findings[0].code, 'rights_expired')
+
+  const other = { ...binding, id: 'served-2', creative: { ...creative, target: { ...creative.target, ad: 'ad-29' } } }
+  const placement = (id, controller, owner = binding.id) => ({
+    id, binding: owner, controller,
+    observations: [{ evidence: proof('ads-readback', `live-${id}`, '10:10'), state: 'live' }],
+  })
+  const changed = grant('issuer-read-2', '10:08', { revision: 'cut-4', scopes: ['website'] })
+  const placements = [placement('primary', managed), placement('agency', external, other.id)]
+  const later = { ...other, at: time('10:12'), rights: [changed] }
+  assert.equal(check({ bindings: [binding, later] }).checks[0].findings[0].code, 'rights_read_superseded')
+  const result = check({ bindings: [binding, other], rights: [changed], placements })
+  assert.deepEqual(result.checks[0].findings.map(f => f.code), ['asset_revision_changed', 'paid_scope_missing'])
+  assert.deepEqual(result.stops.map(s => [s.target.ad, s.state]), [
+    ['ad-18', 'stop-via-tool'], ['ad-29', 'request-custodian-stop'],
+  ])
+
+  placements[0].stopRequest = proof('ads-control', 'stop-accepted', '10:15')
+  placements[1].stopRequest = proof('agency-ads', 'stop-request-1', '10:15')
+  placements[0].observations.unshift({ evidence: proof('ads-readback', 'stop-observed', '10:20'), state: 'stopped' })
+  const reconciled = check({ bindings: [binding, other], rights: [changed], placements })
+  assert.deepEqual(reconciled.stops.map(s => s.state), ['confirmed-stopped', 'awaiting-readback'])
+})
+
+test('routes a correction and verifies the replacement through later readback', () => {
+  const expected = { ...creative, revision: 'ad-rev-2', text: 'Reserve a free workflow demo' }
+  const correction = {
+    id: 'fix-18', at: time('09:40'), kind: 'creative', reason: 'Replace outdated offer text',
+    controller: external, expected, pageRevision: 'page-12',
+  }
+  const job = { operation: 'creative.handoff', checkpoint, previous: binding, correction, rights: [] }
+  assert.equal(runCreative(job).state, 'request-custodian-correction')
+
+  const receipt = { correction: correction.id, evidence: proof('agency-ads', 'edit-accepted', '10:02') }
+  assert.equal(runCreative({ ...job, receipt }).state, 'awaiting-verification')
+  const replacement = {
+    id: 'served-2', at: time('10:20'), creative: expected,
+    observed: proof('ads-readback', 'ad-rev-2-observed', '10:06'),
+    destination: page('rechecked-page', '10:09', { revision: 'page-12' }), rights: [],
+  }
+  const verified = runCreative({ ...job, receipt, replacement, rights: [grant('issuer-read-3', '10:11')] })
+  assert.equal(verified.state, 'verified')
+  assert.equal(verified.previous.destination.revision, 'page-11')
+  assert.equal(verified.replacement.destination.revision, 'page-12')
+
+  const early = { ...replacement, destination: page('before-submit', '10:01', { revision: 'page-12' }) }
+  const waiting = runCreative({ ...job, receipt, replacement: early, rights: [grant('issuer-read-3', '10:11')] })
+  assert.deepEqual(waiting.open, ['destination_readback_missing'])
+})
+
+test('rejects invalid dates, unscoped issuer evidence, and credential-bearing URLs', () => {
+  assert.equal(runCreative({ operation: 'creative.bind', binding: { ...binding, at: '2026-02-30T10:00:00Z' } }).ok, false)
+  assert.equal(check({ rights: [grant('library-copy', '10:06', { evidence: proof('cdn', 'copy', '10:06') })] }).ok, false)
+  assert.equal(check({ destinations: [{
+    binding: binding.id,
+    observation: page('invalid-url', '10:02', { resolvedUrl: 'https://operator@example.test/demo' }),
+  }] }).ok, false)
+})

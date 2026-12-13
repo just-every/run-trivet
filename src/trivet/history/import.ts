@@ -1,0 +1,119 @@
+import { calendar, metricNames, readRows } from './rows.ts'
+import { difference, grouped, newer, revisions, rollup, sum, totals } from './rollup.ts'
+import type { History, Spend, Submission } from '../model.ts'
+import type { Metrics, SourceRow } from './rows.ts'
+
+interface Overlap {
+  campaign: string
+  month: string
+  daily: Metrics
+  monthly: Metrics
+  monthlyLessDaily: Metrics
+  dailyDates: string[]
+  missingDates: string[]
+  selected: Spend['grain']
+}
+
+export interface HistorySnapshot extends History {
+  account: string
+  month: string
+  timeZone: string
+  currency: string
+  extracted: string
+  controlMicros: number
+  headers: string[]
+  sourceRows: SourceRow[]
+  activeRows: number[]
+  overlaps: Overlap[]
+}
+
+export function reconcileHistory(input: Submission, table: string[][]): HistorySnapshot {
+  if (!Number.isSafeInteger(input.controlMicros)) {
+    throw new RangeError('History control must be a safe integer in micros.')
+  }
+  const dates = calendar(input.month)
+  if (!dates.length) throw new RangeError('History month must be YYYY-MM.')
+  const findings: string[] = []
+  const headers = table[0] ?? []
+  const sourceRows = readRows(input, table, findings)
+  const active = revisions(sourceRows, headers, findings)
+  const campaigns: Spend[] = []
+  const overlaps: Overlap[] = []
+  const dailyCosts = new Map<string, (number | null)[]>()
+  for (const [campaign, rows] of grouped(active.filter(row => !row.total), row => row.campaign)) {
+    const byDate = grouped(rows, row => row.day ?? '')
+    const dailyDates = dates.filter(day => byDate.has(day))
+    const missingDates = dates.filter(day => !byDate.has(day))
+    const daily = totals(dailyDates.map(day => {
+      const metrics = rollup(byDate.get(day)!, `Campaign ${campaign} on ${day}`, findings)
+      const costs = dailyCosts.get(day) ?? []
+      costs.push(metrics.cost)
+      dailyCosts.set(day, costs)
+      return metrics
+    }))
+    const monthlyRows = byDate.get('')
+    const monthly = monthlyRows && rollup(monthlyRows, `Campaign ${campaign} in ${input.month}`, findings)
+    const dominated = monthly && metricNames.every(field => {
+      const d = daily[field]
+      const m = monthly[field]
+      return d === null || m === null || difference(d, m, field) <= 0
+    })
+    const monthSelected = monthly && (!dailyDates.length ||
+      missingDates.length > 0 && dominated && (monthly.cost !== null || daily.cost === null)) ? monthly : null
+    const grain = monthSelected ? 'monthly' : 'daily'
+    if (monthly && dailyDates.length) {
+      const delta = (field: typeof metricNames[number]) => {
+        const m = monthly[field]
+        const d = daily[field]
+        return m === null || d === null ? null : difference(m, d, field)
+      }
+      const monthlyLessDaily = {
+        cost: delta('cost'), clicks: delta('clicks'),
+        impressions: delta('impressions'), conversions: delta('conversions'),
+      }
+      overlaps.push({
+        campaign, month: input.month, daily, monthly, monthlyLessDaily,
+        dailyDates, missingDates, selected: grain,
+      })
+      const deltas = metricNames.map(field =>
+        `${field === 'cost' ? 'cost micros' : field} ${monthlyLessDaily[field] ?? 'unavailable'}`)
+      findings.push(`Campaign ${campaign} uses ${grain} figures. Monthly less daily is ${deltas.join(', ')}. Daily dates are ${dailyDates.join(', ')}. Missing daily dates are ${missingDates.join(', ') || 'none'}.`)
+    } else if (missingDates.length) {
+      findings.push(`Campaign ${campaign} has no daily figures for ${missingDates.join(', ')}.`)
+    }
+    const selected = monthSelected ?? daily
+    const latest = [...rows].sort(newer).reverse().find(row => row.name)
+    campaigns.push({
+      campaign, name: latest?.name ?? campaign, grain, missingDays: missingDates,
+      rows: rows.filter(row => monthSelected ? row.day === null : row.day !== null).map(row => row.row).sort((a, b) => a - b),
+      ...selected, cost: selected.cost ?? 0,
+    })
+  }
+
+  const spend = sum(campaigns.map(campaign => campaign.cost), 'cost')
+  const variance = difference(input.controlMicros, spend, 'cost')
+  if (!campaigns.length) findings.push('No campaign performance rows were available.')
+  if (variance) findings.push(`Account control less imported spend is ${variance} micros for ${input.month}.`)
+  for (const row of active.filter(row => row.total)) {
+    if (/^(total:\s*account|account total)$/i.test(row.total) &&
+        !row.groupKey && !row.action && !row.actionId && row.cost !== null) {
+      if (!row.day) {
+        findings.push(`Row ${row.row} supplies a CSV account control of ${row.cost} micros for ${row.month}. CSV control less imported spend is ${difference(row.cost, spend, 'cost')} micros. CSV control less submission control is ${difference(row.cost, input.controlMicros, 'cost')} micros.`)
+        continue
+      }
+      const costs = dailyCosts.get(row.day)
+      if (costs?.length && costs.every(cost => cost !== null)) {
+        const dailySpend = sum(costs, 'cost')
+        findings.push(`Row ${row.row} supplies a CSV daily account control. Control less imported daily spend is ${difference(row.cost, dailySpend, 'cost')} micros on ${row.day}.`)
+        continue
+      }
+    }
+    findings.push(`Row ${row.row} supplies ${row.total} without a comparable imported control for ${row.day ?? row.month}.`)
+  }
+  return {
+    account: input.account, month: input.month, currency: input.currency, timeZone: input.timeZone,
+    extracted: input.extracted, controlMicros: input.controlMicros,
+    headers, sourceRows, activeRows: active.map(row => row.row), overlaps,
+    campaigns, spend, variance, findings,
+  }
+}

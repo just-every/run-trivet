@@ -1,0 +1,132 @@
+import { jobNames, plan } from './planning.ts'
+import branding from '../branding.json'
+import { createAgentDoor, operatorAuthPeople, ToolRefusal, defineTool } from '../modules/agent-door/index.ts'
+import type { Trust, ToolContext, JsonSchemaObject, ToolDefinition } from '../modules/agent-door/index.ts'
+import { operatorAuth, type Bindings } from '../auth.server'
+import { submission } from './period.ts'
+import { load, recent, reconcile, save } from './store.ts'
+import { parseCsv } from './csv.ts'
+
+const text = {type:'string', minLength:1, maxLength:300}
+const csv = {...text, maxLength:350000}
+const properties = {
+  account:text, month:text, currency:text, timeZone:text, extracted:text, asOf:text, qualification:text,
+  controlMicros:{type:'integer',minimum:0}, windowDays:{type:'integer',minimum:1,maximum:3650},
+  historyCsv:{...csv,description:'Google Ads CSV with Campaign ID, Campaign, Cost, Clicks, Impressions and Conversions.'},
+  evidenceCsv:{...csv,description:'CRM and billing CSV with Contact ID, Deal ID, Receipt ID, Click ID, Campaign ID, Account ID, Interaction date, Qualified date, Won date, Payment date, Booked, Amount, Currency.'},
+}
+const inputSchema: JsonSchemaObject = {type:'object',properties,additionalProperties:false,required:Object.keys(properties)}
+const clauses = ['ADS-HISTORY-001','ADS-EVIDENCE-001','ADS-DECISION-001','ADS-AGENT-001']
+function permit(person: {active:boolean;role:string}) {
+  if (!person.active || !['owner','admin'].includes(person.role)) throw new ToolRefusal('forbidden')
+}
+const facts = (count: number) => [{class:'sensitive' as const,facts:{kind:'personal',measure:count}}]
+function analyze(args: Record<string,unknown>,ctx: ToolContext) {
+  permit(ctx.person)
+  try {
+    const input = submission(args)
+    const report = reconcile(input)
+    return { input,report }
+  } catch { throw new ToolRefusal('invalid_arguments') }
+}
+function monthly(record: boolean) {
+  return defineTool({
+    name:record?'trivet.decision.record':'trivet.decision.compare',
+    title:record?'Record monthly decision':'Compare spend and sales',
+    description:'Reconcile closed-month spend and sales by interaction date. Use integer millionths for the account control, decimal amounts in both CSVs. No provider changes. '+(record?'Save a dated decision.':'Preview only.'),
+    scope:record?'decisions:write':'decisions:read', readOnly:!record, classes:['sensitive'], clauses,
+    inputSchema, outputSchema:{type:'object'}, untrusted:true,
+    classify(args,ctx) {
+      permit(ctx.person)
+      try { return facts(parseCsv(String(args.evidenceCsv)).length + parseCsv(String(args.historyCsv)).length) }
+      catch { throw new ToolRefusal('invalid_arguments') }
+    },
+    summary(args,ctx) {
+      const {input} = analyze(args,ctx)
+      return {target:{name:'Google Ads '+input.account},items:[input.month, input.currency,'Historical comparison only']}
+    },
+    async run(args,ctx) {
+      const {input,report} = analyze(args,ctx)
+      if (!record) return {result:{report}}
+      const id = await save(ctx.db,input,report,ctx.actor.label)
+      const uri = 'trivet://decision/'+id
+      ctx.emit('decision.recorded',uri,{id})
+      return {result:{id,report,url:ctx.origin+'/app?id='+id},resources:[{uri,name:'Monthly comparison'}]}
+    },
+  })
+}
+const list = defineTool({
+  name:'trivet.decision.list', title:'List decisions', description:'Return up to 50 recent comparisons, newest first.',
+  scope:'decisions:read',readOnly:true,classes:['sensitive'],clauses,
+  inputSchema:{type:'object',properties:{},additionalProperties:false},outputSchema:{type:'object'},untrusted:true,
+  async classify(_args,ctx) { permit(ctx.person); return facts((await recent(ctx.db)).length) },
+  async run(_args,ctx) { permit(ctx.person); return {result:{decisions:await recent(ctx.db)}} },
+})
+const snapshot = defineTool({
+  name:'trivet.workspace.snapshot',title:'Check decision history',description:'Count stored comparisons without reading sales data.',
+  scope:'decisions:read',readOnly:true,classes:['standard'],clauses:['ADS-AGENT-001'],
+  inputSchema:{type:'object',properties:{},additionalProperties:false},outputSchema:{type:'object'},
+  classify(_args,ctx) { permit(ctx.person); return [{class:'standard',facts:{measure:1}}] },
+  async run(_args,ctx) {
+    permit(ctx.person)
+    return {result:await ctx.db.prepare('SELECT COUNT(*) AS comparisons FROM trivet_decisions').first()}
+  },
+})
+const planning = defineTool({
+  name:'trivet.operations.plan',title:'Prepare a campaign operation',
+  description:'Evaluate dated observations, prepare a scoped action or reconcile receipts. Supply a job name and its JSON document from docs/<job>.md. Does not apply changes or contact providers.',
+  scope:'operations:read',readOnly:true,classes:['sensitive'],
+  clauses:['ADS-BUDGET-001','ADS-CHANGE-001','ADS-CREATIVE-001','ADS-RECOVER-001','ADS-SIGNAL-001','ADS-TRANSFER-001','ADS-AGENT-001'],
+  inputSchema:{type:'object',properties:{job:{type:'string',enum:jobNames},input:csv},required:['job','input'],additionalProperties:false},
+  outputSchema:{type:'object'},untrusted:true,
+  classify(args,ctx) {
+    permit(ctx.person)
+    return facts(new TextEncoder().encode(String(args.input)).byteLength)
+  },
+  async run(args,ctx) {
+    permit(ctx.person)
+    try { return {result:await plan(String(args.job),String(args.input))} }
+    catch { throw new ToolRefusal('invalid_arguments') }
+  },
+})
+function trust(env: Bindings): Trust | null {
+  const issuer=env.RER_OWNER_CLAIM_ISSUER, installationId=env.RER_OWNER_CLAIM_INSTALLATION_ID
+  const keys=env.RER_OWNER_CLAIM_PUBLIC_KEYS
+  if (!issuer && !installationId && !keys && !env.RER_OWNER_CLAIM_APP_ORIGIN) return null
+  if (!issuer || !installationId || !keys) throw Error('Incomplete trust configuration')
+  return {issuer,installationId,appOrigin:env.RER_OWNER_CLAIM_APP_ORIGIN ?? env.AUTH_ORIGIN,publicKeys:JSON.parse(keys)}
+}
+
+export function agentDoor(env: Bindings, extra: ToolDefinition[] = []) {
+  const db = env.DB
+  const people = operatorAuthPeople({db, session:request => operatorAuth(env).getSession(request)})
+  return createAgentDoor({
+    seed:'trivet',name:branding.name,specialist:'paid advertising',db,origin:env.AUTH_ORIGIN,trust:trust(env),people,
+    instructions:'Retrieve authorised exports. Reconcile an account and month, trace gaps, record the decision and verify it by reading the decision resource. Revisit after late receipts. No ads or signals are sent.',
+    tools:[snapshot,monthly(false),monthly(true),list,planning,...extra],
+    resources:[{
+      uriTemplate:'trivet://decision/{id}',scope:'decisions:read',name:'Monthly decision',classes:['sensitive'],
+      classify(record,ctx) {
+        permit(ctx.person)
+        const decision = record.json as {report:{evidence:{matches:unknown[]}}}
+        return facts(1+decision.report.evidence.matches.length)
+      },
+      async read(uri,ctx) {
+        permit(ctx.person)
+        const found = await load(db,uri.split('/').at(-1)!)
+        return found ? {json:found.decision,untrusted:true} : null
+      },
+    }],
+    prompts:[{name:'weekly_review',description:'Review late sales and unmatched spend',clauses,messages:() => [
+      {role:'user',content:{type:'text',text:'Read the latest decision, retrieve updated exports under existing authority, compare the same interaction month, explain changed matches and unresolved values, then record and verify the revised decision. Do not spend.'}},
+    ]}],
+    installer:{
+      keys:env.RER_AGENT_INSTALLER_KEYS ? JSON.parse(env.RER_AGENT_INSTALLER_KEYS) : null,
+      async sponsor() {
+        const row=await db.prepare("SELECT id FROM oa_operators WHERE role='owner' AND status='active' ORDER BY created_at,id LIMIT 1").first<{id:string}>()
+        return row ? people.person(row.id) : null
+      },
+      jobs:[{id:'reconciliation',title:'Reconcile historical advertising',scopes:['decisions:read','decisions:write','operations:read']}],
+    },
+  })
+}

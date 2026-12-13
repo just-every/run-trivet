@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "id": "just-every/run-trivet",
+  "toolchain": {
+    "id": "runeditrun/edition-authoring",
+    "version": "1.1.0"
+  },
+  "parent": null,
+  "components": [
+    {
+      "id": "just-every/run-trivet",
+      "role": "edition",
+      "source": {
+        "kind": "local",
+        "paths": [
+          ".github",
+          ".gitignore",
+          ".node-version",
+          "ACCEPTANCE.md",
+          "AGENTS.md",
+          "BASELINE.md",
+          "CHANGELOG.md",
+          "CONTRACT.md",
+          "LICENSE",
+          "OPERATIONS.json",
+          "OPERATIONS.md",
+          "README.md",
+          "RELEASE.json",
+          "RUN-LOCALLY.md",
+          "SEED-COMMAND-CONTRACT.md",
+          "agent-surface.json",
+          "base-copies.json",
+          "deploy-site.json",
+          "deploy.json",
+          "docs",
+          "management",
+          "migrations",
+          "package.json",
+          "packaging.json",
+          "pnpm-lock.yaml",
+          "public",
+          "rer-project.json",
+          "rer-setup.json",
+          "scripts",
+          "seed.json",
+          "src",
+          "tests",
+          "tsconfig.json",
+          "verification.json",
+          "vite.config.ts",
+          "wrangler.jsonc"
+        ]
+      }
+    }
+  ]
+}

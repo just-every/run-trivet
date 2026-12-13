@@ -1,0 +1,53 @@
+import type { Comparison, Decision, Evidence, History, Period, Report } from './model.ts'
+import { cohortDates, decisionReasons } from './decision/reasons.ts'
+import { coverage } from './decision/coverage.ts'
+import { comparisonCsv } from './decision/export.ts'
+
+export function compare(period: Period, history: History, evidence: Evidence): Report {
+  const data = coverage(period.currency, history, evidence)
+  const campaigns = history.campaigns.map((spend): Comparison => {
+    const outcome = data.attributed.get(spend.campaign)
+    const qualified = outcome?.totals.qualified ?? 0
+    const native = outcome && outcome.currency === period.currency ? outcome.totals : undefined
+    const net = native?.net ?? 0
+
+    return {
+      ...spend,
+      qualified,
+      won: outcome?.totals.won ?? 0,
+      booked: native?.booked ?? 0,
+      net,
+      costPerQualified: qualified > 0 ? Math.round(spend.cost / qualified) : null,
+      returnOnSpend: spend.cost === 0 || (outcome && !native) ? null : net / spend.cost,
+    }
+  })
+  const unmatchedSpend = campaigns.reduce(
+    (total, campaign) => total + (campaign.qualified === 0 ? campaign.cost : 0), 0,
+  )
+  const dates = cohortDates(period)
+
+  const candidate = campaigns.filter(c => c.qualified && c.returnOnSpend !== null && c.returnOnSpend > 1)
+    .sort((a,b) => b.returnOnSpend! - a.returnOnSpend!)[0]
+  const recommendation = history.variance !== 0 ? 'Add no spend. Resolve the difference in campaign costs.'
+    : dates.immature ? 'Add no spend. Let the sales window close.'
+    : candidate ? 'Add no spend. Review ' + (candidate.name || candidate.campaign) + ' for a future test.'
+    : 'Add no spend. Check the evidence before another test.'
+  const reasons = decisionReasons(period, history, evidence, campaigns, data, dates, unmatchedSpend)
+  if (candidate && !dates.immature && !history.variance) {
+    reasons.unshift((candidate.name || candidate.campaign) + ' returned ' + candidate.returnOnSpend!.toFixed(2) +
+      '× spend in matched net receipts. Check margin and unresolved sales before treating this as profitable.')
+  }
+  return structuredClone({
+    period,
+    history,
+    evidence,
+    campaigns,
+    unmatchedSpend,
+    recommendation, reasons,
+    revisit: dates.revisit,
+  })
+}
+
+export function exportComparison(decision: Decision): string {
+  return comparisonCsv(decision)
+}

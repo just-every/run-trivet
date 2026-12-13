@@ -1,0 +1,33 @@
+{
+  "version": "0.1.0",
+  "previousVersion": null,
+  "publicReleaseNotes": "Trivet compares a closed month of Google Ads spend with qualified business and records a recommendation without new spend.",
+  "migrations": [
+    "0001_owner.sql",
+    "0002_outbox.sql",
+    "0003_portability.sql",
+    "0004_first_run.sql",
+    "0005_identity_providers.sql",
+    "0006_provider_control.sql",
+    "0007_dependencies.sql",
+    "0008_owner_claim.sql",
+    "0009_idp_owner.sql",
+    "0010_provider_pins.sql",
+    "0011_dependency_setup.sql",
+    "0012_dependency_approval.sql",
+    "0013_erasure.sql",
+    "0014_owner_signin.sql",
+    "0015_command_receipts.sql",
+    "0016_sealing.sql",
+    "0017_owner_mailboxes.sql",
+    "0018_local_mail_authority.sql",
+    "0019_business_settings.sql",
+    "0020_business_people.sql",
+    "0021_business_retired.sql",
+    "0022_agent_door.sql",
+    "0023_replay_aliases.sql",
+    "0024_decisions.sql"
+  ],
+  "breaking": false,
+  "agentUpdateInstructions": "Freeze writes, preserve the private configuration and source, restore the installation archive into an empty store, verify the owner and compare the saved monthly decisions before serving traffic. See OPERATIONS.md."
+}

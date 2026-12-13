@@ -1,0 +1,181 @@
+import type { Period } from '../model.ts'
+
+const columns = {
+  campaign: ['campaign id'], name: ['campaign', 'campaign name'],
+  cost: ['cost'], clicks: ['clicks'], impressions: ['impressions', 'impr.'], conversions: ['conversions', 'conv.'],
+  day: ['day', 'date'], month: ['month'], account: ['customer id', 'account id'],
+  currency: ['currency code', 'currency'], zone: ['time zone', 'account time zone', 'timezone'],
+  extracted: ['extraction date', 'extracted', 'extracted at'],
+  group: ['ad group id'], groupName: ['ad group', 'ad group name'],
+  action: ['conversion action'], actionId: ['conversion action id'],
+} as const
+
+export interface Metrics {
+  cost: number | null
+  clicks: number | null
+  impressions: number | null
+  conversions: number | null
+}
+
+export interface SourceRow extends Metrics {
+  row: number
+  cells: string[]
+  campaign: string
+  name: string
+  account: string
+  currency: string
+  timeZone: string
+  extracted: string
+  month: string
+  day: string | null
+  group: string
+  groupName: string
+  action: string
+  actionId: string
+  total: string
+}
+
+export const metricNames = ['cost', 'clicks', 'impressions', 'conversions'] as const
+type Metric = typeof metricNames[number]
+
+export function calendar(month: string): string[] {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return []
+  const end = new Date(`${month}-28T00:00:00Z`)
+  end.setUTCDate(32)
+  return Array.from({ length: 32 - end.getUTCDate() }, (_, i) =>
+    `${month}-${String(i + 1).padStart(2, '0')}`)
+}
+
+function date(value: string): boolean {
+  return calendar(value.slice(0, 7)).includes(value)
+}
+
+const months = [
+  'january', 'february', 'march', 'april', 'may', 'june',
+  'july', 'august', 'september', 'october', 'november', 'december',
+]
+
+function googleDate(value: string): string {
+  const named = /^([a-z]{3,9})(?: (\d{1,2}),)? (\d{4})$/i.exec(value)
+  if (!named) return value
+  const label = named[1].toLowerCase()
+  const month = months.findIndex(name => name === label || name.slice(0, 3) === label) + 1
+  if (!month) return value
+  const prefix = `${named[3]}-${String(month).padStart(2, '0')}`
+  return named[2] ? `${prefix}-${named[2].padStart(2, '0')}` : prefix
+}
+
+export function costNumber(value: bigint): number {
+  const number = Number(value)
+  if (!Number.isSafeInteger(number)) throw new RangeError('History cost is outside the safe range.')
+  return number
+}
+
+export function accountId(value: string): string {
+  return /^\d{3}-\d{3}-\d{4}$/.test(value) ? value.replaceAll('-', '') : value
+}
+
+function unknown(value: string): string {
+  return /^(--|—|n\/a)$/i.test(value) ? '' : value
+}
+
+function metric(value: string, field: Metric): number | null {
+  value = unknown(value)
+  if (!value) return null
+  if (!/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(value)) {
+    throw new Error(`invalid ${field} ${JSON.stringify(value)}`)
+  }
+  const decimal = value.replaceAll(',', '')
+  const [whole, fraction = ''] = decimal.replace(/^-/, '').split('.')
+  if (field === 'cost' && !/[1-9]/.test(fraction.slice(6))) {
+    const micros = BigInt(whole) * 1_000_000n + BigInt(fraction.slice(0, 6).padEnd(6, '0'))
+    return costNumber(decimal.startsWith('-') ? -micros : micros)
+  }
+  const amount = Number(decimal)
+  if (field === 'conversions' && Number.isFinite(amount) ||
+      (field === 'clicks' || field === 'impressions') && !decimal.startsWith('-') &&
+      !/[1-9]/.test(fraction) && Number.isSafeInteger(amount)) {
+    return amount
+  }
+  throw new Error(`out-of-range or inexact ${field} ${JSON.stringify(value)}`)
+}
+
+export function readRows(input: Period, table: string[][], findings: string[]): SourceRow[] {
+  const [headers, ...body] = table
+  if (!headers?.length) {
+    findings.push('History CSV is empty.')
+    return []
+  }
+  const normalized = headers.map(cell => cell.trim().toLowerCase())
+  const indexes = new Map<keyof typeof columns, number>()
+  let invalid = false
+  for (const field of Object.keys(columns) as (keyof typeof columns)[]) {
+    const matches = normalized.flatMap((cell, i) =>
+      (columns[field] as readonly string[]).includes(cell) ? [i] : [])
+    if (matches.length > 1) {
+      findings.push(`Ambiguous history header for ${field}.`)
+      invalid = true
+    }
+    if (matches.length) indexes.set(field, matches[0])
+  }
+  const missing = (['campaign', 'name', ...metricNames] as const).filter(field => !indexes.has(field))
+  if (missing.length) findings.push(`History is missing the following headers. ${missing.join(', ')}.`)
+  if (invalid || missing.length) {
+    findings.push(`${body.length} history data rows could not be read.`)
+    return []
+  }
+  if (!body.length) findings.push('History CSV has headers and no data rows.')
+  const rows: SourceRow[] = []
+  for (const [i, cells] of body.entries()) {
+    const row = i + 2
+    const get = (field: keyof typeof columns) => unknown(cells[indexes.get(field) ?? -1]?.trim() ?? '')
+    try {
+      if (cells.length !== headers.length || cells.every(cell => !cell.trim())) {
+        throw new Error('empty row or column count differs from the header')
+      }
+      const account = get('account') || input.account
+      const currency = (get('currency') || input.currency).toUpperCase()
+      const timeZone = get('zone') || input.timeZone
+      if (accountId(account) !== accountId(input.account)) throw new Error(`customer ${account} differs from ${input.account}`)
+      if (currency !== input.currency.toUpperCase()) throw new Error(`currency ${currency} differs from ${input.currency}`)
+      if (timeZone !== input.timeZone) throw new Error(`time zone ${timeZone} differs from ${input.timeZone}`)
+      const day = googleDate(get('day')) || null
+      const monthValue = googleDate(get('month'))
+      if (day && !date(day)) throw new Error(`invalid Day ${day}`)
+      if (monthValue && !calendar(monthValue).length && !date(monthValue)) {
+        throw new Error(`invalid Month ${monthValue}`)
+      }
+      if (!day && !monthValue && (indexes.has('day') || indexes.has('month'))) {
+        throw new Error('both Day and Month are missing')
+      }
+      const month = monthValue.slice(0, 7) || day?.slice(0, 7) || input.month
+      if (day && !day.startsWith(month)) throw new Error('Day and Month disagree')
+      if (month !== input.month) throw new Error(`period ${month} is outside ${input.month}`)
+      const extracted = get('extracted') || input.extracted
+      if (!date(extracted)) throw new Error(`invalid extraction date ${extracted}`)
+      const name = get('name')
+      const id = get('campaign')
+      const total = [id, id ? '' : name].find(value => /^(total(?:$|:)|account total$)/i.test(value)) ?? ''
+      if (!id && !total) throw new Error('Campaign ID is missing')
+      const group = get('group')
+      const groupName = get('groupName')
+      const cost = metric(get('cost'), 'cost')
+      const clicks = metric(get('clicks'), 'clicks')
+      const impressions = metric(get('impressions'), 'impressions')
+      const conversions = metric(get('conversions'), 'conversions')
+      if ([cost, clicks, impressions, conversions].every(value => value === null)) {
+        throw new Error('all performance metrics are missing')
+      }
+      if (!name && !total) findings.push(`Row ${row} is missing a campaign name for ${id}.`)
+      if (!group && groupName) findings.push(`Row ${row} identifies ad group ${groupName} by name within the campaign.`)
+      rows.push({
+        row, cells, campaign: total ? '' : id, name, account, currency, timeZone, extracted, month, day,
+        group, groupName, action: get('action'), actionId: get('actionId'), total,
+        cost, clicks, impressions, conversions,
+      })
+    } catch (error) {
+      findings.push(`Row ${row} was excluded (${(error as Error).message}).`)
+    }
+  }
+  return rows
+}

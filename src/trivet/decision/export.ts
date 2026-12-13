@@ -1,0 +1,91 @@
+import type { Decision } from '../model.ts'
+import { coverage, share } from './coverage.ts'
+import { cohortDates } from './reasons.ts'
+
+const columns = [
+  'record_type', 'field', 'value', 'campaign_id', 'campaign_name', 'currency',
+  'spend_micros', 'clicks', 'impressions', 'google_conversions',
+  'matched_qualified', 'unresolved_qualified', 'qualified_coverage', 'matched_won',
+  'matched_booked_micros', 'unresolved_booked_micros', 'booked_coverage',
+  'matched_net_micros', 'unresolved_net_micros', 'net_coverage',
+  'cost_per_qualified_micros', 'matched_return_on_spend',
+  'history_rows', 'evidence_rows', 'spend_grain', 'missing_spend_days',
+] as const
+
+type Cell = string | number | bigint | null
+type CsvRow = Partial<Record<typeof columns[number], Cell>>
+
+function cell(value: Cell | undefined): string {
+  if (value == null) return ''
+  if (typeof value !== 'string') return String(value)
+  const formula = /^[\s\p{Cc}\p{Cf}]*[=+\-@＝＋－＠\t\r\n]/u
+  const text = formula.test(value) ? "'" + value : value
+  return '"' + text.replace(/"/g, '""') + '"'
+}
+
+export function comparisonCsv({ id, actor, recorded, report }: Decision): string {
+  const { period, history, evidence } = report
+  const data = coverage(period.currency, history, evidence)
+  const dates = cohortDates(period)
+  const metadata = {
+    decision_id: id, actor, recorded, account: period.account, month: period.month,
+    currency: period.currency, time_zone: period.timeZone, extracted: period.extracted,
+    as_of: period.asOf, window_days: period.windowDays, qualification: period.qualification,
+    cohort_complete_on: dates.completeOn, cohort_status: dates.immature ? 'immature' : 'mature',
+    provider_control_micros: period.controlMicros, imported_spend_micros: history.spend,
+    control_less_imported_micros: history.variance, unmatched_spend_micros: report.unmatchedSpend,
+    recommendation: report.recommendation, revisit: report.revisit,
+  }
+  const rows: CsvRow[] = Object.entries(metadata).map(([field, value]) => ({
+    record_type: 'decision', field, value,
+  }))
+  rows.push({
+    record_type: 'qualified_coverage', matched_qualified: data.matchedQualified,
+    unresolved_qualified: data.unresolvedQualified,
+    qualified_coverage: share(BigInt(data.matchedQualified), BigInt(data.unresolvedQualified)),
+  })
+  for (const [currency, { matched, unresolved }] of data.values) {
+    rows.push({
+      record_type: 'value_coverage', currency,
+      matched_booked_micros: matched.booked, unresolved_booked_micros: unresolved.booked,
+      booked_coverage: data.completeValueCoverage ? share(matched.booked, unresolved.booked) : null,
+      matched_net_micros: matched.net, unresolved_net_micros: unresolved.net,
+      net_coverage: data.completeValueCoverage ? share(matched.net, unresolved.net) : null,
+    })
+  }
+
+  const evidenceRows = new Map<string, number[]>()
+  for (const { campaign, row } of evidence.matches) {
+    if (campaign === null) continue
+    const source = evidenceRows.get(campaign) ?? []
+    source.push(row)
+    evidenceRows.set(campaign, source)
+  }
+  for (const campaign of report.campaigns) {
+    const outcome = data.attributed.get(campaign.campaign)
+    const native = !outcome || outcome.currency === period.currency
+    const sourceRows = evidenceRows.get(campaign.campaign)?.join(' ')
+    rows.push({
+      record_type: 'campaign', campaign_id: campaign.campaign, campaign_name: campaign.name,
+      currency: period.currency, spend_micros: campaign.cost, clicks: campaign.clicks,
+      impressions: campaign.impressions, google_conversions: campaign.conversions,
+      matched_qualified: campaign.qualified, matched_won: campaign.won,
+      matched_booked_micros: native ? campaign.booked : null,
+      matched_net_micros: native ? campaign.net : null,
+      cost_per_qualified_micros: campaign.costPerQualified,
+      matched_return_on_spend: campaign.returnOnSpend,
+      history_rows: campaign.rows.join(' '), evidence_rows: sourceRows,
+      spend_grain: campaign.grain, missing_spend_days: campaign.missingDays.join(' '),
+    })
+    if (outcome?.currency && !native) {
+      rows.push({
+        record_type: 'foreign_outcomes', campaign_id: campaign.campaign, currency: outcome.currency,
+        matched_booked_micros: outcome.totals.booked, matched_net_micros: outcome.totals.net,
+        evidence_rows: sourceRows,
+      })
+    }
+  }
+  for (const value of report.reasons) rows.push({ record_type: 'reason', value })
+  const records = rows.map(row => columns.map(column => cell(row[column])).join(','))
+  return [columns.join(','), ...records, ''].join('\r\n')
+}

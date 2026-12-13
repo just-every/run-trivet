@@ -1,0 +1,200 @@
+{
+  "schema": "rer-agent-surface/1",
+  "seed": "trivet",
+  "specialist": "paid advertising",
+  "tools": [
+    {
+      "name": "trivet.decision.compare",
+      "scope": "decisions:read",
+      "readOnly": true,
+      "classes": [
+        "sensitive"
+      ],
+      "clauses": [
+        "ADS-HISTORY-001",
+        "ADS-EVIDENCE-001",
+        "ADS-DECISION-001",
+        "ADS-AGENT-001"
+      ]
+    },
+    {
+      "name": "trivet.decision.record",
+      "scope": "decisions:write",
+      "readOnly": false,
+      "classes": [
+        "sensitive"
+      ],
+      "clauses": [
+        "ADS-HISTORY-001",
+        "ADS-EVIDENCE-001",
+        "ADS-DECISION-001",
+        "ADS-AGENT-001"
+      ]
+    },
+    {
+      "name": "trivet.decision.list",
+      "scope": "decisions:read",
+      "readOnly": true,
+      "classes": [
+        "sensitive"
+      ],
+      "clauses": [
+        "ADS-HISTORY-001",
+        "ADS-EVIDENCE-001",
+        "ADS-DECISION-001",
+        "ADS-AGENT-001"
+      ]
+    },
+    {
+      "name": "trivet.events.list",
+      "scope": "events:read",
+      "readOnly": true,
+      "classes": [
+        "standard"
+      ],
+      "clauses": [
+        "BASE-AGENT-010"
+      ]
+    },
+    {
+      "name": "trivet.workspace.snapshot",
+      "scope": "decisions:read",
+      "readOnly": true,
+      "classes": [
+        "standard"
+      ],
+      "clauses": [
+        "ADS-AGENT-001"
+      ]
+    },
+    {
+      "name": "trivet.operations.plan",
+      "scope": "operations:read",
+      "readOnly": true,
+      "classes": [
+        "sensitive"
+      ],
+      "clauses": [
+        "ADS-BUDGET-001",
+        "ADS-CHANGE-001",
+        "ADS-CREATIVE-001",
+        "ADS-RECOVER-001",
+        "ADS-SIGNAL-001",
+        "ADS-TRANSFER-001",
+        "ADS-AGENT-001"
+      ]
+    }
+  ],
+  "resources": [
+    "trivet://decision/{id}"
+  ],
+  "notTools": [],
+  "witness": {
+    "tool": "trivet.workspace.snapshot",
+    "args": {}
+  },
+  "journey": [
+    {
+      "id": "compare",
+      "tool": "trivet.decision.compare",
+      "args": {
+        "account": "7123456789",
+        "month": "2025-04",
+        "timeZone": "America/New_York",
+        "currency": "USD",
+        "controlMicros": 725000000,
+        "extracted": "2025-05-05",
+        "asOf": "2025-08-01",
+        "qualification": "Sales accepted after discovery \u00b7 v2",
+        "windowDays": 90,
+        "historyCsv": "Campaign ID,Campaign,Cost,Clicks,Impressions,Conversions\n321,Payroll integrations,500,130,2600,7\n455,Free templates,225,240,4300,23",
+        "evidenceCsv": "Contact ID,Deal ID,Receipt ID,Click ID,Campaign ID,Account ID,Interaction date,Qualified date,Won date,Payment date,Booked,Amount,Currency\nA1,D1,P1,G1,321,7123456789,2025-04-02,2025-04-06,2025-04-10,2025-04-11,620,620,USD\nA2,D1,P1,G2,321,7123456789,2025-04-02,2025-04-06,2025-04-10,2025-04-11,620,620,USD\nA1,D1,R1,G1,321,7123456789,2025-04-02,2025-04-06,2025-04-10,2025-05-03,620,-20,USD\nA3,D2,P2,G3,321,7123456789,2025-04-20,2025-05-01,2025-05-08,2025-05-09,200,200,USD\nA4,D3,,G4,321,7123456789,2025-04-21,2025-04-23,,,,,USD\nA5,D4,,G5,321,7123456789,2025-04-22,2025-04-25,,,,,USD\nA6,D5,P3,,,7123456789,2025-04-24,2025-04-25,2025-05-01,2025-05-02,180,180,USD"
+      },
+      "expect": [
+        {
+          "class": "sensitive"
+        }
+      ]
+    },
+    {
+      "id": "record",
+      "tool": "trivet.decision.record",
+      "args": {
+        "account": "7123456789",
+        "month": "2025-04",
+        "timeZone": "America/New_York",
+        "currency": "USD",
+        "controlMicros": 725000000,
+        "extracted": "2025-05-05",
+        "asOf": "2025-08-01",
+        "qualification": "Sales accepted after discovery \u00b7 v2",
+        "windowDays": 90,
+        "historyCsv": "Campaign ID,Campaign,Cost,Clicks,Impressions,Conversions\n321,Payroll integrations,500,130,2600,7\n455,Free templates,225,240,4300,23",
+        "evidenceCsv": "Contact ID,Deal ID,Receipt ID,Click ID,Campaign ID,Account ID,Interaction date,Qualified date,Won date,Payment date,Booked,Amount,Currency\nA1,D1,P1,G1,321,7123456789,2025-04-02,2025-04-06,2025-04-10,2025-04-11,620,620,USD\nA2,D1,P1,G2,321,7123456789,2025-04-02,2025-04-06,2025-04-10,2025-04-11,620,620,USD\nA1,D1,R1,G1,321,7123456789,2025-04-02,2025-04-06,2025-04-10,2025-05-03,620,-20,USD\nA3,D2,P2,G3,321,7123456789,2025-04-20,2025-05-01,2025-05-08,2025-05-09,200,200,USD\nA4,D3,,G4,321,7123456789,2025-04-21,2025-04-23,,,,,USD\nA5,D4,,G5,321,7123456789,2025-04-22,2025-04-25,,,,,USD\nA6,D5,P3,,,7123456789,2025-04-24,2025-04-25,2025-05-01,2025-05-02,180,180,USD"
+      },
+      "expect": [
+        {
+          "class": "sensitive"
+        }
+      ],
+      "resource": {
+        "uriTemplate": "trivet://decision/{id}",
+        "state": {
+          "id": {
+            "$from": "record",
+            "pointer": "/id"
+          },
+          "report": {
+            "$from": "record",
+            "pointer": "/report"
+          }
+        }
+      }
+    },
+    {
+      "id": "list",
+      "tool": "trivet.decision.list",
+      "args": {},
+      "expect": [
+        {
+          "class": "sensitive"
+        }
+      ]
+    },
+    {
+      "id": "events",
+      "tool": "trivet.events.list",
+      "args": {
+        "limit": 200
+      },
+      "expect": [
+        {
+          "class": "standard"
+        }
+      ]
+    },
+    {
+      "id": "snapshot",
+      "tool": "trivet.workspace.snapshot",
+      "args": {},
+      "expect": [
+        {
+          "class": "standard"
+        }
+      ]
+    },
+    {
+      "id": "planning",
+      "tool": "trivet.operations.plan",
+      "args": {
+        "job": "budget",
+        "input": "{\"op\":\"plan\",\"asOf\":\"2026-02-14\",\"staleAfterDays\":2,\"state\":{\"month\":\"2026-02\",\"revision\":0,\"envelopes\":[{\"currency\":\"USD\",\"limitMicros\":1000000000}],\"accounts\":[]}}"
+      },
+      "expect": [
+        {
+          "class": "sensitive"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+/* This edition's declared theme. The installer, sign-in, confirmation, /setup
+   read these --rer-* tokens; the app serves this file and its fonts.
+   Buttons and every --rer-accent take the colour chosen at setup
+   (src/branding.json primaryColor); never declare the accent here. */
+@font-face {
+  font-family: Outfit;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/outfit/outfit-latin-wght-normal.woff2') format('woff2');
+}
+:root {
+  --rer-font-body: Outfit, Arial, sans-serif;
+  --rer-font-heading: Outfit, Arial, sans-serif;
+  --rer-page: #fff8f3;
+  --rer-surface: #ffffff;
+  --rer-text: #381e18;
+  --rer-muted: #70554c;
+  --rer-border: #6b7c76;
+  --rer-focus: #381e18;
+  --rer-link: #702915;
+  --rer-radius: 12px;
+  --rer-logo: url('/brand/mark.svg');
+}

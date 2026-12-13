@@ -1,7 +1,31 @@
 # Trivet · Paid advertising
 
-Which campaign earned another dollar? Trivet connects a closed month of ad spend to qualified business, with a trail back to the report and sales records.
+**Which campaign earned another dollar?** Compare a closed month of Google Ads spend to qualified leads and net receipts. See what you can trace, what you cannot attribute and what evidence could change your decision. Trivet records a recommendation without buying ads.
 
-The [product contract](CONTRACT.md) defines the target and [acceptance guide](ACCEPTANCE.md) tracks the journeys. This initial source defines the records and terms. No release is available yet.
+## Start a private installation
 
-A Run Edit Run project.
+Use Node 22.20.0 and pnpm 10.12.4. From a clean checkout run the following commands.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm exec rer dev
+```
+
+Open the private sign-in link printed by the command on this computer. Keep it out of logs and shared messages. Stop the local installation with `pnpm exec rer dev --stop`. For deployment, backup and recovery see [Operations](OPERATIONS.md).
+
+## Reconcile a month
+
+An authorised agent can use the [agent tools](docs/agents.md) for this entire job. Owners and administrators can also open **New comparison** at `/app`.
+
+1. Retrieve Google Ads campaign statistics and the account total for one closed calendar month. Include paused and removed campaigns. Use the provider's currency, time zone and numeric customer ID. Keep the extraction date.
+2. Retrieve the corresponding first-party contact, deal and payment evidence. Remove names, email addresses, addresses and unrelated columns before import. Leave missing evidence blank. Keep source identifiers intact.
+3. Enter the interaction month, total spend, evidence cutoff and attribution window. Name the qualification rule with its version. Supply the two [CSV exports](docs/exports.md). Choose **Reconcile and save**.
+4. Check the difference from provider spend. Open unresolved rows and each campaign to follow a click to a receipt. Compare provider conversions with the qualified count, cost per qualified lead and net return. Export the comparison or revise it when sales records change.
+
+The comparison has no ad-network credentials and sends no signals. A missing match leaves the sale unresolved. Attribution does not establish incremental lift. Use **Revise sources** to save an amended comparison alongside the old one.
+
+[Product contract](CONTRACT.md) · [Acceptance](ACCEPTANCE.md) · [MIT licence](LICENSE) · A Run Edit Run project
+
+## Check the next operation
+
+The [agent guide](docs/agents.md) explains how to prepare budget, creative, recovery, conversion and handover work and compare later observations. The installation does not connect ad-network accounts or execute buys. Keep each provider's controlling tool and its current policy in the loop.

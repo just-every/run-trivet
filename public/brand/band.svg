@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 300" preserveAspectRatio="xMidYMax slice">
+  <rect width="1440" height="300" fill="#fff8f3"/>
+  <g transform="translate(720 620)" fill="none" stroke-width="96">
+    <circle r="554" stroke="#ffe5d6"/>
+    <circle r="451" stroke="#d6502c"/>
+    <circle r="348" stroke="#702915"/>
+  </g>
+</svg>
