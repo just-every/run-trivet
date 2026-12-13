@@ -26,8 +26,9 @@
     "0021_business_retired.sql",
     "0022_agent_door.sql",
     "0023_replay_aliases.sql",
-    "0024_decisions.sql"
+    "0024_decisions.sql",
+    "0025_decision_actor.sql"
   ],
   "breaking": false,
-  "agentUpdateInstructions": "Freeze writes, preserve the private configuration and source, restore the installation archive into an empty store, verify the owner and compare the saved monthly decisions before serving traffic. See OPERATIONS.md."
+  "agentUpdateInstructions": "Freeze writes and preserve the exact signed source and private configuration. Use the local archive or the approved hosted D1 recovery procedure for the installation type. Verify access, saved comparisons and exports before serving traffic. See OPERATIONS.md."
 }

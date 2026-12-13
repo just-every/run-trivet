@@ -150,6 +150,12 @@
       "name": "0024_decisions.sql",
       "sha256": "5086343ba4875de8665113ec419b842fb7a0935fcba507fcf3719c0fe7e35034",
       "sql": "CREATE TABLE trivet_decisions (\n  id TEXT PRIMARY KEY,\n  recorded TEXT NOT NULL,\n  actor TEXT NOT NULL,\n  account TEXT NOT NULL,\n  month TEXT NOT NULL,\n  snapshot TEXT NOT NULL CHECK(json_valid(snapshot)),\n  sources TEXT NOT NULL CHECK(json_valid(sources))\n);\nCREATE INDEX trivet_month ON trivet_decisions(account, month, recorded DESC);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0025_decision_actor.sql",
+      "sha256": "1e13d873adb257ae32ba583c600abd214aad8f3d6f197422510da02aeb28f22e",
+      "sql": "ALTER TABLE trivet_decisions ADD COLUMN actor_id TEXT;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
@@ -179,7 +185,7 @@
   "schedules": [],
   "queueConsumers": [],
   "healthPath": "/health",
-  "recovery": "Freeze writes, preserve the private configuration and source, restore the installation archive into an empty store, verify the owner and compare the saved monthly decisions before serving traffic. See OPERATIONS.md.",
+  "recovery": "Freeze writes and preserve the exact signed source and private configuration. Use the local archive or the approved hosted D1 recovery procedure for the installation type. Verify access, saved comparisons and exports before serving traffic. See OPERATIONS.md.",
   "providerEffects": [
     "outbound-mail"
   ],

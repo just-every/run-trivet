@@ -17,23 +17,25 @@ export function compare(period: Period, history: History, evidence: Evidence): R
       won: outcome?.totals.won ?? 0,
       booked: native?.booked ?? 0,
       net,
-      costPerQualified: qualified > 0 ? Math.round(spend.cost / qualified) : null,
-      returnOnSpend: spend.cost === 0 || (outcome && !native) ? null : net / spend.cost,
+      costPerQualified: qualified > 0 && spend.cost !== null ? Math.round(spend.cost / qualified) : null,
+      returnOnSpend: !spend.cost || !data.completeCash || (outcome && !native) ? null : net / spend.cost,
     }
   })
   const unmatchedSpend = campaigns.reduce(
-    (total, campaign) => total + (campaign.qualified === 0 ? campaign.cost : 0), 0,
+    (total, campaign) => total + (campaign.qualified === 0 ? (campaign.cost ?? 0) : 0), 0,
   )
   const dates = cohortDates(period)
 
   const candidate = campaigns.filter(c => c.qualified && c.returnOnSpend !== null && c.returnOnSpend > 1)
     .sort((a,b) => b.returnOnSpend! - a.returnOnSpend!)[0]
-  const recommendation = history.variance !== 0 ? 'Add no spend. Resolve the difference in campaign costs.'
+  const recommendation = history.incompleteSpend ? 'Add no spend. Complete the campaign cost records.'
+    : !data.completeCash ? 'Add no spend. Resolve the disputed receipt evidence.'
+    : history.variance !== 0 ? 'Add no spend. Resolve the difference in campaign costs.'
     : dates.immature ? 'Add no spend. Let the sales window close.'
     : candidate ? 'Add no spend. Review ' + (candidate.name || candidate.campaign) + ' for a future test.'
     : 'Add no spend. Check the evidence before another test.'
   const reasons = decisionReasons(period, history, evidence, campaigns, data, dates, unmatchedSpend)
-  if (candidate && !dates.immature && !history.variance) {
+  if (candidate && !dates.immature && !history.variance && !history.incompleteSpend) {
     reasons.unshift((candidate.name || candidate.campaign) + ' returned ' + candidate.returnOnSpend!.toFixed(2) +
       '× spend in matched net receipts. Check margin and unresolved sales before treating this as profitable.')
   }

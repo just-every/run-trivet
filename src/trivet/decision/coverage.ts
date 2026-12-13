@@ -56,7 +56,9 @@ export function coverage(currency: string, history: History, evidence: Evidence)
     addValue(unresolved.currency, unresolved.totals, 'unresolved')
   }
 
-  return { attributed, values, withoutSpend, completeValueCoverage, matchedQualified, unresolvedQualified }
+  const completeBooked = completeValueCoverage && !evidence.exceptions?.some(item => item.kind==='booked')
+  const completeCash = completeValueCoverage && !evidence.exceptions?.some(item => item.kind==='net')
+  return { attributed, values, withoutSpend, completeBooked, completeCash, matchedQualified, unresolvedQualified }
 }
 
 export function share(matched: bigint, unresolved: bigint): number | null {

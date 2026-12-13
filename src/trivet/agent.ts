@@ -1,10 +1,11 @@
+import { agentDecisionId, RecordConflict, RecordPaused, save } from './record.ts'
 import { jobNames, plan } from './planning.ts'
 import branding from '../branding.json'
 import { createAgentDoor, operatorAuthPeople, ToolRefusal, defineTool } from '../modules/agent-door/index.ts'
 import type { Trust, ToolContext, JsonSchemaObject, ToolDefinition } from '../modules/agent-door/index.ts'
 import { operatorAuth, type Bindings } from '../auth.server'
 import { submission } from './period.ts'
-import { load, recent, reconcile, save } from './store.ts'
+import { load, recent, reconcile } from './store.ts'
 import { parseCsv } from './csv.ts'
 
 const text = {type:'string', minLength:1, maxLength:300}
@@ -48,19 +49,35 @@ function monthly(record: boolean) {
     async run(args,ctx) {
       const {input,report} = analyze(args,ctx)
       if (!record) return {result:{report}}
-      const id = await save(ctx.db,input,report,ctx.actor.label)
-      const uri = 'trivet://decision/'+id
-      ctx.emit('decision.recorded',uri,{id})
-      return {result:{id,report,url:ctx.origin+'/app?id='+id},resources:[{uri,name:'Monthly comparison'}]}
+      if (!ctx.idempotencyKey) throw new ToolRefusal('idempotency_key_required')
+      const id = await agentDecisionId(ctx.person.id,ctx.agent.id,ctx.idempotencyKey)
+      try {
+        const saved = await save(ctx.db,input,report,{kind:'agent',...ctx.actor},id)
+        return {result:{...saved,url:ctx.origin+'/app?id='+id},resources:[{uri:'trivet://decision/'+id,name:'Monthly comparison'}]}
+      } catch (error) {
+        if (error instanceof RecordPaused) throw new ToolRefusal('agents_paused')
+        if (error instanceof RecordConflict) throw new ToolRefusal('idempotency_conflict')
+        throw error
+      }
     },
   })
 }
 const list = defineTool({
-  name:'trivet.decision.list', title:'List decisions', description:'Return up to 50 recent comparisons, newest first.',
+  name:'trivet.decision.list', title:'List decisions', description:'Return recent comparisons or check whether this agent’s record key committed.',
   scope:'decisions:read',readOnly:true,classes:['sensitive'],clauses,
-  inputSchema:{type:'object',properties:{},additionalProperties:false},outputSchema:{type:'object'},untrusted:true,
-  async classify(_args,ctx) { permit(ctx.person); return facts((await recent(ctx.db)).length) },
-  async run(_args,ctx) { permit(ctx.person); return {result:{decisions:await recent(ctx.db)}} },
+  inputSchema:{type:'object',properties:{recordKey:{type:'string',minLength:1,maxLength:200}},additionalProperties:false},
+  outputSchema:{type:'object'},untrusted:true,
+  async classify(args,ctx) { permit(ctx.person); return facts(args.recordKey ? 1 : (await recent(ctx.db)).length) },
+  async run(args,ctx) {
+    permit(ctx.person)
+    if (typeof args.recordKey === 'string') {
+      const id = await agentDecisionId(ctx.person.id,ctx.agent.id,args.recordKey)
+      const found = await ctx.db.prepare('SELECT id FROM trivet_decisions WHERE id=? AND actor_id=?')
+        .bind(id,ctx.person.id).first<{id:string}>()
+      return {result:found ? {committed:true,id,url:ctx.origin+'/app?id='+id} : {committed:false}}
+    }
+    return {result:{decisions:await recent(ctx.db)}}
+  },
 })
 const snapshot = defineTool({
   name:'trivet.workspace.snapshot',title:'Check decision history',description:'Count stored comparisons without reading sales data.',

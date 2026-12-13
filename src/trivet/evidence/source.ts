@@ -1,3 +1,5 @@
+import { accountId } from '../account.ts'
+
 // Canonical CSV headers (case-sensitive, in any order). Cells may be blank.
 // Contact ID,Deal ID,Receipt ID,Click ID,Campaign ID,Account ID,Interaction date,Qualified date,Won date,Payment date,Booked,Amount,Currency
 // Use one row per association. A payment or signed refund has its own Receipt ID.
@@ -33,25 +35,39 @@ export type ErasureTarget =
 const fields = Object.keys(columns) as Field[]
 const headers = new Set<string>(Object.values(columns).flat())
 
-function readRows(grid: string[][]): Source[] {
-  const names = grid[0]?.map(cell => cell.trim()) ?? []
-  const indexes = fields.map(field => [field, columns[field].map(name => names.indexOf(name))] as const)
-  return grid.slice(1).map((cells, index) => {
-    // The shared parser omits blank lines, so row is a CSV record ordinal.
-    const row = { row: index + 2 } as Source
-    for (const [field, positions] of indexes) {
-      row[field] = positions.map(position => cells[position]?.trim()).find(Boolean) ?? ''
-    }
-    return row
-  })
-}
-
 export function readSource(grid: string[][]): { rows: Source[]; finding?: string } {
   if (!grid.length) return { rows: [] }
-  const names = grid[0].map(cell => cell.trim()).filter(name => headers.has(name))
-  if (new Set(names).size < names.length) return { rows: [], finding: 'Duplicate evidence CSV headers' }
-  if (!names.length) return { rows: [], finding: 'No recognized evidence CSV headers' }
-  return { rows: readRows(grid) }
+  const names = grid[0].map(cell => cell.trim())
+  const recognized = names.filter(name => headers.has(name))
+  if (new Set(recognized).size < recognized.length) return { rows: [], finding: 'Duplicate evidence CSV headers' }
+  const indexes = new Map(fields.map(field => [
+    field, columns[field].map(name => names.indexOf(name)).filter(index => index >= 0),
+  ]))
+  if (!(['qualified','won','booked','amount'] as const).some(field => indexes.get(field)?.length))
+    return { rows: [], finding: 'Supply a recognized qualification date, won date, booked value or amount column.' }
+  if (indexes.get('paid')?.length && !indexes.get('amount')?.length)
+    return { rows: [], finding: 'A payment date column requires a recognized Amount column.' }
+  const rows: Source[] = []
+  for (const [index,cells] of grid.slice(1).entries()) {
+    const record = index + 2
+    if (cells.length !== names.length) return { rows: [], finding: `Record ${record} has the wrong number of columns.` }
+    const row = { row: record } as Source
+    for (const [field,positions] of indexes) {
+      try {
+        const values = new Set(positions.map(position => cells[position].trim()).filter(Boolean).map(value => {
+          if (field === 'account' || field === 'mappedAccount') return accountId(value)
+          if (field === 'currency') return value.toUpperCase()
+          return value
+        }))
+        if (values.size > 1) return { rows: [], finding: `Record ${record} has conflicting columns for ${columns[field][0]}.` }
+        row[field] = values.values().next().value ?? ''
+      } catch {
+        return { rows: [], finding: `Record ${record} has an invalid ${columns[field][0]}.` }
+      }
+    }
+    rows.push(row)
+  }
+  return { rows }
 }
 
 export function removeRows(grid: string[][], target: ErasureTarget): string[][] {

@@ -124,16 +124,7 @@
         "foundation/runtime/setup.ts",
         "foundation/runtime/static-assets.ts",
         "foundation/runtime/theme-frame.ts"
-      ],
-      "adapted": {
-        "src/base/hydration/README.md": "95ba3ad68ef2100d558c61c47c2bfdd699c00327"
-      },
-      "acknowledged": {
-        "src/base/hydration/README.md": {
-          "sha256": "599c0b024441c7caa9b6488fe2dc0e9027cae6a0e0b93add40dc753bbe30e315",
-          "mode": "100644"
-        }
-      }
+      ]
     },
     {
       "path": "src/modules/agent-access-revocation",

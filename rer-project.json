@@ -13,7 +13,7 @@
     "build": "pnpm run build",
     "verify": "pnpm run verify",
     "artifact": "node scripts/delivery/base/cli.mjs artifact --config packaging.json",
-    "recovery": "Freeze writes, preserve the private configuration and source, restore the installation archive into an empty store, verify the owner and compare the saved monthly decisions before serving traffic. See OPERATIONS.md."
+    "recovery": "Freeze writes and preserve the exact signed source and private configuration. Use the local archive or the approved hosted D1 recovery procedure for the installation type. Verify access, saved comparisons and exports before serving traffic. See OPERATIONS.md."
   },
   "setup": {
     "path": "rer-setup.json",

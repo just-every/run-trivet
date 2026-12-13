@@ -19,21 +19,24 @@ export function renderReport({ id, report, recorded, actor }: Decision, input: S
   return `<h1>${escape(report.recommendation)}</h1>
   <p class="lede">${escape(p.month)} · ${escape(p.currency)} · Account ${escape(p.account)} · Sales through ${escape(p.asOf)}</p>
   <section class="metrics">
-  ${metric('Campaign spend',money(history.spend),money(report.unmatchedSpend)+' without qualified matches')}
+  ${metric(history.incompleteSpend ? 'Known campaign spend' : 'Campaign spend',money(history.spend),money(report.unmatchedSpend)+' without qualified matches')}
   ${metric('Qualified leads',String(sum('qualified')),sum('won')+' won deals')}
-  ${metric('Matched receipts',money(matched),all > 0 && matched >= 0 && matched <= all ? (100*matched/all).toFixed(1)+'% of known net cash' : 'Net coverage unavailable')}
+  ${metric('Matched receipts',money(matched),!evidence.exceptions?.some(item => item.kind==='net') && all > 0 && matched >= 0 && matched <= all ? (100*matched/all).toFixed(1)+'% of known net cash' : 'Net coverage unavailable')}
   </section>
   <section class="callout"><h2>Why this decision</h2>
   ${reasons.slice(0,2).map(r => `<p>${escape(r)}</p>`).join('')}
   ${details('Attribution and limits',reasons.slice(2))}
   <p><b>Revisit ${escape(report.revisit)}</b> · No money spent</p></section>
   <h2>Campaign comparison</h2>
-  <p>Provider total ${money(p.controlMicros)} · Difference ${money(history.variance)} · Extracted ${escape(p.extracted)}</p>
+  <p>Provider total ${money(p.controlMicros)} · Difference ${history.incompleteSpend ? 'incomplete costs' : money(history.variance)} · Extracted ${escape(p.extracted)}</p>
   <div class="scroll" tabindex="0"><table><thead><tr><th>Campaign</th><th>Spend</th><th>Reported conversions</th><th>Qualified</th><th>Cost per lead</th><th>Won</th><th>Booked</th><th>Net</th><th>Return</th></tr></thead>
-  <tbody>${campaigns.map((c,i) => `<tr><th><a href="#c${i}">${escape(c.name || c.campaign)}</a></th><td data-label="Spend">${money(c.cost)}</td><td data-label="Reported conversions">${c.conversions ?? '—'}</td><td data-label="Qualified">${c.qualified}</td><td data-label="Cost per lead">${c.costPerQualified == null ? '—' : money(c.costPerQualified)}</td><td data-label="Won">${c.won}</td><td data-label="Booked">${money(c.booked)}</td><td data-label="Net">${money(c.net)}</td><td data-label="Return">${c.returnOnSpend == null ? '—' : c.returnOnSpend.toFixed(2)+'×'}</td></tr>`).join('')}</tbody></table></div>
+  <tbody>${campaigns.map((c,i) => `<tr><th><a href="#c${i}">${escape(c.name || c.campaign)}</a></th><td data-label="Spend">${c.cost === null ? '—' : money(c.cost)}</td><td data-label="Reported conversions">${c.conversions ?? '—'}</td><td data-label="Qualified">${c.qualified}</td><td data-label="Cost per lead">${c.costPerQualified == null ? '—' : money(c.costPerQualified)}</td><td data-label="Won">${c.won}</td><td data-label="Booked">${money(c.booked)}</td><td data-label="Net">${money(c.net)}</td><td data-label="Return">${c.returnOnSpend == null ? '—' : c.returnOnSpend.toFixed(2)+'×'}</td></tr>`).join('')}</tbody></table></div>
   <p>Return divides matched net by campaign spend. A dash means unavailable. Missing evidence can hide sales.</p>
   <h2>Unmatched business</h2>
   ${evidence.unresolved.map(({currency,totals:t}) => `<p>${escape(currency)} · ${money(t.net,currency)} net · ${money(t.booked,currency)} booked · ${t.qualified} qualified · ${t.won} won</p>`).join('') || '<p>No unresolved totals in the supplied records.</p>'}
+  ${details('Withheld amounts', (evidence.exceptions ?? []).map(item =>
+    `Records ${item.rows.join(', ')} · ${item.reason} · ${item.amounts.map(({currency,micros}) =>
+      currency ? money(micros,currency) : String(micros / 1e6) + ' (currency unknown)').join(' or ') || 'Amount unavailable'}`))}
   ${details('Unmatched source rows',evidence.matches.filter(m => m.campaign === null && m.reason).map(m => `Row ${m.row} · ${m.receipt || m.deal || m.contact} · ${money(m.net,m.currency)} · ${m.reason}`))}
   ${details('Source findings',[...history.findings,...evidence.findings])}
   <h2>Evidence by campaign</h2>

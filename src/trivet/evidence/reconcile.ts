@@ -1,10 +1,11 @@
 import type { Evidence, History, Match, Outcomes, Period } from '../model.ts'
 import { attribution, scope } from './scope.ts'
 import type { ScopedRow } from './scope.ts'
-import { day, micros, readSource } from './source.ts'
+import { day, readSource } from './source.ts'
 import type { Source } from './source.ts'
+import { accountId } from '../account.ts'
+import { currencyCode, money, withhold } from './values.ts'
 
-const currencyCode = /^[A-Z]{3}$/
 const empty = (): Outcomes => ({ qualified: 0, won: 0, booked: 0, net: 0 })
 type Field = keyof Outcomes
 
@@ -57,25 +58,6 @@ function stage(rows: ScopedRow[], field: 'qualified' | 'won', period: Period) {
   return { row: owner.row, reason }
 }
 
-function money(rows: ScopedRow[], field: 'amount' | 'booked') {
-  const values = rows.flatMap(row => {
-    if (!row.source[field]) return []
-    const amount = micros(row.source[field])
-    const currency = row.source.currency.toUpperCase()
-    if (amount === null) row.notes.add('Invalid or unsafe ' + field)
-    if (!currencyCode.test(currency)) row.notes.add('Missing or invalid native currency')
-    return amount === null || !currencyCode.test(currency) ? [] : [{ row, amount, currency }]
-  })
-  const first = values.find(({ row }) => row.cohort === 'selected') ?? values[0]
-  if (!first) return
-  if (values.some(value => value.amount !== first.amount || value.currency !== first.currency)) {
-    for (const value of values) value.row.notes.add('Conflicting ' + field + ' or currency for the same ID')
-    return
-  }
-  for (const value of values) if (value !== first) value.row.notes.add('Repeated ' + field + ' for the same ID')
-  return first
-}
-
 function safeTotal(value: bigint): number {
   const amount = Number(value)
   if (!Number.isSafeInteger(amount)) throw new RangeError('Evidence total exceeds safe integer micros')
@@ -84,7 +66,8 @@ function safeTotal(value: bigint): number {
 
 export function reconcileRows(period: Period, history: History, grid: string[][]): Evidence {
   const { rows, finding } = readSource(grid)
-  const result: Evidence = { matches: [], attributed: [], unresolved: [], findings: finding ? [finding] : [] }
+  const exceptions: NonNullable<Evidence['exceptions']> = []
+  const result: Evidence = { exceptions, matches: [], attributed: [], unresolved: [], findings: finding ? [finding] : [] }
   const currency = period.currency.toUpperCase()
   const asOf = day(period.asOf)
   if (!period.account || !Number.isFinite(day(period.month + '-01')) || !Number.isFinite(asOf) ||
@@ -94,15 +77,28 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
   }
 
   const campaigns = new Set(history.campaigns.map(item => item.campaign))
-  const scoped = scope(rows, period)
-  const eligible = scoped.filter(row => row.cohort !== 'outside')
+  const normalized = { ...period, account: accountId(period.account) }
+  const scoped = scope(rows, normalized)
+  const sameAccount = scoped.filter(row => !row.notes.has('Evidence belongs to another account'))
+  const groupsInPeriod = (key: 'contact' | 'deal' | 'receipt', ...data: (keyof Source)[]) =>
+    groups(sameAccount, key, ...data).filter(group => group.some(row => row.cohort !== 'outside'))
+  const conflict = (rows: ScopedRow[]) => rows.some(row =>
+    row.cohort === 'outside' || row.notes.has('Conflicting interaction cohorts'))
+  for (const row of sameAccount) {
+    if (row.cohort === 'outside') continue
+    const paid = day(row.source.paid)
+    if (!row.source.receipt && (row.source.amount || row.source.paid) && !(paid > asOf))
+      withhold(exceptions,[row],'amount','Withheld or missing receipt ID')
+    if (!row.source.deal && row.source.booked)
+      withhold(exceptions,[row],'booked','Withheld or missing deal ID')
+  }
   type Credit = Outcomes & { campaign: string | null; currency: string }
   const credits = new Map<ScopedRow, Credit[]>()
   const attributed = new Map<string, Match[]>()
   const unresolved = new Map<string, Match[]>()
 
   function credit(rows: ScopedRow[], owner: ScopedRow, field: Field, value: number, native = currency, issue = '') {
-    const basis = attribution(rows, period.account, campaigns)
+    const basis = attribution(rows, normalized.account, campaigns)
     if (basis.outside) {
       for (const row of rows) row.notes.add(basis.reason)
       return
@@ -121,42 +117,66 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
     credits.set(owner, matches)
   }
 
-  for (const rows of groups(eligible, 'contact', 'qualified')) {
+  for (const rows of groupsInPeriod('contact', 'qualified')) {
+    if (conflict(rows)) {
+      for (const row of rows) row.notes.add('Contact is associated with competing interaction months')
+      continue
+    }
     const qualified = stage(rows, 'qualified', period)
     if (qualified) credit(rows, qualified.row, 'qualified', 1, currency, qualified.reason)
   }
-  for (const rows of groups(eligible, 'deal', 'won', 'booked')) {
+  for (const rows of groupsInPeriod('deal', 'won', 'booked')) {
+    if (conflict(rows)) {
+      if (rows.some(row => row.source.booked)) withhold(exceptions,rows,'booked','Deal is associated with competing interaction months')
+      else for (const row of rows) row.notes.add('Deal is associated with competing interaction months')
+      continue
+    }
     const won = stage(rows, 'won', period)
-    const booked = money(rows, 'booked')
+    const booked = money(rows, 'booked', exceptions)
     if (won) credit(rows, won.row, 'won', 1, currency, won.reason)
     if (won && booked) credit(rows, booked.row, 'booked', booked.amount, booked.currency, won.reason)
-    if (!won && booked) booked.row.notes.add('Booked value requires an eligible won date')
+    if (!won && booked && !rows.some(row => day(row.source.won) > asOf))
+      withhold(exceptions, rows, 'booked', 'Booked value requires an eligible won date')
   }
-  for (const rows of groups(eligible, 'receipt', 'amount', 'paid')) {
-    const cash = money(rows, 'amount')
+  for (const rows of groupsInPeriod('receipt', 'amount', 'paid')) {
+    if (!rows.some(row => row.source.amount || row.source.paid)) continue
     const dated = dates(rows, 'paid', 'payment')
+    if (dated.length && dated.every(entry => entry.date > asOf)) {
+      for (const { row } of dated) row.notes.add('Payment date after the as-of date')
+      continue
+    }
+    if (conflict(rows)) {
+      withhold(exceptions,rows,'amount','Receipt is associated with competing interaction months')
+      continue
+    }
+    const cash = money(rows, 'amount', exceptions)
     if (!cash) {
-      if (dated.length && rows.every(row => !row.source.amount)) dated[0].row.notes.add('Missing receipt amount')
+      if (dated.length && rows.every(row => !row.source.amount)) withhold(exceptions,rows,'amount','Missing receipt amount')
+      continue
+    }
+    if (!dated.length || rows.some(row => row.source.paid && !Number.isFinite(day(row.source.paid)))) {
+      withhold(exceptions,rows,'amount','Missing or invalid payment date')
       continue
     }
     const paymentDays = new Set(dated.map(entry => entry.date))
-    if (paymentDays.size > 1) for (const row of rows) row.notes.add('Conflicting payment dates for the same ID')
-    if (!dated.length) continue
-    if (dated.some(entry => entry.date > asOf)) {
-      cash.row.notes.add('Payment date after the as-of date')
+    if (paymentDays.size > 1) {
+      withhold(exceptions,rows,'amount','Conflicting payment dates for the same ID')
       continue
     }
     const before = dated.some(({ row, date }) =>
       row.interactions.some(interaction => date < interaction))
-    const issue = before ? 'Payment before a possible interaction' : paymentDays.size > 1 ? 'Conflicting payment dates' : ''
-    credit(rows, cash.row, 'net', cash.amount, cash.currency, issue)
+    if (before) {
+      withhold(exceptions,rows,'amount','Payment before a possible interaction')
+      continue
+    }
+    credit(rows, cash.row, 'net', cash.amount, cash.currency)
   }
 
   for (const row of scoped) {
     const { source, notes } = row
     const entries = credits.get(row)
     if (!entries && row.cohort !== 'outside' && (source.contact || source.deal || source.receipt || source.click)) {
-      const { reason } = attribution([row], period.account, campaigns)
+      const { reason } = attribution([row], normalized.account, campaigns)
       if (reason) notes.add(reason)
     }
     const reason = [...notes].join('. ') || null

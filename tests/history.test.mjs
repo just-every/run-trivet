@@ -41,8 +41,8 @@ test('campaign history reconciles overlap, action rows, amendments and provider 
   assert.equal(overlap.monthlyLessDaily.cost, 75_000_001)
   assert.equal(snapshot.sourceRows[2].group, '0042')
   assert.equal(snapshot.sourceRows[2].action, 'Lead form')
-  for (const pattern of [/amends row 2.*80\.000001.*90\.000001/, /CSV account control/,
-    /customer 2222222222/, /both Day and Month/, /inexact cost/, /empty row/]) {
+  for (const pattern of [/amends row 2/, /CSV account control/,
+    /customer differs from the selected account/, /both Day and Month/, /inexact cost/, /empty row/]) {
     assert.ok(snapshot.findings.some(finding => pattern.test(finding)), String(pattern))
   }
 })
@@ -70,6 +70,8 @@ test('undated legacy rows keep the selected month and ambiguous action cost is s
   `))
   assert.equal(daily.campaigns[0].conversions, 3)
   assert.equal(daily.spend, 0)
+  assert.equal(daily.campaigns[0].cost, null)
+  assert.equal(daily.incompleteSpend,true)
   assert.ok(daily.findings.some(finding => finding.includes('ambiguous cost')))
 })
 

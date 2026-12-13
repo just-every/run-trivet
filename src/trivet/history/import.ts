@@ -86,11 +86,14 @@ export function reconcileHistory(input: Submission, table: string[][]): HistoryS
     campaigns.push({
       campaign, name: latest?.name ?? campaign, grain, missingDays: missingDates,
       rows: rows.filter(row => monthSelected ? row.day === null : row.day !== null).map(row => row.row).sort((a, b) => a - b),
-      ...selected, cost: selected.cost ?? 0,
+      ...selected,
     })
   }
 
-  const spend = sum(campaigns.map(campaign => campaign.cost), 'cost')
+  const incompleteSpend = campaigns.some(campaign => campaign.cost === null) ||
+    findings.some(finding => /was excluded|ambiguous/.test(finding) &&
+      !/after the as-of date|customer differs|outside the selected month/.test(finding))
+  const spend = sum(campaigns.map(campaign => campaign.cost ?? 0), 'cost')
   const variance = difference(input.controlMicros, spend, 'cost')
   if (!campaigns.length) findings.push('No campaign performance rows were available.')
   if (variance) findings.push(`Account control less imported spend is ${variance} micros for ${input.month}.`)
@@ -114,6 +117,6 @@ export function reconcileHistory(input: Submission, table: string[][]): HistoryS
     account: input.account, month: input.month, currency: input.currency, timeZone: input.timeZone,
     extracted: input.extracted, controlMicros: input.controlMicros,
     headers, sourceRows, activeRows: active.map(row => row.row), overlaps,
-    campaigns, spend, variance, findings,
+    campaigns, spend, variance, incompleteSpend, findings,
   }
 }

@@ -38,11 +38,13 @@ export function decisionReasons(
   ]
   for (const [currency, { matched, unresolved }] of data.values) {
     reasons.push(
-      `Booked value coverage in ${currency} micros: ${describeShare(matched.booked, unresolved.booked, data.completeValueCoverage)}.`,
-      `Net receipt coverage in ${currency} micros: ${describeShare(matched.net, unresolved.net, data.completeValueCoverage)}.`,
+      `Booked value coverage in ${currency} micros: ${describeShare(matched.booked, unresolved.booked, data.completeBooked)}.`,
+      `Net receipt coverage in ${currency} micros: ${describeShare(matched.net, unresolved.net, data.completeCash)}.`,
     )
   }
 
+  if (history.incompleteSpend) reasons.push('Some campaign costs are unavailable. Spend totals include the amounts that could be read.')
+  if (evidence.exceptions?.length) reasons.push('Resolve withheld amounts before relying on coverage or return.')
   reasons.push(dates.immature
     ? `Immature cohort until ${dates.completeOn}. Later qualifications, receipts or refunds may change the comparison.`
     : `The cohort reached the end of its window on ${dates.completeOn}. Late receipts and refunds may still change the observed return.`)
@@ -63,5 +65,5 @@ export function decisionReasons(
       reasons.push(`Campaign ${campaign.campaign} reports Google conversions and has no matched qualified leads. Verify downstream outcomes before another test.`)
     }
   }
-  return reasons.concat(history.findings, evidence.findings)
+  return reasons
 }

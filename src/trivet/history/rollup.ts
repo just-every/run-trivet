@@ -105,9 +105,9 @@ export function revisions(rows: SourceRow[], headers: string[], findings: string
       const before = group[i - 1].row
       const after = group[i].row
       const changed = headers.flatMap((header, j) => before.cells[j] === after.cells[j] ? [] :
-        [`${header} ${JSON.stringify(before.cells[j])} → ${JSON.stringify(after.cells[j])}`])
-      findings.push(changed.length
-        ? `Row ${after.row} amends row ${before.row} (${changed.join(', ')}).`
+        [header]).length
+      findings.push(changed
+        ? `Row ${after.row} amends row ${before.row}.`
         : `Row ${after.row} repeats row ${before.row}.`)
     }
   }

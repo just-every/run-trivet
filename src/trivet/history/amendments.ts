@@ -1,4 +1,4 @@
-import { accountId } from './rows.ts'
+import { accountId } from '../account.ts'
 import type { HistorySnapshot } from './import.ts'
 import type { SourceRow } from './rows.ts'
 

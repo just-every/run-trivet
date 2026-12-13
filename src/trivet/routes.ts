@@ -1,9 +1,10 @@
 import type { Bindings } from '../auth.server'
 import type { Submission } from './model.ts'
 import { exportComparison } from './decision.ts'
-import { load, recent, reconcile, save } from './store.ts'
+import { load, recent, reconcile } from './store.ts'
 import { readForm } from './form.ts'
 import { page } from './page.ts'
+import { save } from './record.ts'
 
 const headers = {
   'cache-control':'private, no-store',
@@ -12,7 +13,7 @@ const headers = {
   'content-security-policy':"default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
 }
 
-export async function workspace(request: Request, env: Bindings, actor: string, name: string) {
+export async function workspace(request: Request, env: Bindings, actor: {id:string;name:string}, name: string) {
   const params = new URL(request.url).searchParams
   const html = (body: string, status = 200) => new Response(body,{ status, headers:{...headers,'content-type':'text/html; charset=utf-8'} })
   if (request.method === 'POST') {
@@ -26,7 +27,7 @@ export async function workspace(request: Request, env: Bindings, actor: string, 
       const error = failure instanceof Error ? failure.message : 'Check the source exports.'
       return html(page(name,await recent(env.DB),undefined,input,error),422)
     }
-    const id = await save(env.DB,input,report,actor)
+    const {id} = await save(env.DB,input,report,{kind:'person',person:actor})
     return new Response(null,{status:303,headers:{...headers,location:'/app?id='+id}})
   }
   if (request.method !== 'GET') return new Response(null,{status:405,headers})

@@ -19,3 +19,6 @@ Contact ID,Deal ID,Receipt ID,Click ID,Campaign ID,Account ID,Interaction date,Q
 ```
 
 Repeat a receipt ID across associated contacts. Give a refund its own receipt ID and a negative amount. Booked is deal value. Amount is the payment or refund in native currency units. Use a documented link from the original click to the account and campaign. A matching campaign label alone cannot support a sale. Do not fill missing IDs from labels.
+
+
+Use the standard dashed Google account ID or its numeric form consistently. Include all known associations for the outcomes you are comparing, even when an outcome references clicks in two months. Trivet withholds amounts with competing cohorts, missing IDs or conflicting payment evidence and shows their source rows and candidate native amounts. Withheld amounts are separate from cash totals and must not be summed across months. Unrelated columns and their contents are omitted from the comparison CSV. Raw uploads stay in the private installation.

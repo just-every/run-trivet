@@ -20,7 +20,7 @@ export interface Submission extends Period {
 export interface Spend {
   campaign: string
   name: string
-  cost: number
+  cost: number | null
   clicks: number | null
   impressions: number | null
   conversions: number | null
@@ -33,6 +33,7 @@ export interface History {
   campaigns: Spend[]
   spend: number
   variance: number // control less imported
+  incompleteSpend?: boolean
   findings: string[]
 }
 
@@ -58,7 +59,15 @@ export interface Outcomes {
   net: number
 }
 
+export interface ValueException {
+  kind: 'booked' | 'net'
+  rows: number[]
+  reason: string
+  amounts: { currency: string | null; micros: number }[]
+}
+
 export interface Evidence {
+  exceptions?: ValueException[]
   matches: Match[]
   attributed: { campaign: string; totals: Outcomes }[]
   unresolved: { currency: string; totals: Outcomes }[]
@@ -75,7 +84,7 @@ export interface Report {
   history: History
   evidence: Evidence
   campaigns: Comparison[]
-  unmatchedSpend: number // campaigns without any qualified match
+  unmatchedSpend: number // known spend in campaigns without any qualified match
   recommendation: string
   reasons: string[]
   revisit: string

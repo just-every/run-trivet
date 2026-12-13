@@ -1,3 +1,4 @@
+import { accountId } from './account.ts'
 import type { Submission } from './model.ts'
 
 function date(value: string) {
@@ -13,8 +14,7 @@ export function submission(values: Record<string, unknown>): Submission {
     }
     return value.trim()
   }
-  const account = field('account').replaceAll('-', '')
-  if (!/^\d{1,32}$/.test(account)) throw Error('Use the numeric Google Ads customer ID.')
+  const account = accountId(field('account'))
   const month = field('month')
   const currency = field('currency').toUpperCase()
   const timeZone = field('timeZone')

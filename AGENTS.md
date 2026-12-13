@@ -12,7 +12,7 @@ Give the owner `RER_READY`'s address; `RER_OPEN` is a credential for the owner a
 
 ## Set up for a company
 
-Follow [bring-it-up](https://github.com/runeditrun/agent-harness/blob/main/skills/bring-it-up/SKILL.md) with the
+Follow [set-up](https://github.com/runeditrun/agent-harness/blob/main/skills/set-up/SKILL.md) with the
 company's records: `rer install`, `rer setup --answers PATH --non-interactive` (private mode-0600 JSON keyed by
 `rer-setup.json`), `rer deploy`, `rer smoke`. `rer signin` prints the owner's one-time link, `--as operator` an
 agent's own member link, `--mail` sends the owner's sign-in mail. Secrets go in a mode-0600 `--env-file`, never

@@ -63,21 +63,29 @@ function related<T>(rows: Source[], values: (row: Source) => T[]) {
 export function scope(rows: Source[], period: Period): ScopedRow[] {
   const asOf = day(period.asOf)
   const inMonth = (value: string) => value.startsWith(period.month + '-') && day(value) <= asOf
+  const foreign = (row: Source) => {
+    const declared = [row.account,row.mappedAccount].filter(Boolean)
+    return declared.length > 0 && !declared.includes(period.account)
+  }
+  const local = rows.filter(row => !foreign(row))
   const pairs = new Map<string, Pair>()
-  const explicit = new Map(rows.map(row => [row, suppliedPairs(row).map(pair => {
+  const explicit = new Map(local.map(row => [row, suppliedPairs(row).map(pair => {
     const key = pairKey(pair)
     const existing = pairs.get(key)
     if (existing) return existing
     pairs.set(key, pair)
     return pair
   })]))
-  const clicks = index(rows, row => row.click ? [row.click] : [], row => explicit.get(row) ?? [])
+  const clicks = index(local, row => row.click ? [row.click] : [], row => explicit.get(row) ?? [])
   const direct = (row: Source) => row.click ? [...(clicks.get(row.click) ?? [])] : explicit.get(row) ?? []
-  const dated = related(rows, row => Number.isFinite(day(row.interaction)) ? [row.interaction] : [])
-  const campaignEvidence = related(rows.filter(row => !row.interaction || inMonth(row.interaction)), direct)
+  const dated = related(local, row => Number.isFinite(day(row.interaction)) ? [row.interaction] : [])
+  const campaignEvidence = related(local.filter(row => !row.interaction || inMonth(row.interaction)), direct)
 
   return rows.map(source => {
     const notes = new Set<string>()
+    if (foreign(source)) return {
+      source, interactions: [], cohort: 'outside', notes: new Set(['Evidence belongs to another account']), pairs: [],
+    }
     const dates = source.interaction ? [source.interaction] : dated(source)
     const selected = dates.filter(inMonth)
     let cohort: ScopedRow['cohort'] = 'selected'

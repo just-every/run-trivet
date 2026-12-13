@@ -1,6 +1,6 @@
 import type { Decision } from '../model.ts'
 import { coverage, share } from './coverage.ts'
-import { cohortDates } from './reasons.ts'
+import { cohortDates, decisionReasons } from './reasons.ts'
 
 const columns = [
   'record_type', 'field', 'value', 'campaign_id', 'campaign_name', 'currency',
@@ -34,6 +34,7 @@ export function comparisonCsv({ id, actor, recorded, report }: Decision): string
     cohort_complete_on: dates.completeOn, cohort_status: dates.immature ? 'immature' : 'mature',
     provider_control_micros: period.controlMicros, imported_spend_micros: history.spend,
     control_less_imported_micros: history.variance, unmatched_spend_micros: report.unmatchedSpend,
+    spend_complete: history.incompleteSpend ? 0 : 1,
     recommendation: report.recommendation, revisit: report.revisit,
   }
   const rows: CsvRow[] = Object.entries(metadata).map(([field, value]) => ({
@@ -48,9 +49,9 @@ export function comparisonCsv({ id, actor, recorded, report }: Decision): string
     rows.push({
       record_type: 'value_coverage', currency,
       matched_booked_micros: matched.booked, unresolved_booked_micros: unresolved.booked,
-      booked_coverage: data.completeValueCoverage ? share(matched.booked, unresolved.booked) : null,
+      booked_coverage: data.completeBooked ? share(matched.booked, unresolved.booked) : null,
       matched_net_micros: matched.net, unresolved_net_micros: unresolved.net,
-      net_coverage: data.completeValueCoverage ? share(matched.net, unresolved.net) : null,
+      net_coverage: data.completeCash ? share(matched.net, unresolved.net) : null,
     })
   }
 
@@ -85,7 +86,21 @@ export function comparisonCsv({ id, actor, recorded, report }: Decision): string
       })
     }
   }
-  for (const value of report.reasons) rows.push({ record_type: 'reason', value })
+  for (const item of evidence.exceptions ?? []) {
+    const choices = item.amounts.length ? item.amounts : [{currency:null,micros:null}]
+    for (const {currency,micros} of choices) rows.push({
+      record_type: 'withheld_value', field: item.kind, value: item.reason, currency,
+      evidence_rows: item.rows.join(' '),
+      unresolved_booked_micros: item.kind === 'booked' ? micros : null,
+      unresolved_net_micros: item.kind === 'net' ? micros : null,
+    })
+  }
+  // Legacy saved reasons may include unstructured diagnostics from private columns.
+  // Recreate shareable rationale from saved structured data only.
+  for (const value of decisionReasons(period,history,evidence,report.campaigns,data,dates,report.unmatchedSpend))
+    rows.push({ record_type: 'reason', value })
+  rows.push({record_type:'source_findings',field:'history',value:history.findings.length},
+    {record_type:'source_findings',field:'evidence',value:evidence.findings.length})
   const records = rows.map(row => columns.map(column => cell(row[column])).join(','))
   return [columns.join(','), ...records, ''].join('\r\n')
 }

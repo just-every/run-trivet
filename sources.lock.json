@@ -85,11 +85,11 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "5a7cfbf866788dd66ec80c497d9584ff7c990232d800c9d35768249e55e30184",
+      "sha256": "03397a41a7ea46a663e875dfd3dd347e72461c11e7995e90a27304da3e0bb20b",
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "61058e7e879935e470c47992c088164b0787d2a5aaa7ed14ac3ce17baa070eea",
+      "sha256": "881576008e551a5d67a880d93a9341d806d02bcb25548a163af5189a987f9059",
       "executable": false
     },
     "BASELINE.md": {
@@ -113,7 +113,7 @@
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "386657c2f187ed91d2a7d467ca7ce598815c4a15573606bfec2a084913761ecb",
+      "sha256": "4f87fe5cd2bc1fd3d02a74a650b35ca2f957b1dfd492f67082902f5fb9dab5e3",
       "executable": false
     },
     "docs/budget.md": {
@@ -133,7 +133,7 @@
       "executable": false
     },
     "docs/exports.md": {
-      "sha256": "7f070bb1dfc72bbe1df898e02478b1f30947b7bd0f192968b65c76185cfeb819",
+      "sha256": "e00fed4f2f4595ba9bfad762aa145399d2683da4a58ae183ab5acccfa4bfd7ba",
       "executable": false
     },
     "docs/recovery.md": {
@@ -157,7 +157,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "3b2c59e72260fadee27011eafece6938ee6c8baa10734ab214cd95274108dab0",
+      "sha256": "2f69392dd64eba82c4715c779158550c9a1938888228e28495d1240313fe949b",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -256,12 +256,16 @@
       "sha256": "5086343ba4875de8665113ec419b842fb7a0935fcba507fcf3719c0fe7e35034",
       "executable": false
     },
+    "migrations/core/0025_decision_actor.sql": {
+      "sha256": "1e13d873adb257ae32ba583c600abd214aad8f3d6f197422510da02aeb28f22e",
+      "executable": false
+    },
     "OPERATIONS.json": {
       "sha256": "e65cd0e3e3b34695acf5a7ae266964d000a5ab7e1a8440f9040c4116a8509b9b",
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "1a725523a339e0cea17f136260d1a1467748623b3aea7566ced2f6a14bc4ad6c",
+      "sha256": "e80ada595f0969554dfa9d7f13a5cb93d59152537ebbcbe80f0ed56f670293bd",
       "executable": false
     },
     "package.json": {
@@ -269,7 +273,7 @@
       "executable": false
     },
     "packaging.json": {
-      "sha256": "3e7ca122169bfc248a62ddd04fb73071e16aa2c8b972b2ac2105451e4556da76",
+      "sha256": "3fc4a71193a911b7c8afba890b836821f74ec64cd202c84aa80edbb9f8121e4f",
       "executable": false
     },
     "pnpm-lock.yaml": {
@@ -313,15 +317,15 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "6fc5ebb88f52a0deeef276e9b44b45d78a4dfa86683ddd409100b65339543248",
+      "sha256": "76feeaccb5594440adbbdc891e7c2873090b8b9b92cea1710cc190bfecefdaaa",
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "41ed64e139cbb15bbb93239b2fe385ecc658e27f4720c1b28ffd69c8ba70d3af",
+      "sha256": "c2c1eb170a164ba823fbc064cfeabede3f09815d76651a5d7c81c33a6cca8ea5",
       "executable": false
     },
     "rer-project.json": {
-      "sha256": "3bfca120aeb988e6ec0ce6780f3543397e1e5ab6e7fd9cf7794b47f968133f89",
+      "sha256": "372d977b61a4b0f43841eb2ddb5f891e9c12374cb1375177640586149bb40f85",
       "executable": false
     },
     "rer-setup.json": {
@@ -329,7 +333,7 @@
       "executable": false
     },
     "RUN-LOCALLY.md": {
-      "sha256": "c30f39116a1d2753a16295120f9f97ff16f114edf1ebcd4d717f03c958d13bb3",
+      "sha256": "ee0dd9e69ec5e731ddc1f9ae65eb33c5b53ead6b03894f3a1a3e952ffa6be418",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -393,7 +397,7 @@
       "executable": false
     },
     "scripts/delivery/base/packaging.json": {
-      "sha256": "3e7ca122169bfc248a62ddd04fb73071e16aa2c8b972b2ac2105451e4556da76",
+      "sha256": "3fc4a71193a911b7c8afba890b836821f74ec64cd202c84aa80edbb9f8121e4f",
       "executable": false
     },
     "scripts/delivery/base/paths.mjs": {
@@ -449,7 +453,7 @@
       "executable": false
     },
     "scripts/installer/local.mjs": {
-      "sha256": "235be708e663bfc01a6b36f61c8b9c8eb230132b4127a9701a45dc9f3f8d5633",
+      "sha256": "98117374f1ac40893147c69d7f984b706c4709e33ff2a90dcf1580d1ae7d3dc2",
       "executable": false
     },
     "scripts/installer/seed.mjs": {
@@ -497,7 +501,7 @@
       "executable": false
     },
     "src/auth.server.ts": {
-      "sha256": "da6c994c8658b3b8abf322160efd5e6bca7856be1faaa57a114c32de8ae0ed4a",
+      "sha256": "26d0c13eadaa3846f66f7dbc9808bf3d73063c5970a40f1eec42dc2c16826aa4",
       "executable": false
     },
     "src/base/actor.ts": {
@@ -569,7 +573,7 @@
       "executable": false
     },
     "src/base/hydration/README.md": {
-      "sha256": "599c0b024441c7caa9b6488fe2dc0e9027cae6a0e0b93add40dc753bbe30e315",
+      "sha256": "a25e8a1a787e141590c9b46efb313b8ba6d9b135fad880d3aacfd5289c205244",
       "executable": false
     },
     "src/base/hydration/report.ts": {
@@ -2008,8 +2012,12 @@
       "sha256": "7540d738ab28e2111f333701a5db6b8c2a4116ae1034aefe9253fdb2a9243254",
       "executable": false
     },
+    "src/trivet/account.ts": {
+      "sha256": "2397cc0f5d6ae35cfe13d7a599af4c14acce42506bb463ae80a0684601f0eaf8",
+      "executable": false
+    },
     "src/trivet/agent.ts": {
-      "sha256": "7240dd084dd2068f6c005a46714a5d8c42f675dd21125704767cb59614ee7b83",
+      "sha256": "08565180c1009a4eab9d391584309b52874a042240d71367e88c22dc0bcf3296",
       "executable": false
     },
     "src/trivet/budget.ts": {
@@ -2113,19 +2121,19 @@
       "executable": false
     },
     "src/trivet/decision.ts": {
-      "sha256": "f7f1050eca5d83ad5ce7a4ae68b4c99b9da2e136f9bd2e4494c5f3ceaab58038",
+      "sha256": "59117d113dde5b8fb7fcbbf831b758065e7d4adf683252e78245fbc7ee5116ae",
       "executable": false
     },
     "src/trivet/decision/coverage.ts": {
-      "sha256": "e18e2b1017ec00bd2e0dff94ab1c78bfef00cdd89861e10d01b85cddcf219159",
+      "sha256": "d3a1c879a5205eb870b64d42dec4d802e371906c3498bb2c7515c5dc0998307c",
       "executable": false
     },
     "src/trivet/decision/export.ts": {
-      "sha256": "3991fac258ebd2b26ae8cbd3440e103c0efb342ceb7084b3578fc067722e928a",
+      "sha256": "39044104aa4857efd9c9428ddc3a2ce5e495ae72ff0a525aa3ebe6d4e85dd901",
       "executable": false
     },
     "src/trivet/decision/reasons.ts": {
-      "sha256": "6212d7b099febf85cf5576d5f96b9aa833cc48575d0b410fed77a8f261ba8f8b",
+      "sha256": "99bebb39d17beb93fca6e1da42af97d65ab469915912d18c972d2f33fca12a38",
       "executable": false
     },
     "src/trivet/evidence.ts": {
@@ -2133,15 +2141,19 @@
       "executable": false
     },
     "src/trivet/evidence/reconcile.ts": {
-      "sha256": "f542afb1f061632094b7b315a4249dbf3dd40efc12d3f65498bc42c6c383f4f5",
+      "sha256": "d8e719e17b3333b5be511a24408a025164a3e70c9b856255b3764ae2babc4720",
       "executable": false
     },
     "src/trivet/evidence/scope.ts": {
-      "sha256": "b25b2ee146c3ee1d9fc4a979e3510053a3491b4d3f9d0837913170218304f4d6",
+      "sha256": "baf370b9bc5586ebf39b49fc7bd1be452fc2096f59215ac672f985651910a78a",
       "executable": false
     },
     "src/trivet/evidence/source.ts": {
-      "sha256": "013232a9b19f88a9f296935854bf5be1628865daa41ea59c113a61e6676cf905",
+      "sha256": "c1a27617c64cacb7f02ff848c0ca04c16c34af02d4b4aafb890f7e122998a8e3",
+      "executable": false
+    },
+    "src/trivet/evidence/values.ts": {
+      "sha256": "35dfa5a5fa6ff9d301d1127803d5f4d80ef9b35898e8ecfe79aab3a64037bb47",
       "executable": false
     },
     "src/trivet/form.ts": {
@@ -2153,11 +2165,11 @@
       "executable": false
     },
     "src/trivet/history/amendments.ts": {
-      "sha256": "02e07621003ababa7fa795c914345ed380e6f3924dc4bf34801c109f0738ccaa",
+      "sha256": "79f178f36a40acb086d5e5a6cf38a9b561bf2146a54cfdbf9001a03b58b42960",
       "executable": false
     },
     "src/trivet/history/import.ts": {
-      "sha256": "c731bda80b3d8303ce7ebb83f7e8c755e0770c6cb9c5e78d33211d62661ebc92",
+      "sha256": "7aa6916a9917d2da7d01c063a605414590952b3855ca35beacf0294f4c593beb",
       "executable": false
     },
     "src/trivet/history/reporting.ts": {
@@ -2165,15 +2177,15 @@
       "executable": false
     },
     "src/trivet/history/rollup.ts": {
-      "sha256": "3499dbdee1741ee7f824a0ac6a7c1e7d027464a40ebd48fbbaa6f374107188a4",
+      "sha256": "ca23699d563c1b958ccf36f559143d38d752993ddcc252e1871d599551cd85bc",
       "executable": false
     },
     "src/trivet/history/rows.ts": {
-      "sha256": "c62c723b8f1fa417f3cc9886323c850aa33fe2f67c636af9a5a8670722efceda",
+      "sha256": "d666abf69e20a4cca642a64a307d9462b8d1bfa13051a7feda452fd48d8509d9",
       "executable": false
     },
     "src/trivet/model.ts": {
-      "sha256": "47e60153443b8cf3ba7dba580c5a3e229d6926e516635f813422ebce687d5b04",
+      "sha256": "c7f50f6e1b7f9c78c6aa615dac3ca057949d6fb897b2b7f88316360fa3033d76",
       "executable": false
     },
     "src/trivet/page.ts": {
@@ -2181,11 +2193,15 @@
       "executable": false
     },
     "src/trivet/period.ts": {
-      "sha256": "9fee0d80edd64502f14f1cd0fd38b3894d6637f8d09b22d8f886d4c4cf3cec20",
+      "sha256": "c4879b1ccea2f0c989081d43a0aad3c20dc875e573ee5416541970a95249ea55",
       "executable": false
     },
     "src/trivet/planning.ts": {
       "sha256": "bfb8f509a0e28be17df9c603f611f9b6b34f6d87028090e66248eecb854c6983",
+      "executable": false
+    },
+    "src/trivet/record.ts": {
+      "sha256": "416e623170728ae1bb05137010eec5138db60caaa2663e5f0ea066fc2227d710",
       "executable": false
     },
     "src/trivet/recovery.ts": {
@@ -2213,11 +2229,11 @@
       "executable": false
     },
     "src/trivet/report.ts": {
-      "sha256": "8eb863d03cfb2bf7ccd6362a4bf79bd3ae0f798a032e86be70c0e9cff93310e8",
+      "sha256": "a5f6a8f78e760c1332ab9d56a97499fe7c512de42e809c17f382da2429a73b90",
       "executable": false
     },
     "src/trivet/routes.ts": {
-      "sha256": "bccbdd0eaa212e829a2f899760c594bf8ec3d2f8e468f8a960977217490d64b1",
+      "sha256": "d9a3a1167e41008deb68de4a12982dbe3a1f548afecc7fc0efb628a347e1ae12",
       "executable": false
     },
     "src/trivet/signal.ts": {
@@ -2245,7 +2261,7 @@
       "executable": false
     },
     "src/trivet/store.ts": {
-      "sha256": "60a98f3e0e6c97be203f522d3ab65ce08fef95df10eee18f29d321a2744c27a0",
+      "sha256": "5a1d1248332a41fc2a8467d1352b9d35424df3555ffe3b0f573f460c9387ee3b",
       "executable": false
     },
     "src/trivet/transfer.ts": {
@@ -2293,7 +2309,7 @@
       "executable": false
     },
     "tests/history.test.mjs": {
-      "sha256": "ffd165301a9fc9f372e6e38fc9e42cd293ba1306c46c0001c85d31f419b1a1fb",
+      "sha256": "91029cc40ff1b3ff53af1ff32651d49cf78e6bbfb990522b4cdcc2d8247d5161",
       "executable": false
     },
     "tests/hosted-browser.mjs": {
@@ -2329,7 +2345,7 @@
       "executable": false
     },
     "tests/workspace.mjs": {
-      "sha256": "283cd0b588dfac7487e48657c88adc553b5196b7f36dd0009c5e65c04844993a",
+      "sha256": "4bd317599fb51227d964902eca8c47120ae5b929452cc4559b32cff85093c91c",
       "executable": false
     },
     "tsconfig.json": {

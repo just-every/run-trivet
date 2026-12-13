@@ -1,3 +1,4 @@
+import { accountId } from '../account.ts'
 import type { Period } from '../model.ts'
 
 const columns = {
@@ -71,10 +72,6 @@ export function costNumber(value: bigint): number {
   return number
 }
 
-export function accountId(value: string): string {
-  return /^\d{3}-\d{3}-\d{4}$/.test(value) ? value.replaceAll('-', '') : value
-}
-
 function unknown(value: string): string {
   return /^(--|—|n\/a)$/i.test(value) ? '' : value
 }
@@ -133,10 +130,10 @@ export function readRows(input: Period, table: string[][], findings: string[]): 
       if (cells.length !== headers.length || cells.every(cell => !cell.trim())) {
         throw new Error('empty row or column count differs from the header')
       }
-      const account = get('account') || input.account
+      const account = accountId(get('account') || input.account)
       const currency = (get('currency') || input.currency).toUpperCase()
       const timeZone = get('zone') || input.timeZone
-      if (accountId(account) !== accountId(input.account)) throw new Error(`customer ${account} differs from ${input.account}`)
+      if (account !== accountId(input.account)) throw new Error('customer differs from the selected account')
       if (currency !== input.currency.toUpperCase()) throw new Error(`currency ${currency} differs from ${input.currency}`)
       if (timeZone !== input.timeZone) throw new Error(`time zone ${timeZone} differs from ${input.timeZone}`)
       const day = googleDate(get('day')) || null
@@ -152,7 +149,8 @@ export function readRows(input: Period, table: string[][], findings: string[]): 
       if (day && !day.startsWith(month)) throw new Error('Day and Month disagree')
       if (month !== input.month) throw new Error(`period ${month} is outside ${input.month}`)
       const extracted = get('extracted') || input.extracted
-      if (!date(extracted)) throw new Error(`invalid extraction date ${extracted}`)
+      if (!date(extracted)) throw new Error('invalid extraction date')
+      if (extracted > input.asOf) throw new Error('extraction is after the as-of date')
       const name = get('name')
       const id = get('campaign')
       const total = [id, id ? '' : name].find(value => /^(total(?:$|:)|account total$)/i.test(value)) ?? ''

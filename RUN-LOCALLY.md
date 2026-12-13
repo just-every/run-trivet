@@ -374,15 +374,14 @@ expected until the owner's first verified sign-in (or the first after the owner
 address changes), not a fault, and nothing is sent. A Worker with no mail proof or a sender the proof cannot verify fails the
 mail check, named by Worker and version, and nothing is sent.
 
-`rer deploy --dry-run` validates and builds locally, then reads the target
-secret bindings using `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`. It uses
-the same required-secret resolver as deploy: every missing binding and its input
-name is reported with the same nonzero exit and error, including in `--json` mode.
-Secrets held by the target are inherited; optional absent secrets stay unbound.
-Missing credentials or a refused secret-list read fail the dry run. It performs
-no provider writes, uploads, secret changes or resource creation. The default environment is `production`; select another with
-`--environment NAME`. The dry run does not establish upload acceptance,
-hosted health or mail delivery.
+Run `pnpm exec rer deploy --dry-run` from this checkout for an offline deployment plan.
+It builds locally, validates the declaration and lists the Worker, database,
+bindings and migrations. No Cloudflare credentials are needed. With `--json` the
+result has `providerChecked: false` and `deployed: false`. The plan does not
+read the target's secrets or establish access, uploads, hosted health or mail
+delivery. Missing local values are guidance for a real deployment. The default
+environment is `production`. Select a different plan with `--environment NAME`.
+The deploy kit's lower-level credentialed dry run is a separate command.
 
 `rer describe` reads the current checkout's actual verbs,
 flags, aliases, pins, effects and local state without installing or running
