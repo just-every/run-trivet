@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+The public homepage shows how reported conversions compare with matched qualified leads and wins. A separate private budget example shows why a recommendation of no new spend can coexist with unknown actual spend and results. Use **Run Trivet** at the top or end of the page to open the existing run choices.
+
 ## 0.1.2 · 2026-12-14
 
 Copy a private budget request from the workspace, then open **Budget drafts** to see what your agent saved. Compare each proposal with its earlier revisions and collapse long histories to reach another month. Saving a proposal spends no money.

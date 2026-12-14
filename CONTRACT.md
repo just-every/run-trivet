@@ -43,6 +43,7 @@ Only `trivet.decision.record` with `decisions:write` ingests monthly sources. On
 
 1. Supply a monthly campaign export and an independent account spend total with dated, scoped sales evidence. Open the campaign comparison and trace the control difference, qualified leads, and matched and unresolved net receipts to their source rows.
 2. Save the recommendation, revise the sales evidence, then reopen both decisions with their separate figures. Export the comparison. The workflow needs no ad-network credentials and performs no provider writes.
+3. On the public homepage, compare one campaign’s reported conversions, matched qualified leads and wins on desktop and phone. Distinguish this closed month from a separate private proposal with unmeasured spend and results. Both Run actions open the same chooser with local instructions.
 
 ## Target clauses
 
@@ -235,12 +236,12 @@ Vane or another analytics product measures site activity. CRM and billing tools 
 
 | # | Claim | Clauses |
 | --- | --- | --- |
-| 1 | See what past Google Ads spend produced and where the trail ends. | ADS-HISTORY-001, ADS-EVIDENCE-001, ADS-DECISION-001 |
-| 2 | Put your next budget behind qualified business. | ADS-DECISION-001, ADS-BUDGET-001, ADS-SIGNAL-001 |
-| 3 | See the offer and page behind every managed paid ad. | ADS-CREATIVE-001, ADS-CHANGE-001 |
-| 4 | Change a campaign, verify the result and recover when something breaks. | ADS-CHANGE-001, ADS-RECOVER-001, ADS-MOBILE-001 |
-| 5 | Take your operating history with you when an agency or tool changes. | ADS-TRANSFER-001 |
-| 6 | Have your agent run and verify campaign operations within your company's policy. | ADS-AGENT-001 |
+| 1 | Compare a closed month of Google Ads spend with qualified leads, wins and payments. | ADS-CLOSE-001 |
+| 2 | Review a private budget proposal and earlier versions before opening an ad account. Saving grants no spending authority. | ADS-BUDGET-001, ADS-AGENT-001 |
+| 3 | Check campaign costs against the account total and trace receipts, refunds and unmatched payments. | ADS-CLOSE-001, ADS-EVIDENCE-001 |
+| 4 | Save a revised comparison, reopen the original and export a CSV. | ADS-CLOSE-001 |
+| 5 | Have your agent compare dated spending with a plan and estimate the month-end total. | ADS-BUDGET-001, ADS-AGENT-001 |
+| 6 | Review a campaign for a future test without changing any ads. | ADS-DECISION-001, ADS-CLOSE-001 |
 
 ## Status
 
@@ -254,7 +255,7 @@ Judged from the code and tests at commit `3f761574acef` (2026-12-13). Private pr
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
-| `ADS-CLOSE-001` | Reconcile a closed month from exports | published | done | `tests/workspace.mjs` and `tests/comparison.test.mjs` | |
+| `ADS-CLOSE-001` | Reconcile a closed month from exports | published | done | `tests/workspace.mjs`, `tests/comparison.test.mjs` and `tests/home.test.mjs` | |
 | `ADS-HISTORY-001` | Recover account and campaign history | target | partial | `tests/history.test.mjs` | Live reporting transport remains to be connected. |
 | `ADS-EVIDENCE-001` | Match qualified leads and net receipts | target | partial | `tests/evidence.test.mjs` | Evidence removal recomputes a supplied source. Installation-wide erasure and connected import remain open. |
 | `ADS-DECISION-001` | Decide which spend merits another test | target | partial | `tests/comparison.test.mjs` and `tests/decision.test.mjs` | The initial journey records a no-spend recommendation. Live follow-through remains open. |

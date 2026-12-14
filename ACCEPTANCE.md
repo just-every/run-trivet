@@ -29,8 +29,9 @@ Core · published · **done**
 
 1. Supply a monthly campaign export and an independent account spend total with dated, scoped sales evidence. Open the campaign comparison and trace the control difference, qualified leads, and matched and unresolved net receipts to their source rows.
 2. Save the recommendation, revise the sales evidence, then reopen both decisions with their separate figures. Export the comparison. The workflow needs no ad-network credentials and performs no provider writes.
+3. On the public homepage, compare one campaign’s reported conversions, matched qualified leads and wins on desktop and phone. Distinguish this closed month from a separate private proposal with unmeasured spend and results. Both Run actions open the same chooser with local instructions.
 
-**Evidence.** `tests/workspace.mjs` and `tests/comparison.test.mjs`
+**Evidence.** `tests/workspace.mjs`, `tests/comparison.test.mjs` and `tests/home.test.mjs`
 **Gap.** None.
 
 ### Core

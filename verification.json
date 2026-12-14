@@ -28,6 +28,8 @@
         "pnpm run build",
         "pnpm run test:runtime",
         "pnpm check:deployment-spec",
+        "pnpm run build --site",
+        "node --experimental-strip-types --test tests/home.test.mjs",
         "node tests/workspace.mjs"
       ]
     }
