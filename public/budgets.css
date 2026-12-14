@@ -1,0 +1,67 @@
+.draft-title,.proposal h1 { margin:0; font-size:clamp(36px,4vw,52px); font-weight:800 }
+.proposal-group + .proposal-group { margin-top:42px; padding-top:16px; border-top:1px solid #dfcbc0 }
+.proposal-group h2,.proposal h2 { margin:22px 0 8px; font-size:29px; font-weight:700 }
+.proposal-group h2 span { margin-left:8px; font-size:.72em; font-weight:500; color:#70554c }
+.assurance { font-size:18px; margin:0 0 22px }
+.proposal-group details { padding:0; border:0 }
+.proposal-group summary { width:fit-content; padding:8px 0 }
+.proposal-group details[open] summary { margin-bottom:12px }
+.proposal-group details[open] summary span:last-child,
+.proposal-group details:not([open]) summary span:first-child { display:none }
+.history { display:grid; grid-template-columns:24.4% 1fr; gap:34px; align-items:start }
+.history dl,.decision { background:#ffecde; border-radius:12px }
+.history dl { margin:40px 0 0; padding:18px 22px; font-size:18px }
+.history dt { font-weight:650 }
+.history dd { margin:0; color:#70554c }
+.history dl div + div { margin-top:16px; padding-top:12px; border-top:1px solid #dfc5b7 }
+.history h3 { margin:0 0 12px; font-size:18px }
+.revision { display:grid; gap:5px; position:relative; padding:16px 56px 18px 28px; border:1px solid #d8c6bc; border-radius:12px; color:#70554c; font-size:18px; font-weight:550; text-decoration:none }
+.revision:first-of-type { border-color:#a78a7a; color:#331f19 }
+.revision:hover { background:#fff9f4; border-color:var(--rer-link) }
+.revision + .revision { margin-top:34px }
+.revision + .revision::before { content:""; position:absolute; bottom:100%; left:32px; width:8px; height:36px; background:radial-gradient(circle,#9c7560 3px,transparent 4px),linear-gradient(#c9ad9d,#c9ad9d) center/2px 100% no-repeat }
+.revision [aria-hidden] { position:absolute; right:4%; top:36%; color:var(--rer-link); font-size:26px }
+.revision strong,.decision strong { display:block; font-size:clamp(29px,3vw,40px); font-weight:750; line-height:1.12; letter-spacing:-.04em }
+.byline { display:block; font-size:15px; color:#624c42; margin-top:4px; font-weight:400 }
+.byline time { display:inline-block }
+.versions,.terms { display:flex; flex-wrap:wrap; gap:6px 42px; font-size:18px; font-weight:650 }
+.versions:not(:empty) { margin-bottom:26px }
+.proposal h1 { font-size:clamp(38px,4vw,58px) }
+.terms { margin:12px 0 22px; font-size:20px; color:var(--rer-link) }
+.current,.past { font-weight:650; color:var(--rer-link) }
+.past { color:#70554c }
+.decision { display:grid; grid-template-columns:repeat(3,1fr); align-items:center; padding:20px 28px; font-weight:500; margin-bottom:18px; font-size:20px }
+.decision div { color:#624c42; font-size:16px }
+.decision strong { color:#331f19 }
+.decision span { padding:14px 0 14px 10%; border-left:1px solid #d7a88f }
+.proposal h2 { border-top:1px solid #ead9ce; padding-top:26px; margin-top:28px }
+.rationale { white-space:pre-wrap; max-width:680px; font-size:19px; line-height:1.52; color:inherit; margin:12px 0 22px }
+.proposal details { border:1px solid #c9ad9d; border-radius:8px; padding:10px 16px; margin-top:22px }
+.proposal code { display:block; user-select:all; -webkit-user-select:all; margin-top:10px }
+@media(max-width:850px) {
+  .history { grid-template-columns:1fr; gap:14px }
+  .history dl { margin:0; display:grid; grid-template-columns:1fr 1fr; padding:11px 14px }
+  .history dt { font-size:15px; font-weight:500; color:#624c42 }
+  .history dd { font-size:17px; font-weight:650; color:inherit }
+  .history dl div + div { border:0; border-left:1px solid #d7a88f; margin:0; padding:0 0 0 14px }
+  .history h3 { font-size:16px; margin-bottom:8px }
+  .revision { padding:13px 15px 16px; gap:4px; font-size:16px }
+  .revision strong { padding-right:24px }
+  .revision + .revision { margin-top:26px }
+  .revision + .revision::before { height:28px }
+  .revision [aria-hidden] { top:22% }
+  .byline { font-size:14px }
+  .proposal-group h2,.proposal h2 { margin-top:16px; font-size:23px }
+  .proposal-group h2 span { margin-left:4px; font-size:17px }
+  .versions,.terms { font-size:16px }
+  .versions:not(:empty) { margin-bottom:20px }
+  .terms { display:grid; grid-template-columns:auto 1fr; gap:2px 8px; margin:10px 0 18px; font-size:17px }
+  .terms span { grid-column:1/-1 }
+  .terms time { grid-area:1/2; text-align:right; font-size:16px }
+  .decision { display:block; padding:12px 17px; font-size:16px; margin-bottom:16px }
+  .decision div { font-size:14px; margin-bottom:4px }
+  .decision span { display:block; border:none; padding:0 }
+  .assurance { font-size:15.5px; line-height:1.4; margin-bottom:18px }
+  .proposal h2 { padding-top:20px; margin-top:24px }
+  .rationale { font-size:17px; line-height:1.47; margin:10px 0 18px }
+}

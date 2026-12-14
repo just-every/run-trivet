@@ -1,5 +1,15 @@
 # Changes
 
+## 0.1.2 · 2026-12-14
+
+Copy a private budget request from the workspace, then open **Budget drafts** to see what your agent saved. Compare each proposal with its earlier revisions and collapse long histories to reach another month. Saving a proposal spends no money.
+
+Follow a campaign total to the rows behind it. The comparison separates historical spend from unresolved receipts and shows where daily evidence is missing. If a source entry is rejected, return to the affected field with your other entries intact.
+
+Back restores focus and expanded sections when the browser retains the page. If it rebuilds the page, sections close, focus resets and the report may reopen higher up.
+
+No new migrations or permission changes.
+
 ## 0.1.1
 
 Save a private monthly budget proposal, including no new spend, before connecting an account. Reopen each revision by ID from an agent or **Budget drafts** in the signed-in workspace. An empty budget no longer reports a measured zero or a zero forecast.

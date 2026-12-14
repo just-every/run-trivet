@@ -1,30 +1,87 @@
 import { escape } from '../report.ts'
 import { proposedAmount } from './proposal.ts'
-import type { Draft, recentDrafts } from './drafts.ts'
+import type { Draft, Revision } from './drafts.ts'
 
-function byline(draft: Pick<Draft,'actor'|'recorded'>) {
-  return escape(draft.actor) + ' · ' + escape(draft.recorded.replace('T',' ').slice(0,16)) + ' UTC'
+const assurance = '<p class="assurance">This proposal does not authorise spending or change ad delivery.</p>'
+const month = (key: string) => new Date(key+'-01').toLocaleDateString('en-US',{month:'long',year:'numeric',timeZone:'UTC'})
+const amount = (row: Revision) => escape(proposedAmount(row))
+const url = (row: Revision) => '/app?budget='+escape(row.id)
+
+function revisit({month,revisit}: Revision) {
+  if (!revisit) return ''
+  const year = revisit.slice(0,4) === month.slice(0,4) ? undefined : 'numeric'
+  return `<time datetime="${escape(revisit)}">Revisit ${new Date(revisit).toLocaleDateString('en-US',{month:'long',day:'numeric',year,timeZone:'UTC'})}</time>`
 }
 
-function detail(draft: Draft) {
-  const { proposal:p, id, previousId, revision } = draft
-  return `<h1>Budget for ${escape(p.month)}</h1>
-    <p class="lede">Private proposal · Revision ${revision}<br>${byline(draft)}</p>
-    <section class="callout">
-      <h2>${escape(proposedAmount(p))}</h2>
-      <p>This proposal does not authorise spending or change ad delivery. Actual spend and results are unmeasured here.</p>
-    </section>
-    <h2>Reason for the proposal</h2>
-    <p class="rationale">${escape(p.rationale)}</p>
-    ${p.revisit ? `<p><b>Revisit ${escape(p.revisit)}</b></p>` : ''}
-    <p>Draft ID <code>${escape(id)}</code></p>
-    ${previousId ? `<a href="/app?budget=${escape(previousId)}">Open previous revision</a>` : ''}`
+function byline(row: Revision) {
+  return `<span class="byline">${escape(row.actor)} · <time datetime="${escape(row.recorded)}">${escape(row.recorded.replace('T',' ').slice(0,16))} UTC</time></span>`
 }
 
-export function budgetView(list: Awaited<ReturnType<typeof recentDrafts>>, current: Draft|null) {
-  return `${current ? detail(current) : `<h1>Budget drafts</h1>
-    <p class="lede">Your agent can save a private proposal here before you have an ad account or a month of results. A proposal can recommend no new spend.</p>`}
-    ${list.length ? `<aside><h2>Recent proposals</h2>${list.map(draft =>
-      `<a href="/app?budget=${escape(draft.id)}">${escape(draft.month)} · Revision ${draft.revision} <span>${byline(draft)}</span></a>`).join('')}</aside>` :
-      '<p>No proposals saved yet. Ask your paired agent to save a budget with its rationale and a date to revisit it.</p>'}`
+function status(row: Revision, current: boolean) {
+  return `<span class="${current ? 'current' : 'past'}">${current ? 'Current' : 'Superseded'} · Revision ${row.revision}</span>`
+}
+
+function detail(chain: Revision[], draft: Draft) {
+  const i = chain.findIndex(row => row.id === draft.id)
+  const row = chain[i], head = chain[0], previous = chain[i+1]
+  return `<article class="proposal">
+    <div class="versions">
+      ${i ? `<a href="${url(head)}">Open current revision ${head.revision} · ${amount(head)}</a>` : ''}
+      ${previous ? `<a href="${url(previous)}">Open revision ${previous.revision} · Previously ${amount(previous)}</a>` : ''}
+    </div>
+    <h1>${month(row.month)}</h1>
+    <div class="terms"><strong>Private proposal</strong>${status(row,!i)}${revisit(row)}</div>
+    <div class="decision">
+      <div>Proposed new spend<strong>${amount(row)}</strong></div>
+      <span>Actual spend unmeasured</span><span>Results unmeasured</span>
+    </div>
+    ${assurance}
+    <h2>Author’s reason</h2>
+    <p class="rationale">${escape(draft.proposal.rationale)}</p>
+    ${byline(row)}
+    <details><summary>Draft ID</summary><code>${escape(draft.id)}</code></details>
+  </article>`
+}
+
+function group(chain: Revision[], cue: string) {
+  const heading = 'proposal-'+escape(chain.at(-1)!.id)
+  const history = `<div class="history">
+      <dl><div><dt>Actual spend</dt><dd>Unmeasured</dd></div><div><dt>Results</dt><dd>Unmeasured</dd></div></dl>
+      <div><h3>Proposed new spend</h3>
+        ${chain.map((row,i) => `<a class="revision" href="${url(row)}"
+          id="revision-${escape(row.id)}" aria-labelledby="${heading} revision-${escape(row.id)}">
+          ${status(row,!i)}<strong>${amount(row)}</strong>${revisit(row)}
+          ${byline(row)}<span aria-hidden="true">→</span></a>`).join('')}
+      </div>
+    </div>`
+  return `<section class="proposal-group">
+    <h2 id="${heading}">${month(chain[0].month)} <span>· Private proposal${cue}</span></h2>
+    ${assurance}
+    ${chain.length > 3 ? `<details open>
+      <summary id="toggle-${heading}" aria-labelledby="toggle-${heading} ${heading}">
+        <span>Hide</span><span>Show</span> ${chain.length} revisions
+      </summary>
+      ${history}
+    </details>` : history}
+  </section>`
+}
+
+export function budgetView(chains: Revision[][], draft: Draft|null) {
+  if (draft) return detail(chains.find(chain => chain.some(row => row.id === draft.id))!,draft)
+  const roots = chains.map(chain => chain.at(-1)!)
+  const months = new Map<string,number>()
+  const prefixes = new Set<string>()
+  const collisions = new Set<string>()
+  for (const root of roots) {
+    months.set(root.month,(months.get(root.month) ?? 0)+1)
+    const prefix = root.id.slice(0,8)
+    if (prefixes.has(prefix)) collisions.add(prefix)
+    prefixes.add(prefix)
+  }
+  return `<h1 class="draft-title">Budget drafts</h1>` + chains.map((chain,i) => {
+    const root = roots[i]
+    const prefix = root.id.slice(0,8)
+    const cue = collisions.has(prefix) ? root.id : prefix+'…'
+    return group(chain,months.get(root.month)! > 1 ? ' · Original ID '+escape(cue) : '')
+  }).join('')
 }

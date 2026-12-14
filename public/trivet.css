@@ -1,16 +1,17 @@
+@import url("/budgets.css");
 * { box-sizing:border-box }
-body { margin:0; color:#331f19; background:#fffcf8; font:16px/1.52 var(--rer-font-body); font-variant-numeric:tabular-nums; overflow-wrap:anywhere }
+body { margin:0; color:#331f19; background:white; font:16px/1.52 var(--rer-font-body); font-variant-numeric:tabular-nums; overflow-wrap:anywhere }
 a { color:var(--rer-link); text-underline-offset:4px }
 a:hover { color:#a73510 }
-header { border-bottom:1px solid #ead9ce }
 nav,main { width:min(1100px,92%); margin:auto }
-nav,.brand,footer { display:flex; align-items:center; gap:20px }
-nav { min-height:80px }
-nav a { text-decoration:none; font-weight:550 }
-.brand { gap:10px; font-size:25px; font-weight:700; letter-spacing:-.04em; margin-right:auto }
-main { padding:52px 0 84px }
-.workspace-links { display:flex; flex-wrap:wrap; gap:8px 24px; margin-bottom:24px; font-weight:600 }
-.rationale { white-space:pre-wrap; max-width:72ch; font-size:1.1rem }
+nav,.brand,.sections,footer { display:flex; align-items:center; gap:20px }
+nav { min-height:84px; gap:56px; border-bottom:1px solid #ead9ce; font-size:17px }
+.brand { gap:10px; font-size:29px; font-weight:750; letter-spacing:-.04em; margin-right:auto; text-decoration:none }
+.sections { gap:34px }
+.sections a { padding:9px 0; border-bottom:3px solid transparent; color:inherit; font-weight:500; text-decoration:none }
+.sections a:hover,.sections [aria-current] { color:var(--rer-link); border-color:currentColor }
+.sections [aria-current],.new,.entry a { font-weight:650 }
+main { padding:48px 0 72px }
 h1,h2,legend { letter-spacing:-.035em; line-height:1.1 }
 h1 { max-width:24ch; font-size:clamp(2.1rem,4.3vw,3.7rem); margin:14px 0; text-wrap:balance }
 h2,legend { font-size:1.45rem; font-weight:600 }
@@ -20,6 +21,8 @@ fieldset,aside { border:0; border-top:1px solid #dfcbc0; padding:24px 0; margin:
 legend { padding-right:18px }
 .fields,.sources,.metrics { display:grid; gap:20px; grid-template-columns:repeat(4,minmax(0,1fr)); margin-bottom:18px }
 .sources { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.sources code { display:block; margin-top:8px }
+.sources code span { white-space:nowrap }
 label { display:block; font-weight:550 }
 input,textarea { width:100%; padding:10px; min-height:46px; margin-top:6px; border:1px solid #a78a7a; border-radius:7px; background:white; color:inherit; font:inherit; font-weight:400 }
 textarea,code,pre { font: .88rem/1.5 ui-monospace,monospace; white-space:pre-wrap; overflow-wrap:anywhere }
@@ -46,9 +49,6 @@ aside span { color:#624c42; font-size:.9rem }
 footer { margin:28px 0 }
 @media(max-width:850px) { .fields { grid-template-columns:repeat(2,minmax(0,1fr)) } }
 @media(max-width:610px) {
-  nav { gap:10px; min-height:68px; font-size:.87rem }
-  .brand { font-size:21px; gap:4px }
-  .brand img { width:29px }
   .action { padding:10px }
   main { padding-top:32px }
   .fields,.sources,.metrics { grid-template-columns:1fr; gap:15px }
@@ -65,4 +65,38 @@ footer { margin:28px 0 }
   tbody th:first-child { display:block; font-size:1.08rem; background:#f6eee7; margin-top:14px }
   td { display:flex; justify-content:space-between; gap:12px; padding:8px 10px; white-space:normal }
   td::before { content:attr(data-label); text-align:left; color:#624c42 }
+}
+.entry { padding-top:24px; font-size:19px }
+.entry h1 { margin:0 0 22px; font-size:clamp(40px,5vw,62px); font-weight:800; text-wrap:initial }
+.steps { display:grid; grid-template-columns:61% 1fr; gap:38px 36px; font-size:22px; line-height:1.45 }
+.step { display:flex; gap:13px }
+.step span { flex:none; display:grid; place-items:center; width:32px; height:32px; border-radius:50%; color:var(--rer-link); background:#ffecde; font-size:18px; font-weight:600 }
+.step:first-child { grid-column:1/-1 }
+.step:last-child { align-items:center; border-left:1px solid #ead9ce; padding-left:36px }
+.request { margin:0; padding:28px; color:inherit; background:#fff3ea; border:1px solid #ead9ce; border-radius:13px; font-size:23px; font-weight:480; user-select:all; -webkit-user-select:all }
+.entry > p { margin:46px 0 }
+.entry footer { justify-content:space-between; border-top:1px solid #ead9ce; padding-top:28px; font-size:18px }
+@media(max-width:850px) {
+  nav,main { width:90% }
+  nav { flex-wrap:wrap; gap:6px 14px; padding-top:12px; font-size:15px }
+  .brand { font-size:24px; gap:8px }
+  .brand img { width:29px }
+  .sections { order:1; width:100%; gap:22px; flex-wrap:wrap }
+  .entry { padding:0; font-size:16px }
+  .entry h1 { margin-bottom:16px; line-height:1.05 }
+  .steps { grid-template-columns:1fr; gap:22px; font-size:18px }
+  .step,.step:last-child { gap:11px; border:none; padding:0; align-items:start }
+  .step span { width:27px; height:27px; font-size:16px }
+  .request { padding:16px 17px; font-size:19px }
+  .request,.entry > p { margin:0 0 0 38px }
+  .entry > p { margin-block:12px 32px }
+  .entry footer { flex-direction:column; align-items:start; gap:14px; font-size:16px; padding-top:20px }
+}
+.campaign-evidence { scroll-margin-top:5rem; margin-inline:7px }
+.campaign-evidence:focus { outline:3px solid #b9411a; outline-offset:4px }
+[role=alert]:focus { outline:3px solid #b9411a; outline-offset:3px }
+textarea[aria-invalid] { border-color:#a73510; scroll-margin-block:10rem }
+/* Keep the browser-restored link visible on Back, including after a pointer visit. */
+.versions a:focus,.revision:focus,footer a:focus,aside a:focus {
+  outline:3px solid #b9411a; outline-offset:3px
 }

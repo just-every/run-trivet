@@ -39,6 +39,8 @@ try {
   await agent.policy()
   const draft = await agent.call('budgets:write','budget.save',{proposal,idempotency_key:crypto.randomUUID()})
   assert.ok(draft.id)
+  const replacement = {...proposal,currency:'USD',newSpendMicros:310000000,rationale:'The service team has confirmed capacity.'}
+  const revised = await agent.call('budgets:write','budget.save',{proposal:replacement,previousId:draft.id,idempotency_key:crypto.randomUUID()})
   const guest = await browser.newPage()
   await guest.goto(origin+'/app?budget='+draft.id)
   assert.equal(new URL(guest.url()).pathname,'/signin')
@@ -49,6 +51,10 @@ try {
     await page.locator('a[href="/app?budgets"]').click()
     await page.locator('a[href="/app?budget='+draft.id+'"]').click()
     await page.reload()
+    assert.ok((await page.locator('main').innerText()).includes(proposal.rationale))
+    await page.locator('a[href="/app?budget='+revised.id+'"]').press('Enter')
+    assert.ok((await page.locator('main').innerText()).includes(replacement.rationale))
+    await page.locator('a[href="/app?budget='+draft.id+'"]').click()
     assert.ok((await page.locator('main').innerText()).includes(proposal.rationale))
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   }

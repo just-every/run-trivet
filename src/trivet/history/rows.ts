@@ -116,7 +116,10 @@ export function readRows(input: Period, table: string[][], findings: string[]): 
     if (matches.length) indexes.set(field, matches[0])
   }
   const missing = (['campaign', 'name', ...metricNames] as const).filter(field => !indexes.has(field))
-  if (missing.length) findings.push(`History is missing the following headers. ${missing.join(', ')}.`)
+  if (missing.length) {
+    const labels = {campaign:'Campaign ID',name:'Campaign',clicks:'Clicks',cost:'Cost',impressions:'Impressions',conversions:'Conversions'}
+    findings.push(`Missing columns — ${missing.map(field => labels[field]).join(', ')}.`)
+  }
   if (invalid || missing.length) {
     findings.push(`${body.length} history data rows could not be read.`)
     return []

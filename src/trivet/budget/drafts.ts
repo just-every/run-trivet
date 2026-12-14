@@ -18,10 +18,28 @@ export async function loadDraft(db: D1Database, id: string): Promise<Draft|null>
   return row && {...row,proposal:JSON.parse(row.proposal)}
 }
 
-export async function recentDrafts(db: D1Database) {
-  return (await db.prepare(`SELECT id,revision,recorded,actor,json_extract(proposal,'$.month') AS month
-    FROM trivet_budget_drafts ORDER BY rowid DESC LIMIT 50`)
-    .all<Pick<Draft,'id'|'revision'|'recorded'|'actor'> & {month:string}>()).results
+export type Revision = Omit<Draft,'proposal'> & Omit<Proposal,'rationale'>
+
+export async function draftChains(db: D1Database) {
+  // A unique predecessor reference makes each leaf the head of one display group.
+  // Row order sorts the groups only. Even a very old parent belongs in its chain.
+  const {results} = await db.prepare(`SELECT id,previous_id AS previousId,revision,recorded,actor,
+    json_extract(proposal,'$.month') AS month, json_extract(proposal,'$.newSpendMicros') AS newSpendMicros,
+    json_extract(proposal,'$.currency') AS currency, json_extract(proposal,'$.revisit') AS revisit
+    FROM trivet_budget_drafts ORDER BY rowid DESC`).all<Revision>()
+  const records = new Map(results.map(row => [row.id,row]))
+  const superseded = new Set(results.map(row => row.previousId))
+  return results.filter(row => !superseded.has(row.id)).map(head => {
+    const chain = [head]
+    let parent = head.previousId
+    while (parent) {
+      const previous = records.get(parent)
+      if (!previous) break
+      chain.push(previous)
+      parent = previous.previousId
+    }
+    return chain
+  })
 }
 
 export async function saveDraft(ctx: ToolContext, proposal: Proposal, previousId: string|null) {

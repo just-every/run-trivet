@@ -1,7 +1,7 @@
 {
-  "version": "0.1.1",
-  "previousVersion": "0.1.0",
-  "publicReleaseNotes": "Save and reopen private budget proposals before the first campaign. Ordinary planning now uses planning:read. Transfer import and restore move to trivet.transfer.ingest with transfer:import.",
+  "version": "0.1.2",
+  "previousVersion": "0.1.1",
+  "publicReleaseNotes": "Start a private budget request, compare proposal revisions by month and trace campaign results to their source rows. Correct rejected entries without retyping the other fields.",
   "migrations": [
     "0001_owner.sql",
     "0002_outbox.sql",
@@ -30,6 +30,6 @@
     "0025_decision_actor.sql",
     "0026_budget_drafts.sql"
   ],
-  "breaking": true,
-  "agentUpdateInstructions": "Freeze writes. Preserve the previous source, configuration and database. Apply migration 0026. Retire operations:read and request only the new scopes needed for each task in docs/agents.md. Verify signed-in proposal and comparison readback. See OPERATIONS.md before rollback."
+  "breaking": false,
+  "agentUpdateInstructions": "Preserve the signed source, configuration and database. Keep existing grants unchanged. Verify that saved budget revisions and historical comparisons reopen after the update. See OPERATIONS.md for recovery."
 }

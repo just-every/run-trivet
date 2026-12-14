@@ -1,3 +1,4 @@
+import { SourceError, fromSource } from './source-error.ts'
 import type { Submission, Decision, Report } from './model.ts'
 import { history } from './history.ts'
 import { evidence } from './evidence.ts'
@@ -5,11 +6,11 @@ import { compare } from './decision.ts'
 
 export function reconcile(input: Submission): Report {
   const { historyCsv, evidenceCsv, ...period } = input
-  const { campaigns, spend: total, variance, findings, incompleteSpend } = history(input)
+  const { campaigns, spend: total, variance, findings, incompleteSpend } = fromSource('historyCsv',() => history(input))
   const spend = { campaigns, spend: total, variance, findings, incompleteSpend }
-  if (!spend.campaigns.length) throw Error(spend.findings[0] || 'Supply a campaign row for this account and month.')
-  const outcomes = evidence(input, spend)
-  if (!outcomes.matches.length && outcomes.findings.length) throw Error(outcomes.findings[0])
+  if (!spend.campaigns.length) throw new SourceError('historyCsv',spend.findings[0] || 'Supply a campaign row for this account and month.')
+  const outcomes = fromSource('evidenceCsv',() => evidence(input, spend))
+  if (!outcomes.matches.length && outcomes.findings.length) throw new SourceError('evidenceCsv',outcomes.findings[0])
   const report = compare(period, spend, outcomes)
   if (new TextEncoder().encode(JSON.stringify([report,input])).byteLength > 1800000)
     throw Error('The comparison is too large. Limit both exports to the selected account and month.')
