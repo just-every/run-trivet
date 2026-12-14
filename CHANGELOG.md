@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.4 · 2026-12-14
+
+The campaign comparison now tells you how far imported spend is above or below the account total. Saved comparisons show the same clarification. CSV exports still report the account total minus imported spend.
+
 ## 0.1.3 · 2026-12-14
 
 Choose a saved comparison by its exact save time and short ID, even when two reports have the same totals. The open comparison appears in bold. Match the ID to the start of the decision ID in your CSV or report link.

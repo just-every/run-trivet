@@ -14,6 +14,10 @@ export function renderReport({ id, report, recorded, actor }: Decision, input: S
   const matched = sum('net')
   const all = matched + (unknown?.net ?? 0)
   const period = new Date(p.month+'-01').toLocaleDateString('en-US',{month:'long',year:'numeric',timeZone:'UTC'})
+  const accountTotal = money(p.controlMicros)
+  const reconciliation = history.incompleteSpend ? `Provider total ${accountTotal} · Difference incomplete costs`
+    : history.variance === 0 ? `Imported spend matches the account total of ${accountTotal}.`
+    : `Imported spend is ${money(Math.abs(history.variance))} ${history.variance > 0 ? 'below' : 'above'} the account total of ${accountTotal}.`
   const coverage = !evidence.exceptions?.some(item => item.kind==='net') && all > 0 && matched >= 0 && matched <= all
     ? (100*matched/all).toFixed(1)+'% of known net cash' : 'Net coverage unavailable'
   const notes = new Set([...history.findings,...evidence.findings])
@@ -36,7 +40,7 @@ export function renderReport({ id, report, recorded, actor }: Decision, input: S
   ${details('Attribution and limits',reasons.slice(2))}
   <p><b>Revisit ${escape(report.revisit)}</b> · Saving this comparison made no changes to your ads.</p></section>
   <h2>Campaign comparison</h2>
-  <p>Provider total ${money(p.controlMicros)} · Difference ${history.incompleteSpend ? 'incomplete costs' : money(history.variance)} · Extracted ${escape(p.extracted)}</p>
+  <p>${escape(reconciliation)} · Extracted ${escape(p.extracted)}</p>
   <div class="scroll" tabindex="0"><table><thead><tr><th>Campaign</th><th>Spend</th><th>Reported conversions</th><th>Qualified</th><th>Cost per lead</th><th>Won</th><th>Booked</th><th>Net</th><th>Return</th></tr></thead>
   <tbody>${campaigns.map((c,i) => `<tr><th><a href="#c${i}">${escape(c.name || c.campaign)}</a></th><td data-label="Spend">${c.cost === null ? '—' : money(c.cost)}</td><td data-label="Reported conversions">${c.conversions ?? '—'}</td><td data-label="Qualified">${c.qualified}</td><td data-label="Cost per lead">${c.costPerQualified == null ? '—' : money(c.costPerQualified)}</td><td data-label="Won">${c.won}</td><td data-label="Booked">${money(c.booked)}</td><td data-label="Net">${money(c.net)}</td><td data-label="Return">${c.returnOnSpend == null ? '—' : c.returnOnSpend.toFixed(2)+'×'}</td></tr>`).join('')}</tbody></table></div>
   <p>Return divides matched net by campaign spend. A dash means unavailable. Missing evidence can hide sales.</p>
