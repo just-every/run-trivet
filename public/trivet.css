@@ -45,6 +45,7 @@ thead { background:#f6eee7; font-size:.88rem }
 details { padding:14px 0; border-bottom:1px solid #dfcbc0 }
 summary { cursor:pointer; font-weight:550; color:var(--rer-link) }
 aside a { display:flex; justify-content:space-between; gap:8px; padding:14px 0; border-bottom:1px solid #ead9ce }
+aside a[aria-current] { font-weight:700 }
 aside span { color:#624c42; font-size:.9rem }
 footer { margin:28px 0 }
 @media(max-width:850px) { .fields { grid-template-columns:repeat(2,minmax(0,1fr)) } }

@@ -1,6 +1,8 @@
 # Changes
 
-## Unreleased
+## 0.1.3 · 2026-12-14
+
+Choose a saved comparison by its exact save time and short ID, even when two reports have the same totals. The open comparison appears in bold. Match the ID to the start of the decision ID in your CSV or report link.
 
 The public homepage shows how reported conversions compare with matched qualified leads and wins. A separate private budget example shows why a recommendation of no new spend can coexist with unknown actual spend and results. Use **Run Trivet** at the top or end of the page to open the existing run choices.
 

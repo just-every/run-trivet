@@ -1,7 +1,7 @@
 {
-  "version": "0.1.2",
-  "previousVersion": "0.1.1",
-  "publicReleaseNotes": "Start a private budget request, compare proposal revisions by month and trace campaign results to their source rows. Correct rejected entries without retyping the other fields.",
+  "version": "0.1.3",
+  "previousVersion": "0.1.2",
+  "publicReleaseNotes": "Choose a saved comparison by its exact save time and short ID, even when two reports have the same totals. The open comparison appears in bold. Match the ID to the start of the decision ID in your CSV or report link.",
   "migrations": [
     "0001_owner.sql",
     "0002_outbox.sql",

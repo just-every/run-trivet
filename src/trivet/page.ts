@@ -49,6 +49,20 @@ export function workspacePage(name: string, content: string, section: 'entry'|'d
     </main></body></html>`
 }
 
+function savedComparisons(recent: Summary[], currentId?: string) {
+  if (!recent.length) return ''
+  const links = recent.map(item => {
+    // Match the ID in the URL and CSV. Extend only prefixes shared by another save.
+    let length = 8
+    while (length < item.id.length && recent.some(other => other.id !== item.id && other.id.startsWith(item.id.slice(0,length)))) length++
+    const time = item.recorded.replace('T',' ').replace(/Z$/, ' UTC')
+    return `<a href="/app?id=${item.id}"${item.id === currentId ? ' aria-current="page"' : ''}>
+      ${escape(item.month)} · ${escape(item.account)} · ID ${escape(item.id.slice(0,length))}
+      <span>${escape(item.actor)} · <time datetime="${escape(item.recorded)}">${escape(time)}</time></span></a>`
+  })
+  return `<aside><h2>Saved comparisons</h2>${links.join('')}</aside>`
+}
+
 export function page(name: string, recent: Summary[], record: {decision: Decision; input: Submission}|null, revise: boolean, error?: Problem) {
   const current = !revise && record
   const input = error?.values ?? record?.input
@@ -61,6 +75,5 @@ export function page(name: string, recent: Summary[], record: {decision: Decisio
     ${error ? `<p id="problem" role="alert" tabindex="-1" autofocus>
       ${source ? `<a href="#${source}">Edit ${labels[source]}</a> · ` : ''}${escape(error.message)}</p>` : ''}
     ${current ? renderReport(current.decision,current.input) : introduction + intake(input,source,record?.decision.id)}
-    ${recent.length ? `<aside><h2>Saved comparisons</h2>${recent.map(item =>
-      `<a href="/app?id=${item.id}">${escape(item.month)} · ${escape(item.account)} <span>${escape(item.actor)} · ${escape(item.recorded.replace('T',' ').slice(0,16))} UTC</span></a>`).join('')}</aside>` : ''}`,current ? 'report' : 'form',recent.length > 0)
+    ${savedComparisons(recent,current ? current.decision.id : undefined)}`,current ? 'report' : 'form',recent.length > 0)
 }
