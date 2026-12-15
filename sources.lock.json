@@ -577,11 +577,11 @@
       "executable": false
     },
     "scripts/guides.d.mts": {
-      "sha256": "2282cc91fc9a79b7406145a3666b7cd5898aa216bf493bded34700c267abffa1",
+      "sha256": "17748829f14707c7e3b2598618c27f5f8e81f9cca10936c6f551d21b47b2824b",
       "executable": false
     },
     "scripts/guides.mjs": {
-      "sha256": "a272f82267ca2e8e603be211f92042d62998cc52304657f889f897f14074ef5e",
+      "sha256": "debdd4187bbe75b6da9543a1645e3b841b68c2446248b765d8ae75aa2c74e9c0",
       "executable": false
     },
     "scripts/install-chromium-deps.py": {
@@ -2145,7 +2145,7 @@
       "executable": false
     },
     "src/site/docs.ts": {
-      "sha256": "213d93c2368c9ac9fd6853573b41323af4ea963172cec1d8f662b57601b1ce30",
+      "sha256": "1836d98d8799cf1360971835eb871d386072c1b1b660002cd3b6e167341fe75e",
       "executable": false
     },
     "src/site/home.ts": {

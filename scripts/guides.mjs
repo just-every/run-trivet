@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { Marked } from 'marked'
 
+export function guideSections() {
+  return JSON.parse(readFileSync('docs/site.json','utf8')).sections
+}
+
 export function guide(file) {
   const headings = []
   const md = new Marked({renderer:{
