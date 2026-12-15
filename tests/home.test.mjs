@@ -15,20 +15,32 @@ test('a visitor can compare campaign outcomes and reach local run instructions f
   const page = await browser.newPage()
   const { campaigns } = reconcile(submission(month))
 
-  for (const [width, region] of [[1440, 'banner'], [390, 'main']]) {
+  for (const width of [1440,390]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto(site.url)
-    const table = page.getByRole('table')
-    const name = await table.getByRole('rowheader').innerText()
-    const campaign = campaigns.find(row => row.name === name)
-    assert.ok(campaign)
-    const values = await table.getByRole('cell').allInnerTexts()
-    assert.deepEqual(values.map(value => value.trim().split(/\s+/).at(-1)),
-      [campaign.conversions, campaign.qualified, campaign.won].map(String))
-
-    await page.getByRole(region).locator('a[href="/run"]').click()
-    assert.equal(page.url(), site.url + '/run')
-    const command = await page.locator('pre code:visible').first().innerText()
-    assert.ok(command.includes(new URL(run.repository).pathname.slice(1)))
+    const receipts = page.locator('.receipt')
+    assert.equal(await receipts.count(),campaigns.length)
+    for (const campaign of campaigns) {
+      const receipt = receipts.filter({hasText:campaign.name})
+      const values = await receipt.locator('dd').evaluateAll(cells=>cells.map(el=>el.innerText.trim().split(/\s+/)[0]))
+      const dollars = micros=>new Intl.NumberFormat('en-US',{style:'currency',currency:month.currency}).format(micros/1e6)
+      assert.deepEqual(values.slice(0,5),
+        [dollars(campaign.cost),String(campaign.conversions),String(campaign.qualified),String(campaign.won),dollars(campaign.net)])
+    }
+    const line = await page.locator('.tape code').textContent()
+    const actions = page.locator('a[href="/run"]')
+    assert.equal(await actions.count(),2)
+    for (const action of await actions.all()) {
+      await action.click()
+      assert.equal(page.url(),site.url+'/run')
+      const command = await page.locator('pre code:visible').first().innerText()
+      assert.ok(command.includes(new URL(run.repository).pathname.slice(1)))
+      assert.equal(line,command)
+      await page.goBack()
+    }
+    await page.locator('header a[href="/docs"]').press('Enter')
+    await page.locator('article a[href="/docs/exports"]').click()
+    await page.reload()
+    assert.ok((await page.locator('article pre').first().innerText()).includes(month.historyCsv.split('\n')[0]))
   }
 })

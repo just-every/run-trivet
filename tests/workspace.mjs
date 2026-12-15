@@ -1,5 +1,6 @@
 // Use the emitted production Worker and the installation's native signed owner
 // claim. The loopback endpoint forwards to the Worker's declared origin.
+import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { chromium } from '@playwright/test'
 import { serveBrowser } from './hosted-browser.mjs'
@@ -77,13 +78,13 @@ try {
     assert.ok((await page.locator('main').innerText()).includes('$180.00'))
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   }
-  await page.locator('[href*="revise"]').click()
+  await page.locator('a[href$="revise"]').click()
   await page.locator('[name=evidenceCsvText]').fill(month.evidenceCsv.replace('620,-20','620,-35'))
   await page.locator('form button').click()
   await page.waitForURL(url => url.searchParams.has('id') && !url.searchParams.has('revise') && url.href !== first)
   assert.ok((await page.locator('tbody').innerText()).includes('$785.00'))
   const revision = page.url()
-  await page.locator('[href*="revise"]').click()
+  await page.locator('a[href$="revise"]').click()
   await page.locator('[name=evidenceCsvText]').fill(month.evidenceCsv)
   await page.locator('form button').click()
   await page.waitForURL(url => url.searchParams.has('id') && !url.searchParams.has('revise') && url.href !== revision)
@@ -96,6 +97,22 @@ try {
   assert.ok((await page.locator('tbody').innerText()).includes('$785.00'))
   await page.goto(first)
   assert.ok((await page.locator('tbody').innerText()).includes('$800.00'))
+  await page.locator('a[href*="edit"]').click()
+  await page.locator('[name=choice0][value=Retain]').check()
+  await page.locator('[name=choice1][value=Pause]').check()
+  const reasons = 'Hold the test until the unmatched receipt clears.'
+  await page.fill('[name=reasons]',reasons)
+  await page.fill('[name=revisit]','2025-09-15')
+  await page.locator('button[form=decision]').click()
+  await page.waitForURL(url=>url.searchParams.has('id') && !url.searchParams.has('edit') && url.href!==first)
+  await page.reload()
+  assert.deepEqual(await page.locator('.calls dd').allTextContents(),['Retain','Pause'])
+  assert.equal(await page.locator('.reason').innerText(),reasons)
+  const [download] = await Promise.all([page.waitForEvent('download'),page.locator('a[href*="csv"]').click()])
+  const data = await readFile(await download.path(),'utf8')
+  for (const value of ['Retain','Pause',reasons,'2025-09-15']) assert.ok(data.includes(value))
+  await page.goto(first)
+  assert.equal(await page.locator('.calls').count(),0)
   console.log('Signed owner, month close, mobile readback and independent revisions passed.')
 } finally {
   await browser?.close()

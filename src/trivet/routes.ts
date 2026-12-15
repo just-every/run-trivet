@@ -4,6 +4,7 @@ import type { Bindings } from '../auth.server'
 import type { Submission } from './model.ts'
 import { exportComparison } from './decision.ts'
 import { load, recent, reconcile } from './store.ts'
+import { revise, versions } from './revisions.ts'
 import { readForm } from './form.ts'
 import { loadDraft, draftChains } from './budget/drafts.ts'
 import { budgetView } from './budget/view.ts'
@@ -22,6 +23,19 @@ export async function workspace(request: Request, env: Bindings, actor: {id:stri
   const html = (body: string, status = 200) => new Response(body,{ status, headers:{...headers,'content-type':'text/html; charset=utf-8'} })
   if (request.method === 'POST') {
     if (request.headers.get('origin') !== env.AUTH_ORIGIN) return new Response('Forbidden',{status:403,headers})
+    const action = params.get('action')
+    if (action) {
+      const source = await load(env.DB,params.get('id') ?? '')
+      if (!source) return new Response('Unknown comparison',{status:404,headers})
+      let next
+      try { next = await revise(request,source,action) }
+      catch (failure) {
+        const message = failure instanceof Error ? failure.message : 'Check your changes.'
+        return html(page(name,await recent(env.DB),source,false,{message},params,await versions(env.DB,source.input)),422)
+      }
+      const {id} = await save(env.DB,next.input,next.report,{kind:'person',person:actor})
+      return new Response(null,{status:303,headers:{...headers,location:'/app?id='+id}})
+    }
     let input: Submission | undefined
     let form
     let report
@@ -56,5 +70,5 @@ export async function workspace(request: Request, env: Bindings, actor: {id:stri
   if (record && params.has('csv')) return new Response(exportComparison(record.decision),{
     headers:{...headers,'content-type':'text/csv; charset=utf-8','content-disposition':'attachment; filename="trivet-'+record.input.month+'.csv"'},
   })
-  return html(page(name,list,record,params.has('revise')))
+  return html(page(name,list,record,params.has('revise'),undefined,params,record ? await versions(env.DB,record.input) : []))
 }

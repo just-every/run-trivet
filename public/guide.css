@@ -1,0 +1,31 @@
+body{margin:0;color:#3a1a10;background:#fff6ec;font:18px/1.58 Figtree,sans-serif}
+main{display:grid;grid-template-columns:270px minmax(0,1fr);gap:60px;max-width:1160px;margin:54px auto 100px;padding-inline:24px}
+main>nav{display:flex;flex-direction:column;gap:20px;font-size:16px}
+main>nav>a{font-size:24px;font-weight:850;text-decoration:none}
+main>nav a{display:block;padding:8px 12px}
+main>nav section a{text-decoration:none;border-radius:8px}
+main>nav a:hover,main>nav a[aria-current]{background:#fcd9b8;text-decoration:underline}
+main>nav strong,small{display:block;padding:4px 12px;color:var(--trivet-ground);font-weight:800}
+label{padding-inline:12px;font-size:15px;font-weight:650}
+input{display:block;width:100%;font:inherit;font-weight:450;border:1px solid #91796c;padding:10px;border-radius:8px;margin-top:6px}
+a{color:var(--rer-link);text-underline-offset:4px}
+main :focus-visible{outline:3px solid #b33814;outline-offset:2px}
+article{background:white;border-radius:14px;padding:40px 48px;overflow-wrap:anywhere;box-shadow:0 4px 28px #7029150b}
+article small{padding:0 0 10px}
+h1,h2{letter-spacing:-.035em;line-height:1.08;margin:0;font-size:46px;font-weight:830}
+h2{font-size:29px;margin:38px 0 14px;scroll-margin:24px}
+h2 a{text-decoration:none;color:inherit}
+h2 a:hover,h2:target a{color:var(--trivet-ground);text-decoration:underline}
+.anchors,article nav{display:flex;gap:8px 24px;flex-wrap:wrap;margin:24px 0;font-size:16px;font-weight:650}
+article nav{justify-content:space-between;margin:44px 0 0;border-top:1px solid #e2cbbb;padding-top:20px}
+.topic{padding:12px 0;border-bottom:1px solid #eeddd0;font-weight:650}
+code{font: .89em Plex,monospace;background:#fff6ec}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#fff6ec;padding:16px}
+li+li{margin-top:12px}
+@media(max-width:850px){
+ main{display:flex;flex-direction:column;margin:20px auto 48px;gap:20px;padding:0 14px}
+ main>nav{order:2}
+ article{padding:24px 18px;font-size:17px}
+ h1{font-size:35px}h2{font-size:26px}
+ ol,ul{padding-left:22px}
+}

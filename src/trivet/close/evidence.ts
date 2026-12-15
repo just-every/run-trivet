@@ -1,0 +1,102 @@
+import { coverage, share } from '../decision/coverage.ts'
+import type { Decision, Match, Report } from '../model.ts'
+import { amount, escape, fold, ranges } from './format.ts'
+
+export function measures({period:p,history,evidence,campaigns,unmatchedSpend}:Report) {
+  const data = coverage(p.currency,history,evidence)
+  const money = amount(p.currency)
+  const {matched,unresolved} = data.values.get(p.currency)!
+  const ratio = data.completeCash ? share(matched.net,unresolved.net) : null
+  const stat = (label:string,figure:string,note:string) => `<div><dt>${label}</dt><dd>${escape(figure)}<small>${escape(note)}</small></dd></div>`
+  const won = campaigns.reduce((sum,c)=>sum+c.won,0)
+  const withheld = evidence.withheldQualified?.length ?? 0
+  return `<dl class="metrics">
+    ${stat(history.incompleteSpend?'Known campaign spend':'Campaign spend',money(history.spend),money(unmatchedSpend)+' without qualified matches')}
+    ${stat('Qualified leads',String(data.matchedQualified),won+' won '+(won===1?'deal':'deals')+(withheld?' · '+withheld+' qualified withheld':''))}
+    ${stat('Matched net receipts',money(matched.net),ratio===null?'Net coverage unavailable':(ratio*100).toFixed(1)+'% of known net cash')}
+  </dl>`
+}
+
+export function tieOut({period:p,history:h}:Report,full=false) {
+  const money = amount(p.currency)
+  const total = money(p.controlMicros)
+  const message = h.incompleteSpend ? `Provider total ${total} · Difference incomplete costs`
+    : h.variance === 0 ? `Imported spend matches the account total of ${total}.`
+    : `Imported spend is ${money(Math.abs(h.variance))} ${h.variance>0?'below':'above'} the account total of ${total}.`
+  return `${full ? `<dl class="totals">
+    <div><dt>${h.incompleteSpend?'Known campaign spend':'Campaigns total'}</dt><dd>${money(h.spend)}</dd></div>
+    <div><dt>Provider total</dt><dd>${total}</dd></div>
+    <div><dt>Difference <small>Account minus imported</small></dt><dd>${h.incompleteSpend?'—':money(h.variance)+(h.variance===0?' ✓':'')}</dd></div>
+    </dl>`:''}<p class="control">${message} · Extracted ${escape(p.extracted)}</p>`
+}
+
+export function comparison({report,id}:Decision) {
+  const {period:p,history,evidence,campaigns} = report
+  const data = coverage(p.currency,history,evidence)
+  const money = amount(p.currency)
+  const unitCost = new Intl.NumberFormat('en-US',{style:'currency',currency:p.currency})
+  const labels = ['Spend','Reported conversions','Qualified','Cost per lead','Won','Booked','Net','Return']
+  return `<h3>Campaign comparison</h3><div class="scroll" tabindex="0"><table><thead><tr><th>Campaign</th>
+    ${labels.map(label=>`<th>${label}</th>`).join('')}</tr></thead><tbody>
+    ${campaigns.map((c,i)=>{
+      const bucket = data.attributed.get(c.campaign)
+      const native = !bucket || bucket.currency===p.currency
+      const cells = [c.cost===null?'—':money(c.cost),c.conversions??'—',c.qualified,
+        c.costPerQualified==null?'—':unitCost.format(c.costPerQualified/1e6),c.won,native?money(c.booked):'—',
+        native?money(c.net):'—',c.returnOnSpend==null?'—':c.returnOnSpend.toFixed(2)+'×']
+      return `<tr><th scope="row"><a href="/app?id=${id}&amp;step=4#c${i}">${escape(c.name||c.campaign)}</a></th>${cells.map((v,n)=>
+        `<td data-label="${labels[n]}">${v}</td>`).join('')}</tr>`
+    }).join('')}</tbody></table></div>
+    ${tieOut(report)}
+    <p class="note">Return divides matched net by campaign spend. A dash means unavailable. Missing evidence can hide sales.</p>`
+}
+
+export function findings({campaigns,history,evidence}:Report) {
+  const compact = new Map(campaigns.map(c=>[`Campaign ${c.campaign} has no daily figures for ${c.missingDays.join(', ')}.`,
+    `Campaign ${c.campaign} has no daily figures for ${ranges(c.missingDays)}.`]))
+  return fold('Source findings',[...history.findings.map(line=>compact.get(line)??line),...evidence.findings])
+}
+
+export function openRows(report:Report) {
+  const ids = new Set(report.campaigns.map(c=>c.campaign))
+  return report.evidence.matches.filter(m=>(m.campaign===null && m.reason) || (m.campaign!==null && !ids.has(m.campaign)))
+}
+
+function trace(rows:Match[], id:string, selected?:number) {
+  const labels = ['Click','Contact','Deal','Receipt','Amount','Status']
+  return `<div class="scroll" tabindex="0"><table class="trace"><thead><tr><th>Row</th>${labels.map(label=>`<th>${label}</th>`).join('')}</tr></thead><tbody>${rows.map(m=>{
+    const status = m.campaign===null ? m.reason?'Unresolved':'No credit' : m.net<0?'Matched (refund)':'Matched'
+    return `<tr${selected===m.row?' aria-current="true"':''}><th scope="row"><a href="/app?id=${id}&amp;step=3&amp;row=${m.row}#source">Row ${m.row}</a></th>${[m.click,m.contact,m.deal,m.receipt,amount(m.currency)(m.net),status].map((v,i)=>
+      `<td data-label="${labels[i]}">${escape(v||'—')}</td>`).join('')}</tr>`
+  }).join('')}</tbody></table></div>`
+}
+
+export function matchSales({id,report:r}:Decision,row:number) {
+  const {evidence:e,period:p} = r
+  const money = amount(p.currency)
+  const open = openRows(r)
+  const focus = e.matches.filter(m=>m.row===(row || open[0]?.row))
+  const summary = e.unresolved.map(({currency,totals:t})=>`<p>${escape(currency)} ${money(t.net,currency)} net · ${t.qualified} qualified · ${t.won} won · ${money(t.booked,currency)} booked</p>`)
+  const lead = r.reasons.find(reason=>reason.startsWith('Qualified-lead coverage'))
+  return `<h3>Unmatched business</h3>${summary.join('')||'<p>No unresolved totals in the supplied records.</p>'}
+    ${lead?`<p>${escape(lead)}</p>`:''}
+    <div class="grid"><div><h3>Source rows</h3>${trace(e.matches,id,focus[0]?.row)}</div>
+    ${focus.length ? `<section class="source" id="source" tabindex="-1">${focus.map(m=>`<h3>Row ${m.row} · ${escape(m.receipt||m.deal||m.contact)} · ${money(m.net,m.currency)}</h3>
+      <p>${escape(m.reason || (m.campaign?'Campaign '+m.campaign:'No credit on this row.'))}</p>`).join('')}
+      ${focus.some(m=>m.campaign===null && m.reason)?'<p>A matching UTM label alone cannot create a match. Correct the source export or leave the row unresolved.</p>':''}
+      <a href="/app?id=${id}&amp;revise#evidenceCsv">Edit sales evidence</a></section>`:''}</div>
+    ${fold('Unmatched source rows',open.map(m=>`Row ${m.row} · ${m.receipt||m.deal||m.contact} · ${money(m.net,m.currency)} · ${m.reason||'Campaign absent from spend'}`))}
+    ${fold('Withheld qualified contacts',(e.withheldQualified??[]).map(x=>`Records ${x.rows.join(', ')} · ${x.reason}`))}
+    ${fold('Withheld amounts',(e.exceptions??[]).map(x=>`Records ${x.rows.join(', ')} · ${x.reason} · ${x.amounts.map(a=>a.currency?money(a.micros,a.currency):a.micros/1e6+' (currency unknown)').join(' or ')||'Amount unavailable'}`))}
+    ${findings(r)}`
+}
+
+export function byCampaign({id,report}:Decision) {
+  return `<h3>Evidence by campaign</h3>${report.campaigns.map((c,i)=>{
+    const rows = report.evidence.matches.filter(m=>m.campaign===c.campaign)
+    return `<section class="evidence" id="c${i}" tabindex="-1"><h4>${escape(c.name)} · ${escape(c.campaign)}</h4>
+      <p>${c.grain} · Report rows ${c.rows.join(', ')} · Clicks ${c.clicks??'—'} · Impressions ${c.impressions??'—'}</p>
+      ${c.missingDays.length?`<p>Missing days · ${escape(ranges(c.missingDays))}</p>`:''}
+      ${rows.length?trace(rows,id):'<p>No confirmed matches.</p>'}</section>`
+  }).join('')}`
+}

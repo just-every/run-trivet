@@ -1,7 +1,7 @@
 import { SourceError, type Source } from './source-error.ts'
 import { submission } from './period.ts'
 
-export async function readForm(request: Request) {
+export async function fieldsFrom(request: Request) {
   if (!request.body || !request.headers.get('content-type')?.startsWith('multipart/form-data;'))
     throw Error('Submit the comparison form with CSV data.')
   const reader = request.body.getReader()
@@ -14,7 +14,11 @@ export async function readForm(request: Request) {
     if (length > 1600000) { await reader.cancel(); throw Error('Use exports for one account and month only.') }
     chunks.push(new Uint8Array(part.value).buffer)
   }
-  const form = await new Response(new Blob(chunks), {headers:request.headers}).formData()
+  return new Response(new Blob(chunks), {headers:request.headers}).formData()
+}
+
+export async function readForm(request: Request) {
+  const form = await fieldsFrom(request)
   const get = (key: string) => String(form.get(key) ?? '')
   const fields = ['account','month','control','currency','timeZone','windowDays','asOf','extracted','qualification']
   const values = Object.fromEntries(fields.map(k => [k,get(k)]))

@@ -1,0 +1,17 @@
+# Record a decision
+
+Open **Record decision** to compare spend, reported conversions, qualified leads, wins and net receipts. A recommendation can be to add no spend while the sales window is still open.
+
+## Check the evidence
+
+Read **Why this decision** and **Attribution and limits**. If a row is open, follow its link to **Match sales evidence**. A $100 receipt and a $20 refund contribute $80 net. Matched return measures observed receipts against campaign cost. Margin and incremental lift are separate questions.
+
+## Save a recommendation
+
+Choose **Edit decision**. Select **Retain**, **Pause**, **Bounded experiment** or **Collect better data** for each campaign. Explain your choices under **Reasons**. For an experiment give its limits and the condition for stopping. Set **Revisit** and select **Save decision**.
+
+The new revision records who made the call. Recording it changes no ads and grants no spending authority. A recommendation to pause a campaign is separate from **Pause agents**.
+
+## Revisit
+
+On the review date, reopen the saved comparison. Check late qualifications, receipts and refunds. [Revise the sources](revisions.md) when new evidence arrives.

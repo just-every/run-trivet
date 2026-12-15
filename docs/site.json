@@ -1,0 +1,16 @@
+{
+  "sections": [
+    { "title": "Start here", "pages": [
+      { "slug": "getting-started", "title": "Run Trivet locally", "file": "getting-started.md" },
+      { "slug": "first-budget", "title": "Your first budget", "file": "first-budget.md" },
+      { "slug": "move-in", "title": "Move in from another tool", "file": "move-in.md" }
+    ] },
+    { "title": "Month-end close", "pages": [
+      { "slug": "exports", "title": "Prepare the two exports", "file": "exports.md" },
+      { "slug": "exclusions", "title": "Exclusions and exceptions", "file": "exclusions.md" },
+      { "slug": "close", "title": "Close a month", "file": "close.md" },
+      { "slug": "decisions", "title": "Record a decision", "file": "decisions.md" },
+      { "slug": "revisions", "title": "Revisions and CSV export", "file": "revisions.md" }
+    ] }
+  ]
+}

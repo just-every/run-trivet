@@ -56,6 +56,12 @@ export function comparisonCsv({ id, actor, recorded, report }: Decision): string
     })
   }
 
+  if (report.review) {
+    for (const call of report.review.calls) {
+      rows.push({ record_type:'campaign_decision', campaign_id:call.campaign, value:call.choice })
+    }
+    rows.push({ record_type:'decision', field:'review_reasons', value:report.review.reasons })
+  }
   const evidenceRows = new Map<string, number[]>()
   for (const { campaign, row } of evidence.matches) {
     if (campaign === null) continue

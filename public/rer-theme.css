@@ -1,24 +1,29 @@
-/* This edition's declared theme. The installer, sign-in, confirmation, /setup
-   read these --rer-* tokens; the app serves this file and its fonts.
-   Buttons and every --rer-accent take the colour chosen at setup
-   (src/branding.json primaryColor); never declare the accent here. */
-@font-face {
-  font-family: Outfit;
-  font-style: normal;
-  font-weight: 100 900;
-  font-display: swap;
-  src: url('/fonts/outfit/outfit-latin-wght-normal.woff2') format('woff2');
+@font-face{font-family:Figtree;src:url('/fonts/figtree/figtree-latin-wght-normal.woff2') format('woff2');font-weight:300 900;font-display:swap}
+@font-face{font-family:Plex;src:url('/fonts/ibm-plex-mono/ibm-plex-mono-latin-400-normal.woff2') format('woff2');font-display:swap}
+@font-face{font-family:Plex;src:url('/fonts/ibm-plex-mono/ibm-plex-mono-latin-600-normal.woff2') format('woff2');font-weight:600 900;font-display:swap}
+:root{
+ --rer-font-body:Figtree,Arial,sans-serif;
+ --rer-font-heading:Figtree,Arial,sans-serif;
+ --rer-font-mono:Plex,monospace;
+ --trivet-ground:#055a5e;
+ --rer-page:#fff6ec;
+ --rer-surface:#fff;
+ --rer-text:#3a1a10;
+ --rer-muted:#674b40;
+ --rer-border:#91796c;
+ --rer-focus:#b33814;
+ --rer-link:#702915;
+ --rer-radius:14px;
+ --rer-button-radius:14px;
+ --rer-logo:url('/brand/trivet-lockup.svg');
+ --rer-wordmark-weight:850;
 }
-:root {
-  --rer-font-body: Outfit, Arial, sans-serif;
-  --rer-font-heading: Outfit, Arial, sans-serif;
-  --rer-page: #fff8f3;
-  --rer-surface: #ffffff;
-  --rer-text: #381e18;
-  --rer-muted: #70554c;
-  --rer-border: #6b7c76;
-  --rer-focus: #381e18;
-  --rer-link: #702915;
-  --rer-radius: 12px;
-  --rer-logo: url('/brand/mark.svg');
-}
+html.rer-themed body{background:var(--trivet-ground) url('/brand/band.svg') center bottom / auto clamp(130px,22vh,270px) no-repeat;padding-bottom:clamp(150px,24vh,290px)}
+html.rer-themed main .rer-brand{font-size:26px;font-weight:850}
+html.rer-themed main .rer-brand::before{width:1.5em;height:.7em}
+body:has(>#main #action-status){--rer-accent:var(--trivet-ground);--rer-border:#d4c8be;font-family:system-ui,sans-serif}
+body:has(>#main #action-status)>header{width:100%;padding:12px max(16px,(100% - 1120px)/2);background:var(--trivet-ground)}
+body:has(>#main #action-status)>header a{color:#fff6ec;font-weight:700}
+body:has(>#main #action-status)>header>a{font:850 26px Figtree,sans-serif;text-decoration:none;gap:10px}
+body:has(>#main #action-status)>header>a::before{content:"";background:var(--rer-logo) center/contain no-repeat;width:1.5em;height:.7em}
+#main:has(#action-status){padding-top:32px}

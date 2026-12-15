@@ -80,7 +80,12 @@ export interface Comparison extends Spend, Outcomes {
   returnOnSpend: number | null
 }
 
+export const choices = ['Retain','Pause','Bounded experiment','Collect better data'] as const
+export type Choice = typeof choices[number]
+
 export interface Report {
+  // Only explicit reviews have selections. Older snapshots retain their original recommendation.
+  review?: { calls: { campaign:string; choice:Choice }[]; reasons:string }
   period: Period
   history: History
   evidence: Evidence

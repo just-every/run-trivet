@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.5 · 2026-12-15
+
+Trace monthly ad spend to leads and net receipts, investigate unmatched sales and save campaign decisions with reasons and a revisit date. Reopen earlier revisions and export your comparison. The new Trivet guides cover local setup, source files and first budgets. Recording a decision changes no ads.
+
 ## 0.1.4 · 2026-12-14
 
 The campaign comparison now tells you how far imported spend is above or below the account total. Saved comparisons show the same clarification. CSV exports still report the account total minus imported spend.

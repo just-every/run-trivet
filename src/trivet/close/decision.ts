@@ -1,0 +1,35 @@
+import { choices, type Decision } from '../model.ts'
+import { amount, escape, fold } from './format.ts'
+import { comparison, openRows } from './evidence.ts'
+
+function edit({report:r,id}:Decision) {
+  return `<form id="decision" class="edit" action="/app?id=${id}&amp;action=decision" method="post" enctype="multipart/form-data">
+    ${r.campaigns.map((campaign,i)=>{
+      const selected = r.review?.calls.find(c=>c.campaign===campaign.campaign)?.choice
+      return `<fieldset><legend>${escape(campaign.name||campaign.campaign)}</legend><div class="choices">
+        ${choices.map(choice=>`<label><input type="radio" name="choice${i}" required value="${choice}" ${choice===selected?'checked':''}><span>${choice}</span></label>`).join('')}</div></fieldset>`
+    }).join('')}
+    <label>Reasons<textarea name="reasons" maxlength="3000" required rows="3" placeholder="Explain the choices and any limits on a future test.">${escape(r.review?.reasons??'')}</textarea></label>
+    <p class="note">Reasons appear in the comparison CSV. Keep private details out.</p>
+    <label>Revisit<input type="date" name="revisit" min="${r.period.asOf}" value="${escape(r.revisit)}" required></label>
+  </form>`
+}
+
+export function decisionView(d:Decision,editing:boolean) {
+  const {report:r,id} = d
+  const rows = openRows(r)
+  const count = new Set(rows.map(m=>m.row)).size
+  const notes = new Set([...r.history.findings,...r.evidence.findings])
+  const reasons = r.reasons.filter(line=>!notes.has(line)&&!line.includes(' micros'))
+  const {review} = r
+  const cash = r.evidence.unresolved.map(v=>amount(v.currency)(v.totals.net)+' unresolved net').join(' · ')
+  return `${count?`<div class="warning"><span>Step 3 has ${count} unmatched ${count===1?'row':'rows'}${cash?' · '+cash:''}.${editing?' You can save now and resolve later.':''}</span>
+    <a href="/app?id=${id}&amp;step=3&amp;row=${rows[0].row}#source">Open row ${rows[0].row}</a></div>`:''}
+    <div class="between"><h2>Record decision</h2>${editing?'':`<a class="primary" href="/app?id=${id}&amp;edit#review">Edit decision</a>`}</div>
+    ${comparison(d)}
+    <div id="review">${!editing && review ? `<dl class="calls">${review.calls.map((call,i)=>`<div><dt>${escape(r.campaigns[i].name||call.campaign)}</dt><dd>${escape(call.choice)}</dd></div>`).join('')}</dl>`:''}
+    <h3>Why this decision</h3>
+    ${review&&!editing?`<p class="reason">${escape(review.reasons)}</p>`:reasons.slice(0,2).map(reason=>`<p>${escape(reason)}</p>`).join('')}
+    ${fold('Attribution and limits',reasons.slice(review&&!editing?0:2))}
+    ${editing?edit(d):`<p><strong>Revisit ${escape(r.revisit)}</strong> · No money spent · Recording changes no ads.</p>`}</div>`
+}

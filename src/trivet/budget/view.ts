@@ -1,4 +1,4 @@
-import { escape } from '../report.ts'
+import { escape } from '../close/format.ts'
 import { proposedAmount } from './proposal.ts'
 import type { Draft, Revision } from './drafts.ts'
 
@@ -78,7 +78,7 @@ export function budgetView(chains: Revision[][], draft: Draft|null) {
     if (prefixes.has(prefix)) collisions.add(prefix)
     prefixes.add(prefix)
   }
-  return `<h1 class="draft-title">Budget drafts</h1>` + chains.map((chain,i) => {
+  return `<h1 class="draft-title">Budget drafts</h1><p class="overline">Recent proposals</p>` + chains.map((chain,i) => {
     const root = roots[i]
     const prefix = root.id.slice(0,8)
     const cue = collisions.has(prefix) ? root.id : prefix+'…'

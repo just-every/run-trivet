@@ -14,3 +14,5 @@ at weights 400, 500 and 700. Ascent, descent and line gap match Outfit's
 1000, -260 and 0 per 1000 units, divided by each scale. Matching metrics reduces
 layout movement; different glyph designs cannot have identical widths in every
 piece of text. Recalculate the fallback and preload when changing the brand font.
+
+The Latin web fonts for Trivet are Figtree variable (@fontsource-variable/figtree 5.3.1), IBM Plex Mono regular and semibold (@fontsource/ibm-plex-mono 5.3.2) and Caveat regular (@fontsource/caveat 5.3.1). Each directory contains its SIL Open Font License. The shared setup frame still preloads Outfit.

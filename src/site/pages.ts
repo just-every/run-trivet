@@ -8,19 +8,23 @@ import { runPageHtml, siteNotFoundHtml, type RunData, type SiteBuild, type SiteC
 import { identity } from '../identity'
 import { runPricing } from '../base/run-pricing'
 import { homeHtml } from './home'
+import { guides } from './docs'
+import { mast } from './shell'
 import run from './run.json'
 
 export function sitePages({ contract, hosting }: Partial<SiteContext> = {}): SiteBuild {
   const data: RunData = { ...run, pricing: runPricing }
+  const header = { html:mast(), styles:["/site.css"] }
   return {
     pages: [
       { path: '/', html: homeHtml(data) },
-      { path: '/run', html: runPageHtml(identity, data, contract) },
+      ...guides(),
+      { path: '/run', html: runPageHtml(identity, data, contract, header) },
       // rer supplies hosting (null when the seed does not deploy to Workers); a caller without it gets no hosting page.
-      ...(hosting !== undefined ? [{ path: '/docs/hosting', html: hostingPageHtml(identity, data, hosting, contract) }] : []),
-      ...(contract ? [{ path: '/contract', html: contractPageHtml(identity, data, contract) }] : []),
-      { path: '/404', html: siteNotFoundHtml(identity, data, contract) },
+      ...(hosting !== undefined ? [{ path: '/docs/hosting', html: hostingPageHtml(identity, data, hosting, contract, header) }] : []),
+      ...(contract ? [{ path: '/contract', html: contractPageHtml(identity, data, contract, header) }] : []),
+      { path: '/404', html: siteNotFoundHtml(identity, data, contract, header) },
     ],
-    assets: ['rer-theme.css', 'fonts', 'brand'],
+    assets: ['rer-theme.css', 'fonts', 'brand', 'paper', 'site.css', 'home.css', 'guide.css', 'site.js'],
   }
 }
