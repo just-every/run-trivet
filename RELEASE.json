@@ -1,7 +1,7 @@
 {
-  "version": "0.1.6",
-  "previousVersion": "0.1.5",
-  "publicReleaseNotes": "An agent can now record its own call for each campaign, with reasons and a revisit date, and hand over agency CSV reports; a refused call says which field to correct.",
+  "version": "0.1.7",
+  "previousVersion": "0.1.6",
+  "publicReleaseNotes": "An agent can buy ads through /mcp: trivet.campaign.apply creates, changes, pauses, resumes or stops a campaign with a hard lifetime cap, and new money waits for the owner under policy; trivet.campaign.read gives spend, clicks and conversions by UTM source and campaign over a UTC window, joinable to visit-to-paid rows. Google, Meta and Microsoft are stubs that list what the owner must supply; the owner picks the network with the TRIVET_AD_NETWORK secrets.",
   "migrations": [
     "0001_owner.sql",
     "0002_outbox.sql",
@@ -28,8 +28,9 @@
     "0023_replay_aliases.sql",
     "0024_decisions.sql",
     "0025_decision_actor.sql",
-    "0026_budget_drafts.sql"
+    "0026_budget_drafts.sql",
+    "0027_campaigns.sql"
   ],
   "breaking": false,
-  "agentUpdateInstructions": "Preserve the signed source, configuration and database. Keep existing grants unchanged. Verify that saved decisions, including agent-recorded campaign calls, and budget revisions reopen after the update. See OPERATIONS.md for recovery."
+  "agentUpdateInstructions": "Preserve the signed source, configuration and database. Keep existing grants unchanged. Migration 0027 adds the campaigns table. Verify that saved decisions and budget revisions reopen after the update, and that trivet.campaign.read with no arguments answers. See OPERATIONS.md for recovery."
 }

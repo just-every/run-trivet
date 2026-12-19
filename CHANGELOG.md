@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.7 · 2026-12-20
+
+An agent can buy ads through /mcp: trivet.campaign.apply creates, changes, pauses, resumes or stops a campaign with a hard lifetime cap, and new money waits for the owner under policy; trivet.campaign.read gives spend, clicks and conversions by UTM source and campaign over a UTC window, joinable to visit-to-paid rows. Google, Meta and Microsoft are stubs that list what the owner must supply; the owner picks the network with the TRIVET_AD_NETWORK secrets.
+
 ## 0.1.6 · 2026-12-19
 
 An agent can now record its own call for each campaign, with reasons and a revisit date, and hand over agency CSV reports; a refused call says which field to correct.
