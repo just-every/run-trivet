@@ -1,3 +1,4 @@
+import { parseCsv } from './csv.ts'
 import { csvEvidence, file } from './transfer/csv-evidence.ts'
 import { evidence, readback, request } from './transfer/records.ts'
 import { validate, verify } from './transfer/state.ts'
@@ -67,15 +68,13 @@ export function runTransfer(input: unknown): unknown {
       })(input, 'input')
       if (incoming.kind !== 'csv') return addEvidence(state, incoming)
       const source = file(incoming, 'file')
-      return import('./csv.ts').then(({ parseCsv }) => {
-        let rows: string[][]
-        try {
-          rows = parseCsv(source.csv)
-        } catch {
-          return invalid('file.csv')
-        }
-        return addEvidence(state, csvEvidence(source, rows))
-      })
+      let rows: string[][]
+      try {
+        rows = parseCsv(source.csv)
+      } catch {
+        return invalid('file.csv')
+      }
+      return addEvidence(state, csvEvidence(source, rows))
     }
     case 'export': {
       const { state } = shape({ op: literal('export'), state: validate })(input, 'input')

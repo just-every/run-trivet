@@ -41,6 +41,6 @@ export async function save(db: D1Database, input: Submission, report: Report,
   const saved = await db.prepare('SELECT actor_id,snapshot,sources FROM trivet_decisions WHERE id=?').bind(id)
     .first<{actor_id:string;snapshot:string;sources:string}>()
   if (!saved && actor.kind === 'agent') throw new RecordPaused()
-  if (!saved || saved.actor_id !== actorId || saved.sources !== sources) throw new RecordConflict()
+  if (!saved || saved.actor_id !== actorId || saved.sources !== sources || saved.snapshot !== snapshot) throw new RecordConflict()
   return {id,report:JSON.parse(saved.snapshot) as Report}
 }

@@ -104,6 +104,18 @@ test('paired planning, private revisions and history keep distinct authority acr
   const decision = await call('decisions:write','decision.record',history)
   assert.equal(decision.report.period.month,month.month)
   assert.equal((await call('decisions:read','workspace.snapshot',{})).comparisons,1)
+  const review = {calls:[{campaign:'321',choice:'Pause'},{campaign:'455',choice:'Pause'}],
+    reasons:'Keep both paused until the sales window closes.',revisit:'2025-09-01'}
+  const decided = {...month,review,idempotency_key:crypto.randomUUID()}
+  const call321 = (await call('decisions:write','decision.record',decided)).report
+  assert.deepEqual([call321.recommendation,call321.revisit,call321.review.reasons],
+    ['Pause Payroll integrations. Pause Free templates.',review.revisit,review.reasons])
+  const reread = (await call('decisions:read','decision.list',{recordKey:decided.idempotency_key})).id
+  assert.deepEqual(JSON.parse((await rpc('decisions:read','resources/read',{uri:'trivet://decision/'+reread})).contents[0].text).report.review,call321.review)
+  const changed = {...decided,review:{...review,calls:[{campaign:'321',choice:'Retain'},{campaign:'455',choice:'Pause'}]}}
+  assert.equal((await call('decisions:write','decision.record',changed)).code,'idempotency_conflict')
+  assert.equal((await call('decisions:write','decision.record',{...decided,review:{...review,calls:review.calls.slice(1)},
+    idempotency_key:crypto.randomUUID()})).code,'invalid_arguments')
   await proxy.env.DB.prepare('UPDATE bs_settings SET stopped=1 WHERE singleton=1').run()
   assert.equal((await read(saved.id)).status,401)
   assert.equal((await write({...args,idempotency_key:crypto.randomUUID()})).status,401)
@@ -117,6 +129,11 @@ async function transfers(call) {
   const file = {id:'review',accountId:'retail',source:'agency',filename:'Review.pdf',dated:'2025-03-21',
     kind:'document',reference:'https://example.invalid/review.pdf',sha256:'a'.repeat(64)}
   const restricted = 'operations:read planning:read budgets:read budgets:write decisions:read events:read'
+  state.campaigns.push({id:'321',accountId:'retail',nativeId:'321',name:'Payroll integrations',assets:[]})
+  const report = {id:'agency-csv',accountId:'retail',source:'agency',filename:'April.csv',dated:'2025-05-06',kind:'csv',
+    csv:'campaignId,month,currency,spendMicros\n321,2025-04,USD,400000000'}
+  const csv = await call('transfer:import','transfer.ingest',{input:JSON.stringify({op:'import',state,file:report})})
+  assert.deepEqual(csv.output.state.evidence[0].rows,[{campaignId:'321',month:'2025-04',currency:'USD',spendMicros:400000000}])
   for (const document of [{op:'import',state,file},restore]) {
     const input = JSON.stringify(document)
     assert.equal((await call(restricted,'operations.plan',{job:'transfer',input})).code,'invalid_arguments')

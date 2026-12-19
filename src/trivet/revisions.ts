@@ -1,4 +1,5 @@
-import { choices, type Choice, type Report, type Submission } from './model.ts'
+import type { Report, Submission } from './model.ts'
+import { applyReview } from './decision/review.ts'
 import { load, reconcile } from './store.ts'
 import { fieldsFrom } from './form.ts'
 import { eraseEvidence } from './evidence.ts'
@@ -14,27 +15,11 @@ export async function versions(db:D1Database, {account,month}:Submission) {
 }
 
 function review(report:Report, form:FormData) {
-  const revisit = String(form.get('revisit') ?? '')
-  if (!/^\d{4}-\d\d-\d\d$/.test(revisit) || !Number.isFinite(Date.parse(revisit)) ||
-      new Date(revisit).toISOString().slice(0,10)!==revisit || revisit < report.period.asOf)
-    throw Error('Choose a valid revisit date on or after the sales cutoff.')
-  const reasons = String(form.get('reasons') ?? '').trim()
-  if (!reasons || reasons.length>3000 || reasons.includes('\0')) throw Error('Give your reasons in 3,000 characters or fewer.')
-  const calls = report.campaigns.map(({campaign},index) => {
-    const choice = String(form.get('choice'+index)) as Choice
-    if (!choices.includes(choice)) throw Error('Choose a decision for every campaign.')
-    return {campaign,choice}
+  return applyReview(report,{
+    calls:report.campaigns.map(({campaign},index)=>({campaign,choice:String(form.get('choice'+index))})),
+    reasons:String(form.get('reasons') ?? ''),
+    revisit:String(form.get('revisit') ?? ''),
   })
-  const phrases = calls.map(({choice},i) => {
-    const name = report.campaigns[i].name || calls[i].campaign
-    if (choice==='Collect better data') return 'Collect better data on '+name
-    if (choice==='Bounded experiment') return 'Propose a bounded experiment for '+name
-    return choice+' '+name
-  })
-  const recommendation = phrases.length <= 3 ? phrases.join('. ')+'.' :
-    choices.map(choice => [choice,calls.filter(call=>call.choice===choice).length] as const)
-      .filter(([,count])=>count).map(([name,count])=>name+' ('+count+')').join(' · ')
-  return {...report,revisit,recommendation,review:{calls,reasons}}
 }
 
 // All three actions append through the same save door as an import. Never

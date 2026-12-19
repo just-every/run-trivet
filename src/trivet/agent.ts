@@ -9,6 +9,8 @@ import { operatorAuth, type Bindings } from '../auth.server'
 import { submission } from './period.ts'
 import { load, recent, reconcile } from './store.ts'
 import { parseCsv } from './csv.ts'
+import { choices } from './model.ts'
+import { applyReview, type ReviewInput } from './decision/review.ts'
 
 const text = {type:'string', minLength:1, maxLength:300}
 const csv = {...text, maxLength:350000}
@@ -18,21 +20,30 @@ const properties = {
   historyCsv:{...csv,description:'Google Ads CSV with Campaign ID, Campaign, Cost, Clicks, Impressions and Conversions.'},
   evidenceCsv:{...csv,description:'CRM and billing CSV with Contact ID, Deal ID, Receipt ID, Click ID, Campaign ID, Account ID, Interaction date, Qualified date, Won date, Payment date, Booked, Amount, Currency.'},
 }
-const inputSchema: JsonSchemaObject = {type:'object',properties,additionalProperties:false,required:Object.keys(properties)}
+const review = {
+  type:'object',additionalProperties:false,required:['calls','reasons','revisit'],
+  description:'Your decision: one call per compared campaign (Pause keeps a paused campaign paused), reasons and a revisit date on or after asOf.',
+  properties:{
+    calls:{type:'array',minItems:1,maxItems:1000,items:{type:'object',additionalProperties:false,required:['campaign','choice'],
+      properties:{campaign:text,choice:{type:'string',enum:[...choices]}}}},
+    reasons:{type:'string',minLength:1,maxLength:3000}, revisit:{type:'string',format:'date'},
+  },
+}
+const inputSchema: JsonSchemaObject = {type:'object',properties:{...properties,review},additionalProperties:false,required:Object.keys(properties)}
 const clauses = ['ADS-HISTORY-001','ADS-EVIDENCE-001','ADS-DECISION-001','ADS-AGENT-001']
 function analyze(args: Record<string,unknown>,ctx: ToolContext) {
   permit(ctx.person)
   try {
     const input = submission(args)
     const report = reconcile(input)
-    return { input,report }
+    return { input,report:args.review ? applyReview(report,args.review as ReviewInput) : report }
   } catch { throw new ToolRefusal('invalid_arguments') }
 }
 function monthly(record: boolean) {
   return defineTool({
     name:record?'trivet.decision.record':'trivet.decision.compare',
     title:record?'Record monthly decision':'Compare spend and sales',
-    description:'Reconcile closed-month spend and sales by interaction date. Use integer millionths for the account control, decimal amounts in both CSVs. No provider changes. '+(record?'Save a dated decision.':'Preview only.'),
+    description:'Reconcile closed-month spend and sales by interaction date. Use integer millionths for the account control, decimal amounts in both CSVs. Add review to state your call per campaign. No provider changes. '+(record?'Save a dated decision.':'Preview only.'),
     scope:record?'decisions:write':'decisions:read', readOnly:!record, classes:['sensitive'], clauses,
     inputSchema, outputSchema:{type:'object'}, untrusted:true,
     classify(args,ctx) {
@@ -146,7 +157,7 @@ export function agentDoor(env: Bindings, extra: ToolDefinition[] = []) {
       },
     }],
     prompts:[{name:'weekly_review',description:'Review late sales and unmatched spend',clauses,messages:() => [
-      {role:'user',content:{type:'text',text:'Read the latest decision, retrieve updated exports under existing authority, compare the same interaction month, explain changed matches and unresolved values, then record and verify the revised decision. Do not spend.'}},
+      {role:'user',content:{type:'text',text:'Read the latest decision, retrieve updated exports under existing authority, compare the same interaction month, explain changed matches and unresolved values, then record the revised decision with your review of each campaign and verify it against the saved one. Do not spend.'}},
     ]}],
     installer:{
       keys:env.RER_AGENT_INSTALLER_KEYS ? JSON.parse(env.RER_AGENT_INSTALLER_KEYS) : null,

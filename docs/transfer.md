@@ -3,8 +3,7 @@
 Through MCP, send `inventory`, `inspect`, `export`, `request` and `resume` to `trivet.operations.plan` with `planning:read`, `job` set to `transfer` and the JSON string in `input`. Send `import` and `restore` to `trivet.transfer.ingest` with `transfer:import` and just the JSON string in `input`. Both ingestion operations share that scope and return caller-held state. Installation backup and restore follow [Operations](../OPERATIONS.md).
 
 `runTransfer(input)` accepts decoded JSON and throws a `TypeError` for invalid
-records or operations. Use `await runTransfer(input)` so CSV imports can load
-the shared parser. Each successful operation returns JSON. Callers persist the
+records or operations. Each successful operation returns JSON. Callers persist the
 returned state and enforce their installation's access policy and revision checks.
 
 ## Inventory and campaign review
