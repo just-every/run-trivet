@@ -9,6 +9,7 @@ import { deleteCampaign, hash, insertCampaign, listCampaigns, loadCampaign, mark
 
 const ops = ['create', 'change', 'pause', 'resume', 'stop'] as const
 type Op = typeof ops[number]
+const statuses = {pause: 'paused', resume: 'active', stop: 'stopped'} as const
 const id = {type: 'string', pattern: '^[a-f0-9]{64}$'}
 const date = {type: 'string', format: 'date'}
 const clauses = ['ADS-CHANGE-001', 'ADS-AGENT-001']
@@ -132,7 +133,7 @@ async function apply(i: Intent, ctx: ToolContext) {
       `The campaign has spent its hard cap of ${row.spec.currency} ${decimal(row.spec.capMicros, row.spec.currency)}; nothing was sent.`,
       {next: 'Raise capMicros with op change (the owner approves new money under company policy), then resume.'})
   }
-  const status: DesiredStatus = i.op === 'resume' ? 'active' : i.op === 'pause' ? 'paused' : 'stopped'
+  const status = statuses[i.op]
   return write(ctx, row, i.op, () => network.setStatus(row.networkId!, requestId, status), {status, revision})
 }
 
@@ -154,6 +155,15 @@ function windowOf(args: Record<string, unknown>) {
   return {from, to}
 }
 
+function readback(row: Campaign, found: NetworkCampaign) {
+  const op = row.pending
+  if (op !== 'pause' && op !== 'resume' && op !== 'stop') return {}
+  const status = statuses[op]
+  // Versions are opaque. An unchanged version or a different status leaves the write open.
+  if (found.status !== status || !row.observed || !found.version || found.version === row.observed.version) return {pending: op}
+  return {status, revision: row.revision + 1}
+}
+
 async function reconcile(network: AdNetwork, row: Campaign, ctx: ToolContext) {
   if (network.missing.length) return {read: 'no_source', reasons: ['network_not_connected'], needs: network.missing, campaign: view(row)}
   try {
@@ -162,8 +172,10 @@ async function reconcile(network: AdNetwork, row: Campaign, ctx: ToolContext) {
       await deleteCampaign(ctx.db, row.id)
       return {read: 'complete', campaign: null, state: 'not_created', detail: 'The network holds no campaign for this create; nothing was bought. Create it again with a new idempotency_key.'}
     }
-    await observe(ctx.db, row.id, found, new Date(ctx.now()).toISOString())
-    return {read: 'complete', resolved: row.pending, campaign: view((await loadCampaign(ctx.db, row.id))!)}
+    if (row.networkId && found.id !== row.networkId) throw new NetworkFailure('unavailable', 'The network returned a different campaign.')
+    const intent = readback(row, found)
+    const saved = await observe(ctx.db, row.id, found, new Date(ctx.now()).toISOString(), intent, row)
+    return {read: 'complete', resolved: saved && !intent.pending ? row.pending : null, campaign: view((await loadCampaign(ctx.db, row.id))!)}
   } catch (error) {
     if (!(error instanceof NetworkFailure)) throw error
     return {read: 'read_failed', detail: error.message, campaign: view(row)}

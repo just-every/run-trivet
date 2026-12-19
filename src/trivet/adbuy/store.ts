@@ -44,11 +44,14 @@ export async function deleteCampaign(db: D1Database, id: string) {
 
 /** Record what the network now holds. With a spec or status, Trivet's own intent moves too. */
 export async function observe(db: D1Database, id: string, observed: NetworkCampaign, at: string,
-  intent: { spec?: CampaignSpec; status?: DesiredStatus; revision?: number } = {}) {
-  await db.prepare(`UPDATE trivet_campaigns SET network_id=?, observed=?, observed_at=?, pending=NULL,
-    spec=coalesce(?,spec), status=coalesce(?,status), revision=coalesce(?,revision), updated=? WHERE id=?`)
-    .bind(observed.id, JSON.stringify(observed), at, intent.spec ? JSON.stringify(intent.spec) : null,
-      intent.status ?? null, intent.revision ?? null, at, id).run()
+  intent: { spec?: CampaignSpec; status?: DesiredStatus; revision?: number; pending?: string } = {}, beforeRead?: Campaign) {
+  // A read in flight must not resolve the same write twice or overwrite a newer intent.
+  const result = await db.prepare(`UPDATE trivet_campaigns SET network_id=?, observed=?, observed_at=?, pending=?,
+    spec=coalesce(?,spec), status=coalesce(?,status), revision=coalesce(?,revision), updated=? WHERE id=?
+    ${beforeRead ? 'AND revision=? AND pending IS ?' : ''}`)
+    .bind(observed.id, JSON.stringify(observed), at, intent.pending ?? null, intent.spec ? JSON.stringify(intent.spec) : null,
+      intent.status ?? null, intent.revision ?? null, at, id, ...(beforeRead ? [beforeRead.revision, beforeRead.pending] : [])).run()
+  return result.meta.changes > 0
 }
 
 export async function markPending(db: D1Database, id: string, op: string, at: string) {
