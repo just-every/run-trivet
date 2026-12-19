@@ -1,7 +1,7 @@
 {
-  "version": "0.1.5",
-  "previousVersion": "0.1.4",
-  "publicReleaseNotes": "Trace monthly ad spend to leads and net receipts, investigate unmatched sales and save campaign decisions with reasons and a revisit date. Reopen earlier revisions and export your comparison. The new Trivet guides cover local setup, source files and first budgets. Recording a decision changes no ads.",
+  "version": "0.1.6",
+  "previousVersion": "0.1.5",
+  "publicReleaseNotes": "An agent can now record its own call for each campaign, with reasons and a revisit date, and hand over agency CSV reports; a refused call says which field to correct.",
   "migrations": [
     "0001_owner.sql",
     "0002_outbox.sql",
@@ -31,5 +31,5 @@
     "0026_budget_drafts.sql"
   ],
   "breaking": false,
-  "agentUpdateInstructions": "Preserve the signed source, configuration and database. Keep existing grants unchanged. Verify that saved budget revisions and historical comparisons reopen after the update. See OPERATIONS.md for recovery."
+  "agentUpdateInstructions": "Preserve the signed source, configuration and database. Keep existing grants unchanged. Verify that saved decisions, including agent-recorded campaign calls, and budget revisions reopen after the update. See OPERATIONS.md for recovery."
 }

@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.6 · 2026-12-19
+
+An agent can now record its own call for each campaign, with reasons and a revisit date, and hand over agency CSV reports; a refused call says which field to correct.
+
 ## 0.1.5 · 2026-12-15
 
 Trace monthly ad spend to leads and net receipts, investigate unmatched sales and save campaign decisions with reasons and a revisit date. Reopen earlier revisions and export your comparison. The new Trivet guides cover local setup, source files and first budgets. Recording a decision changes no ads.
