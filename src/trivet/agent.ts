@@ -1,5 +1,5 @@
 import { agentDecisionId, RecordConflict, RecordPaused, save } from './record.ts'
-import { permit, facts } from './authority.ts'
+import { permit, facts, invalid } from './authority.ts'
 import { budgetSave, budgetRead, budgetResource } from './budget/tools.ts'
 import { jobNames, plan, ingest } from './planning.ts'
 import branding from '../branding.json'
@@ -33,11 +33,12 @@ const inputSchema: JsonSchemaObject = {type:'object',properties:{...properties,r
 const clauses = ['ADS-HISTORY-001','ADS-EVIDENCE-001','ADS-DECISION-001','ADS-AGENT-001']
 function analyze(args: Record<string,unknown>,ctx: ToolContext) {
   permit(ctx.person)
-  try {
-    const input = submission(args)
-    const report = reconcile(input)
-    return { input,report:args.review ? applyReview(report,args.review as ReviewInput) : report }
-  } catch { throw new ToolRefusal('invalid_arguments') }
+  let input, report
+  try { input = submission(args); report = reconcile(input) }
+  catch (error) { throw invalid(error) }
+  if (!args.review) return {input,report}
+  try { return {input,report:applyReview(report,args.review as ReviewInput)} }
+  catch (error) { throw invalid(error,'review') }
 }
 function monthly(record: boolean) {
   return defineTool({
@@ -49,7 +50,7 @@ function monthly(record: boolean) {
     classify(args,ctx) {
       permit(ctx.person)
       try { return facts(parseCsv(String(args.evidenceCsv)).length + parseCsv(String(args.historyCsv)).length) }
-      catch { throw new ToolRefusal('invalid_arguments') }
+      catch (error) { throw invalid(error) }
     },
     summary(args,ctx) {
       const {input} = analyze(args,ctx)
@@ -58,14 +59,14 @@ function monthly(record: boolean) {
     async run(args,ctx) {
       const {input,report} = analyze(args,ctx)
       if (!record) return {result:{report}}
-      if (!ctx.idempotencyKey) throw new ToolRefusal('idempotency_key_required')
+      if (!ctx.idempotencyKey) throw new ToolRefusal('idempotency_key_required','Recording a monthly decision needs an idempotency_key.')
       const id = await agentDecisionId(ctx.person.id,ctx.agent.id,ctx.idempotencyKey)
       try {
         const saved = await save(ctx.db,input,report,{kind:'agent',...ctx.actor},id)
         return {result:{...saved,url:ctx.origin+'/app?id='+id},resources:[{uri:'trivet://decision/'+id,name:'Monthly comparison'}]}
       } catch (error) {
-        if (error instanceof RecordPaused) throw new ToolRefusal('agents_paused')
-        if (error instanceof RecordConflict) throw new ToolRefusal('idempotency_conflict')
+        if (error instanceof RecordPaused) throw new ToolRefusal('agents_paused','A person paused agents in Trivet, so the decision was not saved.')
+        if (error instanceof RecordConflict) throw new ToolRefusal('idempotency_conflict','This idempotency_key already recorded a decision with different arguments or review.')
         throw error
       }
     },
@@ -112,7 +113,7 @@ const planning = defineTool({
   async run(args,ctx) {
     permit(ctx.person)
     try { return {result:await plan(String(args.job),String(args.input))} }
-    catch { throw new ToolRefusal('invalid_arguments') }
+    catch (error) { throw invalid(error,'input') }
   },
 })
 const transfer = defineTool({
@@ -125,7 +126,7 @@ const transfer = defineTool({
   async run(args,ctx) {
     permit(ctx.person)
     try { return {result:await ingest(String(args.input))} }
-    catch { throw new ToolRefusal('invalid_arguments') }
+    catch (error) { throw invalid(error,'input') }
   },
 })
 function trust(env: Bindings): Trust | null {

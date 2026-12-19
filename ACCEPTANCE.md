@@ -79,7 +79,7 @@ Core · target · **partial**
 3. Reopen a saved decision after the CRM changes. The original as-of report and the revised figures are distinguishable. Exporting the comparison includes unresolved amounts, source dates and the effect of incomplete cohorts.
 
 **Evidence.** `tests/comparison.test.mjs` and `tests/decision.test.mjs`
-**Gap.** The initial journey records a no-spend recommendation. Live follow-through remains open.
+**Gap.** A person or the agent records a retain, pause, bounded experiment or collect-better-data call per campaign, with reasons and a revisit date. Live follow-through remains open.
 
 #### ADS-BUDGET-001 — Pace money across accounts and channels
 

@@ -1,5 +1,5 @@
-import { defineTool, ToolRefusal, type ResourceDefinition, type ToolContext } from '../../modules/agent-door/index.ts'
-import { permit } from '../authority.ts'
+import { defineTool, type ResourceDefinition, type ToolContext } from '../../modules/agent-door/index.ts'
+import { invalid, permit } from '../authority.ts'
 import { draftId, loadDraft, saveDraft } from './drafts.ts'
 import { proposal, proposedAmount } from './proposal.ts'
 
@@ -22,7 +22,7 @@ const shared = {
 function checked(args: Record<string,unknown>, ctx: ToolContext) {
   permit(ctx.person)
   try { return proposal(args.proposal) }
-  catch { throw new ToolRefusal('invalid_arguments') }
+  catch (error) { throw invalid(error,'proposal') }
 }
 
 export const budgetSave = defineTool({

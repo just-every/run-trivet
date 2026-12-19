@@ -114,8 +114,11 @@ test('paired planning, private revisions and history keep distinct authority acr
   assert.deepEqual(JSON.parse((await rpc('decisions:read','resources/read',{uri:'trivet://decision/'+reread})).contents[0].text).report.review,call321.review)
   const changed = {...decided,review:{...review,calls:[{campaign:'321',choice:'Retain'},{campaign:'455',choice:'Pause'}]}}
   assert.equal((await call('decisions:write','decision.record',changed)).code,'idempotency_conflict')
-  assert.equal((await call('decisions:write','decision.record',{...decided,review:{...review,calls:review.calls.slice(1)},
-    idempotency_key:crypto.randomUUID()})).code,'invalid_arguments')
+  const partial = JSON.parse((await rpc('decisions:write','tools/call',{name:'trivet.decision.record',
+    arguments:{...decided,review:{...review,calls:review.calls.slice(1)},idempotency_key:crypto.randomUUID()}})).content[0].text)
+  assert.equal(partial.code,'invalid_arguments')
+  assert.equal(typeof partial.message,'string')
+  assert.match(partial.next,/\breview\b/)
   await proxy.env.DB.prepare('UPDATE bs_settings SET stopped=1 WHERE singleton=1').run()
   assert.equal((await read(saved.id)).status,401)
   assert.equal((await write({...args,idempotency_key:crypto.randomUUID()})).status,401)

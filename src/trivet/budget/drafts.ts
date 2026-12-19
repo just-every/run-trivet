@@ -43,7 +43,7 @@ export async function draftChains(db: D1Database) {
 }
 
 export async function saveDraft(ctx: ToolContext, proposal: Proposal, previousId: string|null) {
-  if (!ctx.idempotencyKey) throw new ToolRefusal('idempotency_key_required')
+  if (!ctx.idempotencyKey) throw new ToolRefusal('idempotency_key_required','Saving a budget proposal needs an idempotency_key.')
   const id = await draftId(ctx,ctx.idempotencyKey)
   const {db,actor,person} = ctx
   const recorded = new Date(ctx.now()).toISOString()
@@ -71,9 +71,11 @@ export async function saveDraft(ctx: ToolContext, proposal: Proposal, previousId
   const saved = await loadDraft(db,id)
   if (!saved) {
     if (await db.prepare(`SELECT 1 FROM agent_door_state WHERE id=1
-      AND (local_paused=1 OR json_extract(envelope,'$.paused')=1)`).first()) throw new ToolRefusal('agents_paused')
-    throw new ToolRefusal(previousId ? 'revision_conflict' : 'forbidden')
+      AND (local_paused=1 OR json_extract(envelope,'$.paused')=1)`).first()) throw new ToolRefusal('agents_paused','A person paused agents in Trivet, so the budget proposal was not saved.')
+    throw previousId
+      ? new ToolRefusal('revision_conflict','The budget proposal changed, or Trivet is stopped, before this call; nothing was saved.',{next:'Read the month’s latest budget proposal and resend with its id as previousId.'})
+      : new ToolRefusal('forbidden','Only an active Trivet owner or admin can save a budget proposal; nothing was saved.')
   }
-  if (saved.previousId !== previousId || JSON.stringify(saved.proposal) !== data) throw new ToolRefusal('idempotency_conflict')
+  if (saved.previousId !== previousId || JSON.stringify(saved.proposal) !== data) throw new ToolRefusal('idempotency_conflict','This idempotency_key already saved a different budget proposal.')
   return {id,revision:saved.revision,url:ctx.origin+'/app?budget='+id,providerWrites:0}
 }
