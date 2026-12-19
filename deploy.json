@@ -67,6 +67,24 @@
       "environment": "MAIL_API_KEY",
       "optional": true,
       "verifyStandIn": "verification-only-mail-key"
+    },
+    {
+      "binding": "TRIVET_AD_NETWORK",
+      "environment": "TRIVET_AD_NETWORK",
+      "optional": true,
+      "verifyStandIn": "http"
+    },
+    {
+      "binding": "TRIVET_AD_NETWORK_URL",
+      "environment": "TRIVET_AD_NETWORK_URL",
+      "optional": true,
+      "verifyStandIn": "https://ads.example.invalid"
+    },
+    {
+      "binding": "TRIVET_AD_NETWORK_TOKEN",
+      "environment": "TRIVET_AD_NETWORK_TOKEN",
+      "optional": true,
+      "verifyStandIn": "verification-only-ad-token"
     }
   ]
 }

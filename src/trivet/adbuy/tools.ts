@@ -1,0 +1,210 @@
+import { defineTool, ToolRefusal, type ToolContext, type ClassAndFacts } from '../../modules/agent-door/index.ts'
+import type { Bindings } from '../../auth.server'
+import { permit } from '../authority.ts'
+import { NetworkFailure, type AdNetwork, type CampaignSpec, type DesiredStatus, type NetworkCampaign } from './network.ts'
+import { adNetwork } from './providers.ts'
+import { campaignSchema, changeSchema, changed, decimal, FieldError, minorUnits, newCampaign } from './spec.ts'
+import { spendWindow } from './spend.ts'
+import { deleteCampaign, hash, insertCampaign, listCampaigns, loadCampaign, markPending, observe, view, type Campaign } from './store.ts'
+
+const ops = ['create', 'change', 'pause', 'resume', 'stop'] as const
+type Op = typeof ops[number]
+const id = {type: 'string', pattern: '^[a-f0-9]{64}$'}
+const date = {type: 'string', format: 'date'}
+const clauses = ['ADS-CHANGE-001', 'ADS-AGENT-001']
+
+type Intent =
+  | {op: 'create'; network: AdNetwork; key: string; spec: CampaignSpec; launch: boolean}
+  | {op: 'change'; network: AdNetwork; row: Campaign; set: Partial<CampaignSpec>; next: CampaignSpec}
+  | {op: 'pause' | 'resume' | 'stop'; network: AdNetwork; row: Campaign}
+
+function connected(env: Bindings) {
+  const network = adNetwork(env)
+  if (network.missing.length) throw new ToolRefusal('network_not_connected',
+    `No ad network is connected, so nothing was sent. The owner must supply: ${network.missing.join('; ')}.`,
+    {needs: network.missing, next: 'Ask the owner for exactly these, with docs/campaigns.md, and carry on with other work.'})
+  return network
+}
+
+function argument(error: unknown, prefix = ''): never {
+  if (error instanceof FieldError) throw new ToolRefusal('invalid_arguments', error.message, {field: prefix + error.field})
+  throw error
+}
+
+async function campaign(ctx: ToolContext, value: unknown) {
+  if (typeof value !== 'string') throw new ToolRefusal('invalid_arguments', 'This operation needs the campaign id.', {field: 'id'})
+  const row = await loadCampaign(ctx.db, value)
+  if (!row) throw new ToolRefusal('unknown_campaign', 'No Trivet campaign has this id.', {next: 'List campaigns with trivet.campaign.read and no arguments.'})
+  return row
+}
+
+async function intent(env: Bindings, args: Record<string, unknown>, ctx: ToolContext): Promise<Intent> {
+  permit(ctx.person)
+  const op = args.op as Op
+  const network = connected(env)
+  if (op === 'create') {
+    if (!args.campaign) throw new ToolRefusal('invalid_arguments', 'create needs campaign.', {field: 'campaign'})
+    try { return {op, network, launch: args.launch === true, ...newCampaign(args.campaign as Record<string, unknown>, network.source)} }
+    catch (error) { argument(error, 'campaign.') }
+  }
+  const row = await campaign(ctx, args.id)
+  if (row.status === 'stopped' && op !== 'stop') throw new ToolRefusal('campaign_stopped', 'This campaign is stopped for good; nothing was sent.', {next: 'Create a new campaign.'})
+  if (op !== 'change') return {op, network, row}
+  if (!args.set) throw new ToolRefusal('invalid_arguments', 'change needs set.', {field: 'set'})
+  if (args.revision !== row.revision) throw new ToolRefusal('revision_conflict', `The campaign is at revision ${row.revision}; nothing was sent.`,
+    {current_revision: row.revision, next: 'Read the campaign with trivet.campaign.read, then resend with its revision.'})
+  try { return {op, network, row, ...changed(row.spec, args.set as Record<string, unknown>, network.source, row.key)} }
+  catch (error) { argument(error, 'set.') }
+}
+
+function classes(i: Intent): ClassAndFacts[] {
+  const money = (amount: number, currency: string): ClassAndFacts =>
+    ({class: 'money', facts: {measure: minorUnits(amount, currency), currency, counterparty: 'known'}})
+  const publicFacing: ClassAndFacts = {class: 'external', facts: {measure: 1, counterparty: 'public'}}
+  if (i.op === 'create') return [money(i.spec.capMicros, i.spec.currency), publicFacing]
+  if (i.op === 'resume') return [{class: 'live', facts: {measure: 1, service: i.network.name}}]
+  if (i.op !== 'change') return [{class: 'standard', facts: {measure: 1}}]
+  const found: ClassAndFacts[] = []
+  if (i.next.capMicros > i.row.spec.capMicros) found.push(money(i.next.capMicros - i.row.spec.capMicros, i.next.currency))
+  if (i.set.name !== undefined || i.set.audience || i.set.creative) found.push(publicFacing)
+  return found.length ? found : [{class: 'standard', facts: {measure: 1}}]
+}
+
+function summary(i: Intent) {
+  const spec = i.op === 'create' ? i.spec : i.op === 'change' ? i.next : i.row.spec
+  const money = (micros: number) => spec.currency + ' ' + decimal(micros, spec.currency)
+  const items = i.op === 'create'
+    ? [`Hard cap ${money(spec.capMicros)}, daily budget ${money(spec.dailyBudgetMicros)}`, `Audience ${spec.audience.locations.join(', ')}`,
+      `Ad: ${spec.creative.headline}`, `Lands on ${spec.creative.destination}`, i.launch ? 'Starts delivery once approved' : 'Created paused']
+    : i.op === 'change' ? Object.keys(i.set).map(field => field === 'capMicros' ? `Hard cap ${money(i.row.spec.capMicros)} → ${money(spec.capMicros)}`
+      : field === 'dailyBudgetMicros' ? `Daily budget ${money(i.row.spec.dailyBudgetMicros)} → ${money(spec.dailyBudgetMicros)}` : `Change ${field}`)
+    : [`${i.op[0].toUpperCase() + i.op.slice(1)} at ${i.network.name}`]
+  return {target: {name: spec.name}, payee: i.network.name, items,
+    ...(i.op === 'create' || (i.op === 'change' && i.next.capMicros > i.row.spec.capMicros)
+      ? {amount: {value: Number(decimal(i.op === 'create' ? spec.capMicros : spec.capMicros - i.row.spec.capMicros, spec.currency)), currency: spec.currency}} : {})}
+}
+
+/** Run one network write, recording the answer. An unusable answer leaves the outcome pending. */
+async function write(ctx: ToolContext, row: Pick<Campaign, 'id'>, op: string, send: () => Promise<NetworkCampaign>,
+  intended: {spec?: CampaignSpec; status?: DesiredStatus; revision?: number}) {
+  const at = new Date(ctx.now()).toISOString()
+  try {
+    const observed = await send()
+    await observe(ctx.db, row.id, observed, at, intended)
+    return {state: 'applied', providerWrites: 1, campaign: view((await loadCampaign(ctx.db, row.id))!)}
+  } catch (error) {
+    if (!(error instanceof NetworkFailure)) throw error
+    if (error.kind === 'unavailable') {
+      await markPending(ctx.db, row.id, op, at)
+      return {state: 'unknown', providerWrites: 1, detail: error.message, campaign: view((await loadCampaign(ctx.db, row.id))!),
+        next: 'Read the campaign with trivet.campaign.read {id} before any other change; the read reconciles it with the network.'}
+    }
+    if (op === 'create') await deleteCampaign(ctx.db, row.id)
+    throw new ToolRefusal('network_refused', `The ad network refused this ${op}; nothing changed. It said: ${error.message}`,
+      {...(error.details.code ? {network_code: error.details.code} : {}), ...(error.details.field ? {field: error.details.field} : {})})
+  }
+}
+
+async function apply(i: Intent, ctx: ToolContext) {
+  if (!ctx.idempotencyKey) throw new ToolRefusal('idempotency_key_required', 'A campaign write needs an idempotency_key.')
+  const requestId = await hash('trivet.campaign.apply', ctx.person.id, ctx.agent.id, ctx.idempotencyKey)
+  if (i.op === 'create') {
+    const existing = await loadCampaign(ctx.db, requestId)
+    if (existing?.networkId) return {state: 'applied', providerWrites: 0, campaign: view(existing)}
+    if (!existing) await insertCampaign(ctx, {id: requestId, network: i.network.name, source: i.network.source, key: i.key, spec: i.spec,
+      status: i.launch ? 'active' : 'paused'})
+    // The network answers a repeated requestId with the campaign it already made.
+    return write(ctx, {id: requestId}, 'create', () => i.network.create(requestId, i.spec, i.launch ? 'active' : 'paused'), {})
+  }
+  const {row, network} = i
+  if (!row.networkId) throw new ToolRefusal('campaign_unconfirmed', 'The network has not confirmed this campaign yet; nothing was sent.',
+    {next: 'Read the campaign with trivet.campaign.read {id} to reconcile it first.'})
+  const revision = row.revision + 1
+  if (i.op === 'change') {
+    const current = await network.read(row.networkId).catch(error => { throw unavailable(error) })
+    if (i.next.capMicros < current.spentMicros) throw new ToolRefusal('cap_below_spend',
+      `The campaign has spent ${i.next.currency} ${decimal(current.spentMicros, i.next.currency)}, more than the new cap; nothing was sent.`, {field: 'set.capMicros'})
+    return write(ctx, row, 'change', () => network.update(row.networkId!, requestId, current.version, i.set), {spec: i.next, revision})
+  }
+  if (i.op === 'resume') {
+    const current = await network.read(row.networkId).catch(error => { throw unavailable(error) })
+    if (current.spentMicros >= row.spec.capMicros) throw new ToolRefusal('cap_reached',
+      `The campaign has spent its hard cap of ${row.spec.currency} ${decimal(row.spec.capMicros, row.spec.currency)}; nothing was sent.`,
+      {next: 'Raise capMicros with op change (the owner approves new money under company policy), then resume.'})
+  }
+  const status: DesiredStatus = i.op === 'resume' ? 'active' : i.op === 'pause' ? 'paused' : 'stopped'
+  return write(ctx, row, i.op, () => network.setStatus(row.networkId!, requestId, status), {status, revision})
+}
+
+function unavailable(error: unknown) {
+  if (!(error instanceof NetworkFailure)) return error
+  return new ToolRefusal(error.kind === 'refused' ? 'network_refused' : 'network_unavailable',
+    `Reading the campaign at the ad network failed, so nothing was sent: ${error.message}`, {next: 'Try again later; nothing changed.'})
+}
+
+const day = /^\d{4}-\d{2}-\d{2}$/
+function windowOf(args: Record<string, unknown>) {
+  const {from, to} = args as {from?: string; to?: string}
+  if (from === undefined && to === undefined) return null
+  if (!from || !to) throw new ToolRefusal('invalid_arguments', 'A spend read needs both from and to.', {field: from ? 'to' : 'from'})
+  for (const [field, value] of [['from', from], ['to', to]]) if (!day.test(value) || new Date(value + 'T00:00:00Z').toISOString().slice(0, 10) !== value)
+    throw new ToolRefusal('invalid_arguments', `${field} must be a real UTC date, YYYY-MM-DD.`, {field})
+  const days = (Date.parse(to) - Date.parse(from)) / 864e5
+  if (days < 1 || days > 366) throw new ToolRefusal('invalid_arguments', 'to must be 1 to 366 days after from; the window is [from,to).', {field: 'to'})
+  return {from, to}
+}
+
+async function reconcile(network: AdNetwork, row: Campaign, ctx: ToolContext) {
+  if (network.missing.length) return {read: 'no_source', reasons: ['network_not_connected'], needs: network.missing, campaign: view(row)}
+  try {
+    const found = row.networkId ? await network.read(row.networkId) : await network.find(row.id)
+    if (!found) {
+      await deleteCampaign(ctx.db, row.id)
+      return {read: 'complete', campaign: null, state: 'not_created', detail: 'The network holds no campaign for this create; nothing was bought. Create it again with a new idempotency_key.'}
+    }
+    await observe(ctx.db, row.id, found, new Date(ctx.now()).toISOString())
+    return {read: 'complete', resolved: row.pending, campaign: view((await loadCampaign(ctx.db, row.id))!)}
+  } catch (error) {
+    if (!(error instanceof NetworkFailure)) throw error
+    return {read: 'read_failed', detail: error.message, campaign: view(row)}
+  }
+}
+
+export function campaignTools(env: Bindings) {
+  const apply_ = defineTool({
+    name: 'trivet.campaign.apply', title: 'Buy, change, pause or stop a paid campaign',
+    description: 'Create a campaign at the connected ad network with budget, hard lifetime cap, audience and creative (op create; launch true starts delivery), '
+      + 'change it (op change with id, revision and set), or pause, resume or stop it (op with id). Money in millionths. New money (create, or a higher capMicros) '
+      + 'goes to the owner under company policy; pause and stop never wait. Needs an idempotency_key. docs/campaigns.md.',
+    scope: 'campaigns:write', readOnly: false, classes: ['money', 'external', 'live', 'standard'], clauses,
+    inputSchema: {type: 'object', additionalProperties: false, required: ['op'], properties: {
+      op: {type: 'string', enum: [...ops]}, campaign: campaignSchema, launch: {type: 'boolean'},
+      id, revision: {type: 'integer', minimum: 1}, set: changeSchema,
+    }},
+    outputSchema: {type: 'object'}, untrusted: true,
+    async classify(args, ctx) { return classes(await intent(env, args, ctx)) },
+    async summary(args, ctx) { return summary(await intent(env, args, ctx)) },
+    async run(args, ctx) { return {result: await apply(await intent(env, args, ctx), ctx)} },
+  })
+  const read = defineTool({
+    name: 'trivet.campaign.read', title: 'Read campaigns and their spend',
+    description: 'No arguments: list Trivet campaigns. id: read one back from the ad network (status, review, spend to date, drift from what Trivet set). '
+      + 'from and to (UTC dates, to exclusive): spend, impressions, clicks and conversions by utm source and campaign, by day, with as_of, coverage and '
+      + 'status complete, partial (reasons), no_source or read_failed. A 0 under complete is a real zero.',
+    scope: 'campaigns:read', readOnly: true, classes: ['sensitive'], clauses: [...clauses, 'ADS-HISTORY-001'],
+    inputSchema: {type: 'object', additionalProperties: false, properties: {id, from: date, to: date}},
+    outputSchema: {type: 'object'}, untrusted: true,
+    classify(_args, ctx) { permit(ctx.person); return [{class: 'sensitive', facts: {kind: 'advertising', measure: 1}}] },
+    async run(args, ctx) {
+      permit(ctx.person)
+      const window = windowOf(args)
+      if (args.id !== undefined) await campaign(ctx, args.id)
+      const network = adNetwork(env)
+      if (window) return {result: await spendWindow(network, await listCampaigns(ctx.db, args.id as string | undefined), window.from, window.to)}
+      if (args.id !== undefined) return {result: await reconcile(network, (await loadCampaign(ctx.db, args.id as string))!, ctx)}
+      return {result: {campaigns: (await listCampaigns(ctx.db)).map(view), network: network.name, connected: !network.missing.length,
+        ...(network.missing.length ? {needs: network.missing} : {})}}
+    },
+  })
+  return [apply_, read]
+}

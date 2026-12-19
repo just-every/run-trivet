@@ -125,8 +125,8 @@ Core · target · **partial**
 2. On Microsoft Search and Meta, perform a supported change using the network's native campaign/ad group or campaign/ad set/ad identifiers. An unsupported field is identified before submission. The provider's effective delivery and review state remain visible separately from its configured state.
 3. If an agency edits the target after preview, the agent reads the changed value, recomputes the change under the same policy and checks current authority before applying a new revision. A partial batch reports each result. A timeout triggers readback against the original request and provider IDs. The agent resumes confirmed unapplied work and leaves any unconfirmed outcome open without creating a second campaign or budget change.
 
-**Evidence.** `tests/change.test.mjs`
-**Gap.** Provider transports and durable execution journal remain open.
+**Evidence.** `tests/change.test.mjs` and `tests/adbuy-door.test.mjs`
+**Gap.** Campaigns are created, changed, paused, resumed and stopped at a network reached through the HTTP interface in docs/campaigns.md, under a hard cap, with readback and reconciliation of lost answers. Direct Google, Microsoft and Meta transports remain open.
 
 #### ADS-RECOVER-001 — Contain and recover from campaign changes
 
@@ -215,8 +215,8 @@ Agent surface · target · **partial**
 2. Two companies can choose different policies for the same live budget action. The recorded actor, represented person, risk, decision and provider effect match each company's settings. Loss of authority or a person's Pause takes effect before another provider call, and includes the disposition of work already submitted.
 3. An authorised agent closes a reporting period, prepares and applies an allowed campaign change, checks its destination and reconciles the provider result. Provider limits, pagination, data windows and company spending limits stay visible. An actual provider-reserved identity step yields the named party, purpose, provider link and waiting condition. The agent prepares the available context, continues other work and resumes from observed provider state without storing private identity documents as campaign evidence.
 
-**Evidence.** `agent-surface.json` and `docs/agents.md`
-**Gap.** Covers comparison, decisions, private proposals and planning. Connected operations remain open.
+**Evidence.** `agent-surface.json`, `docs/agents.md` and `docs/campaigns.md`
+**Gap.** Covers comparison, decisions, private proposals, planning, campaign buying and spend readback by source and campaign. A buyer page for campaigns remains open.
 
 ## Later
 

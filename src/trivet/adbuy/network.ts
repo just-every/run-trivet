@@ -1,0 +1,88 @@
+/**
+ * The ad-network edge. Every provider sits behind this interface; docs/campaigns.md documents it
+ * and the HTTP form a modelled or brokered network speaks. Money is integer millionths of the
+ * campaign currency. Days are UTC calendar dates, YYYY-MM-DD.
+ */
+export type NetworkStatus = 'active' | 'paused' | 'stopped' | 'in_review' | 'rejected'
+export type DesiredStatus = 'active' | 'paused' | 'stopped'
+
+export interface Audience {
+  locations: string[]
+  ageMin?: number
+  ageMax?: number
+  languages?: string[]
+  keywords?: string[]
+  interests?: string[]
+}
+
+export interface Creative {
+  headline: string
+  body: string
+  /** Trivet adds utm_source, utm_medium and utm_campaign before the network sees it. */
+  destination: string
+  imageUrl?: string
+}
+
+export interface CampaignSpec {
+  name: string
+  currency: string
+  dailyBudgetMicros: number
+  /** Lifetime hard cap. The network stops delivery when the campaign has spent this much. */
+  capMicros: number
+  startDate: string | null
+  endDate: string | null
+  audience: Audience
+  creative: Creative
+}
+
+export interface NetworkCampaign extends CampaignSpec {
+  id: string
+  status: NetworkStatus
+  /** The network's review note, for example a policy rejection reason. */
+  review: string | null
+  version: string
+  spentMicros: number
+}
+
+export interface SpendDay {
+  campaign: string
+  day: string
+  spendMicros: number
+  impressions: number
+  clicks: number
+  conversions: number
+}
+
+export interface SpendReport {
+  asOf: string
+  /** Days before this date are final. Later days can still change. */
+  finalThrough: string
+  days: SpendDay[]
+}
+
+export interface AdNetwork {
+  /** The network name, also the default utm_source. */
+  name: string
+  source: string
+  /** What the owner must still supply before this network can act. Empty when connected. */
+  missing: string[]
+  create(requestId: string, spec: CampaignSpec, status: 'active' | 'paused'): Promise<NetworkCampaign>
+  /** The campaign a create with this requestId made, if any. */
+  find(requestId: string): Promise<NetworkCampaign | null>
+  read(id: string): Promise<NetworkCampaign>
+  update(id: string, requestId: string, expectedVersion: string, set: Partial<CampaignSpec>): Promise<NetworkCampaign>
+  setStatus(id: string, requestId: string, status: DesiredStatus): Promise<NetworkCampaign>
+  spend(ids: string[], from: string, to: string): Promise<SpendReport>
+}
+
+/**
+ * `refused`: the network answered no; nothing changed. `unavailable`: no usable answer, so a
+ * write's outcome is unknown until read back. `not_connected`: the owner has not supplied the
+ * network yet (`needs` says what).
+ */
+export class NetworkFailure extends Error {
+  constructor(readonly kind: 'refused' | 'unavailable' | 'not_connected', message: string,
+    readonly details: { code?: string; field?: string; needs?: string[] } = {}) {
+    super(message)
+  }
+}

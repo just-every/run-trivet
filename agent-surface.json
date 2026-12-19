@@ -109,6 +109,34 @@
       ]
     },
     {
+      "name": "trivet.campaign.apply",
+      "scope": "campaigns:write",
+      "readOnly": false,
+      "classes": [
+        "money",
+        "external",
+        "live",
+        "standard"
+      ],
+      "clauses": [
+        "ADS-CHANGE-001",
+        "ADS-AGENT-001"
+      ]
+    },
+    {
+      "name": "trivet.campaign.read",
+      "scope": "campaigns:read",
+      "readOnly": true,
+      "classes": [
+        "sensitive"
+      ],
+      "clauses": [
+        "ADS-CHANGE-001",
+        "ADS-AGENT-001",
+        "ADS-HISTORY-001"
+      ]
+    },
+    {
       "name": "trivet.transfer.ingest",
       "scope": "transfer:import",
       "readOnly": true,
@@ -289,6 +317,109 @@
           "class": "sensitive"
         }
       ]
+    },
+    {
+      "id": "campaign",
+      "tool": "trivet.campaign.apply",
+      "args": {
+        "op": "create",
+        "campaign": {
+          "key": "spring-search",
+          "name": "Spring service visits",
+          "currency": "USD",
+          "dailyBudgetMicros": 20000000,
+          "capMicros": 300000000,
+          "audience": {
+            "locations": [
+              "US"
+            ]
+          },
+          "creative": {
+            "headline": "Boiler service this week",
+            "body": "Book a visit in two minutes.",
+            "destination": "https://example.com/book"
+          }
+        }
+      },
+      "expect": [
+        {
+          "class": "money",
+          "facts": {
+            "currency": "USD"
+          }
+        },
+        {
+          "class": "external"
+        }
+      ]
+    },
+    {
+      "id": "campaign-pause",
+      "tool": "trivet.campaign.apply",
+      "args": {
+        "op": "pause",
+        "id": {
+          "$from": "campaign",
+          "pointer": "/campaign/id"
+        }
+      },
+      "expect": [
+        {
+          "class": "standard"
+        }
+      ]
+    },
+    {
+      "id": "campaign-resume",
+      "tool": "trivet.campaign.apply",
+      "args": {
+        "op": "resume",
+        "id": {
+          "$from": "campaign",
+          "pointer": "/campaign/id"
+        }
+      },
+      "expect": [
+        {
+          "class": "live"
+        }
+      ]
+    },
+    {
+      "id": "campaign-read",
+      "tool": "trivet.campaign.read",
+      "args": {
+        "id": {
+          "$from": "campaign",
+          "pointer": "/campaign/id"
+        }
+      },
+      "expect": [
+        {
+          "class": "sensitive"
+        }
+      ]
+    },
+    {
+      "id": "spend",
+      "tool": "trivet.campaign.read",
+      "args": {
+        "from": "2027-03-01",
+        "to": "2027-03-08"
+      },
+      "expect": [
+        {
+          "class": "sensitive"
+        }
+      ]
     }
-  ]
+  ],
+  "verification": {
+    "network": {
+      "module": "tests/ad-network.mjs",
+      "origins": [
+        "https://ads.example.invalid"
+      ]
+    }
+  }
 }

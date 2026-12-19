@@ -29,6 +29,13 @@
         "ADS-BUDGET-001",
         "ADS-AGENT-001"
       ]
+    },
+    {
+      "id": "paid-campaigns",
+      "clauses": [
+        "ADS-CHANGE-001",
+        "ADS-AGENT-001"
+      ]
     }
   ],
   "nonGoals": [
@@ -42,6 +49,17 @@
       "why": "Worker hosting",
       "data": [
         "HTTP requests"
+      ],
+      "adapters": []
+    },
+    {
+      "id": "ad-network",
+      "required": false,
+      "why": "Create, change, pause and read back paid campaigns and their daily spend",
+      "data": [
+        "Campaign settings",
+        "Ad creative",
+        "Daily spend and results"
       ],
       "adapters": []
     }

@@ -1,6 +1,6 @@
 # Trivet · Paid advertising
 
-**Which campaign earned another dollar?** Compare a closed month of Google Ads spend to qualified leads and net receipts. See what you can trace, what you cannot attribute and what evidence could change your decision. Trivet records a recommendation without buying ads.
+**Which campaign earned another dollar?** Compare a closed month of Google Ads spend to qualified leads and net receipts. See what you can trace, what you cannot attribute and what evidence could change your decision. When the owner connects an ad network, an agent can buy, change and stop campaigns within a hard cap, and read their spend by source and campaign.
 
 ## Start a private installation
 
@@ -32,4 +32,4 @@ The comparison has no ad-network credentials and sends no signals. A missing mat
 
 ## Check the next operation
 
-The [agent guide](docs/agents.md) explains how to prepare budget, creative, recovery, conversion and handover work and compare later observations. The installation does not connect ad-network accounts or execute buys. Keep each provider's controlling tool and its current policy in the loop.
+The [agent guide](docs/agents.md) explains how to prepare budget, creative, recovery, conversion and handover work and compare later observations. [Campaigns](docs/campaigns.md) explains how an agent buys and reads back paid campaigns at the network the owner connects, under company policy and each campaign's hard cap.

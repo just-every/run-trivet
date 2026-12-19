@@ -1,6 +1,7 @@
 import { agentDecisionId, RecordConflict, RecordPaused, save } from './record.ts'
 import { permit, facts, invalid } from './authority.ts'
 import { budgetSave, budgetRead, budgetResource } from './budget/tools.ts'
+import { campaignTools } from './adbuy/tools.ts'
 import { jobNames, plan, ingest } from './planning.ts'
 import branding from '../branding.json'
 import { createAgentDoor, operatorAuthPeople, ToolRefusal, defineTool } from '../modules/agent-door/index.ts'
@@ -142,8 +143,8 @@ export function agentDoor(env: Bindings, extra: ToolDefinition[] = []) {
   const people = operatorAuthPeople({db, session:request => operatorAuth(env).getSession(request)})
   return createAgentDoor({
     seed:'trivet',name:branding.name,specialist:'paid advertising',db,origin:env.AUTH_ORIGIN,trust:trust(env),people,
-    instructions:'Check authorised records and distinguish unknown ad use from confirmed inactivity. Before history exists, use trivet.operations.plan with planning:read to propose a budget, including zero new spend. Save privately with trivet.budget.save and verify by ID with trivet.budget.read. Only compare a closed month with real exports and a control total. Honour Pause and report exact refusals. No ads or signals are sent.',
-    tools:[snapshot,monthly(false),monthly(true),list,planning,transfer,budgetSave,budgetRead,...extra],
+    instructions:'Check authorised records and distinguish unknown ad use from confirmed inactivity. Before history exists, use trivet.operations.plan with planning:read to propose a budget, including zero new spend. Save privately with trivet.budget.save and verify by ID with trivet.budget.read. Buy ads with trivet.campaign.apply (campaigns:write): create a campaign with a hard cap, audience and creative at the connected ad network, change, pause, resume or stop it; new money waits for the owner under company policy. Read campaigns back and spend by utm source and campaign over a [from,to) UTC window with trivet.campaign.read (campaigns:read). Only compare a closed month with real exports and a control total. Honour Pause and report exact refusals. Guide: docs/campaigns.md.',
+    tools:[snapshot,monthly(false),monthly(true),list,planning,transfer,budgetSave,budgetRead,...campaignTools(env),...extra],
     resources:[budgetResource,{
       uriTemplate:'trivet://decision/{id}',scope:'decisions:read',name:'Monthly decision',classes:['sensitive'],
       classify(record,ctx) {
@@ -166,7 +167,8 @@ export function agentDoor(env: Bindings, extra: ToolDefinition[] = []) {
         const row=await db.prepare("SELECT id FROM oa_operators WHERE role='owner' AND status='active' ORDER BY created_at,id LIMIT 1").first<{id:string}>()
         return row ? people.person(row.id) : null
       },
-      jobs:[{id:'reconciliation',title:'Reconcile historical advertising',scopes:['decisions:read','decisions:write','planning:read','transfer:import']}],
+      jobs:[{id:'reconciliation',title:'Reconcile historical advertising',scopes:['decisions:read','decisions:write','planning:read','transfer:import']},
+        {id:'campaigns',title:'Buy and run paid campaigns',scopes:['campaigns:read','campaigns:write','budgets:read','budgets:write','planning:read','decisions:read']}],
     },
   })
 }

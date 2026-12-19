@@ -1,0 +1,172 @@
+import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
+import { createServer } from 'node:http'
+import { test } from 'node:test'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { getPlatformProxy } from 'wrangler'
+import { runnerImport } from 'vite'
+import { ownerKeys, ownerBindings, ownerClaim } from '../node_modules/@runeditrun/rer/cli/hosted-owner.mjs'
+import { CATALOGUE } from '../node_modules/@runeditrun/rer/modules/agent-door/conformance/crypto.mjs'
+import { splitSqlStatements } from '../scripts/delivery/base/sql-statements.mjs'
+import spec from '../management/integration/deployment-spec.json' with {type:'json'}
+import setup from '../rer-setup.json' with {type:'json'}
+import network from './ad-network.mjs'
+import { paired, person } from './paired.mjs'
+
+// The only fake is the ad network, served over loopback HTTP as a real broker would be.
+async function serve() {
+  const server = createServer(async (req,res) => {
+    const chunks = []
+    for await (const chunk of req) chunks.push(chunk)
+    const body = chunks.length ? Buffer.concat(chunks) : undefined
+    const answer = await network.fetch(new Request('http://'+req.headers.host+req.url,{method:req.method,headers:req.headers,body}))
+    res.writeHead(answer.status,Object.fromEntries(answer.headers))
+    res.end(Buffer.from(await answer.arrayBuffer()))
+  })
+  await new Promise(done => server.listen(0,'127.0.0.1',done))
+  return server
+}
+
+const campaign = {
+  key:'spring-search',name:'Spring service visits',currency:'USD',dailyBudgetMicros:20000000,capMicros:300000000,
+  startDate:'2027-03-01',audience:{locations:['US'],ageMin:25,keywords:['boiler service']},
+  creative:{headline:'Boiler service this week',body:'Book a visit in two minutes.',destination:'https://example.com/book?ref=ad'},
+}
+const moneyHeld = {schema:'rer-agent-policy/1',catalogue:CATALOGUE,spend:{none:true},rules:[
+  {id:'all',class:'*',do:'autonomous'},{id:'money',class:'money',do:'approval',approver:['sponsor'],wait:'PT1H'}]}
+
+test('an agent buys, changes, reads back and stops paid campaigns under the owner’s approval and hard cap',async t=>{
+  const path = await mkdtemp(join(tmpdir(),'trivet-adbuy-'))
+  const server = await serve()
+  const keys = await ownerKeys(process.cwd(),{},person)
+  const claim = setup.steps.find(s=>s.type==='owner-claim')
+  const bindings = ownerBindings(keys,{claim,native:{},email:person.email})
+  const {module:{agentDoor}} = await runnerImport('./src/trivet/agent.ts',{configFile:false})
+  const {module:{authResponse,business}} = await runnerImport('./src/auth.server.ts',{configFile:false})
+  const origin = bindings.RER_OWNER_CLAIM_APP_ORIGIN
+  const proxy = await getPlatformProxy({persist:{path},remoteBindings:false})
+  t.after(async()=>{ server.close(); await proxy.dispose(); await rm(path,{recursive:true,force:true}) })
+  const db = proxy.env.DB
+  for (const {sql} of spec.migrations) await db.batch(splitSqlStatements(sql).map(s=>db.prepare(s)))
+  let ads = {}
+  const session = crypto.randomUUID(), installation = randomBytes(32).toString('hex')
+  const env = () => ({...bindings,...ads,AUTH_ORIGIN:origin,SESSION_SECRET:session,INSTALLATION_KEY:installation,DB:db})
+  const {claimToken} = await ownerClaim({claim,hosted:{origin},keys,email:person.email})
+  const claimed = await authResponse(new Request(origin+claim.path,{method:'POST',
+    headers:{origin,'cf-connecting-ip':'192.0.2.4',host:new URL(origin).host,'content-type':'application/json'},
+    body:JSON.stringify({token:claimToken,displayName:'Lee',returnTo:'/app'})}),env())
+  assert.equal(claimed.status,303)
+  const cookie = claimed.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ')
+  const handle = req => new URL(req.url).pathname==='/api/rer/business-settings' ? business(env()).handle(req) : agentDoor(env()).handle(req)
+  const {call,policy,bind} = paired(handle,origin,keys)
+  await bind()
+  await policy()
+  const apply = args => call('campaigns:write','campaign.apply',{idempotency_key:crypto.randomUUID(),...args})
+  const read = args => call('campaigns:read','campaign.read',args)
+
+  // Not connected: nothing is sent and the refusal names what the owner must supply.
+  let refused = await apply({op:'create',campaign})
+  assert.equal(refused.code,'network_not_connected')
+  assert.match(refused.message,/TRIVET_AD_NETWORK/)
+  ads = {TRIVET_AD_NETWORK:'google'}
+  refused = await apply({op:'create',campaign})
+  assert.equal(refused.code,'network_not_connected')
+  assert.ok(refused.needs.some(item=>/developer token/.test(item)))
+  assert.deepEqual((await read({from:'2027-03-01',to:'2027-03-02'})).reasons,['network_not_connected'])
+  assert.equal((await read({})).connected,false)
+
+  ads = {TRIVET_AD_NETWORK:'http',TRIVET_AD_NETWORK_URL:'http://127.0.0.1:'+server.address().port,TRIVET_AD_NETWORK_TOKEN:'test-only'}
+  assert.equal((await read({from:'2027-03-01',to:'2027-03-02'})).status,'no_source')
+  assert.equal((await call('campaigns:read','campaign.apply',{op:'create',campaign,idempotency_key:'x'})).code,'insufficient_scope')
+  const bad = await apply({op:'create',campaign:{...campaign,dailyBudgetMicros:400000000}})
+  assert.deepEqual([bad.code,bad.field],['invalid_arguments','campaign.dailyBudgetMicros'])
+  const policyRefusal = await apply({op:'create',campaign:{...campaign,creative:{...campaign.creative,headline:'Guaranteed bookings'}}})
+  assert.deepEqual([policyRefusal.code,policyRefusal.network_code,policyRefusal.field],['network_refused','ad_policy','creative.headline'])
+  assert.equal((await read({})).campaigns.length,0)
+
+  // Create paused, autonomously under this policy; the destination carries the join keys.
+  const createArgs = {op:'create',campaign,idempotency_key:crypto.randomUUID()}
+  const created = await call('campaigns:write','campaign.apply',createArgs)
+  assert.equal(created.state,'applied')
+  const a = created.campaign
+  assert.deepEqual([a.status,a.network_state.status,a.source,a.campaign,a.revision],['paused','paused','127.0.0.1','spring-search',1])
+  const landing = new URL(network.campaign(a.networkId).creative.destination)
+  assert.deepEqual([landing.searchParams.get('utm_source'),landing.searchParams.get('utm_medium'),landing.searchParams.get('utm_campaign'),landing.searchParams.get('ref')],
+    ['127.0.0.1','paid','spring-search','ad'])
+  assert.deepEqual(await call('campaigns:write','campaign.apply',createArgs),created)
+  assert.equal(network.count(),1)
+
+  // New money waits for the owner. Nothing reaches the network before approval.
+  await policy(false,moneyHeld)
+  const launchArgs = {op:'create',launch:true,campaign:{...campaign,key:'spring-social',name:'Spring social',capMicros:50000000,dailyBudgetMicros:25000000},
+    idempotency_key:crypto.randomUUID()}
+  const held = await call('campaigns:write','campaign.apply',launchArgs)
+  assert.equal(held.code,'approval_required')
+  assert.equal(network.count(),1)
+  const owner = (url,init={}) => agentDoor(env()).handle(new Request(origin+url,{...init,headers:{cookie,origin,'content-type':'application/json'}}))
+  const approvalId = held.approval.id
+  const {approval} = await (await owner('/agents/api/approvals/'+approvalId)).json()
+  assert.deepEqual(approval.summary.amount,{value:50,currency:'USD'})
+  const approved = await owner('/agents/api/approvals/'+approvalId+'/approve',{method:'POST',body:JSON.stringify({revision:approval.revision,summary_sha256:approval.summary_sha256})})
+  assert.equal(approved.status,200)
+  const launched = await call('campaigns:write','campaign.apply',launchArgs)
+  assert.equal(launched.state,'applied',JSON.stringify(launched))
+  const b = launched.campaign
+  assert.equal(network.campaign(b.networkId).status,'active')
+
+  // Spend and results by source and campaign over a [from,to) UTC window.
+  network.deliver(a.networkId,'2027-03-01',{spendMicros:0})
+  network.deliver(b.networkId,'2027-03-01',{spendMicros:18500000,impressions:900,clicks:31,conversions:2})
+  network.deliver(b.networkId,'2027-03-02',{spendMicros:21000000,impressions:1100,clicks:40,conversions:3})
+  network.deliver(b.networkId,'2027-03-04',{spendMicros:30000000,impressions:1200,clicks:44,conversions:1})
+  network.setClock('2027-03-04T08:00:00.000Z','2027-03-03')
+  const closed = await read({from:'2027-03-01',to:'2027-03-03'})
+  assert.equal(closed.status,'complete')
+  assert.equal(closed.as_of,'2027-03-04T08:00:00.000Z')
+  const row = key => closed.rows.find(r=>r.campaign===key)
+  assert.deepEqual([row('spring-social').source,row('spring-social').spendMicros,row('spring-social').clicks,row('spring-social').conversions,row('spring-social').spend],
+    ['127.0.0.1',39500000,71,5,'39.50'])
+  assert.equal(row('spring-search').spendMicros,0)
+  assert.deepEqual(closed.totals,[{currency:'USD',spendMicros:39500000,spend:'39.50'}])
+  assert.match(closed.historyCsv,new RegExp('^Campaign ID,Campaign,Cost,Clicks,Impressions,Conversions\\n'))
+  assert.ok(closed.historyCsv.includes(b.networkId+',Spring social,39.50,71,2000,5'))
+  const open = await read({from:'2027-03-01',to:'2027-03-06'})
+  assert.deepEqual([open.status,open.reasons,open.coverage.counted.to],['partial',['window_open','provisional'],'2027-03-04T08:00:00.000Z'])
+  assert.equal(open.totals[0].spendMicros,50000000)
+  assert.deepEqual((await read({from:'2026-01-01',to:'2026-01-02'})).reasons,['no_campaign_in_window'])
+  network.failNext('spend')
+  const failed = await read({from:'2027-03-01',to:'2027-03-03'})
+  assert.deepEqual([failed.status,failed.rows.length],['read_failed',0])
+
+  // The hard cap: the network stopped at it; Trivet refuses to resume or to cap below spend.
+  const capped = (await read({id:b.id})).campaign
+  assert.deepEqual([capped.network_state.spentMicros,capped.capReached],[50000000,true])
+  assert.equal((await apply({op:'pause',id:b.id})).campaign.status,'paused')
+  assert.equal((await apply({op:'resume',id:b.id})).code,'cap_reached')
+  assert.equal((await apply({op:'change',id:a.id,revision:1,set:{capMicros:1}})).code,'invalid_arguments')
+
+  // Changes: a lower budget runs at once; a higher cap is new money and waits; a stale revision is refused.
+  const lower = await apply({op:'change',id:a.id,revision:1,set:{dailyBudgetMicros:10000000}})
+  assert.deepEqual([lower.state,lower.campaign.revision,network.campaign(a.networkId).dailyBudgetMicros],['applied',2,10000000])
+  assert.equal((await apply({op:'change',id:a.id,revision:1,set:{name:'Old'}})).code,'revision_conflict')
+  assert.equal((await apply({op:'change',id:a.id,revision:2,set:{capMicros:400000000}})).code,'approval_required')
+  assert.equal(network.campaign(a.networkId).capMicros,300000000)
+  await policy()
+
+  // A write whose answer is lost stays pending until a read reconciles it with the network.
+  network.failNext('status')
+  const lost = await apply({op:'resume',id:a.id})
+  assert.deepEqual([lost.state,lost.campaign.pending],['unknown','resume'])
+  const reconciled = await read({id:a.id})
+  assert.deepEqual([reconciled.resolved,reconciled.campaign.pending,reconciled.campaign.network_state.status],['resume',null,'active'])
+
+  // Pause and stop never wait for anyone, even under a policy that holds everything else.
+  await policy(false,{...moneyHeld,rules:[{id:'all',class:'*',do:'approval',approver:['sponsor'],wait:'PT1H'},{id:'std',class:'standard',do:'autonomous'}]})
+  const stopped = await apply({op:'stop',id:a.id})
+  assert.deepEqual([stopped.state,network.campaign(a.networkId).status],['applied','stopped'])
+  assert.equal((await apply({op:'resume',id:a.id})).code,'campaign_stopped')
+  await policy(true)
+  assert.equal((await apply({op:'pause',id:b.id})).code,'agents_paused')
+})

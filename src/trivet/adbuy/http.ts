@@ -1,0 +1,88 @@
+import { NetworkFailure, type AdNetwork, type CampaignSpec, type NetworkCampaign, type SpendDay, type SpendReport } from './network.ts'
+
+const statuses = ['active', 'paused', 'stopped', 'in_review', 'rejected']
+const day = /^\d{4}-\d{2}-\d{2}$/
+type Row = Record<string, unknown>
+
+function malformed(): never {
+  throw new NetworkFailure('unavailable', 'The ad network answered with a malformed body.')
+}
+const count = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 0 ? value as number : malformed()
+const string = (value: unknown) => typeof value === 'string' ? value : malformed()
+const row = (value: unknown): Row => value && typeof value === 'object' && !Array.isArray(value) ? value as Row : malformed()
+
+function campaign(value: unknown): NetworkCampaign {
+  const c = row(value), creative = row(c.creative), audience = row(c.audience)
+  if (!statuses.includes(c.status as string)) malformed()
+  return {
+    id: string(c.id), status: c.status as NetworkCampaign['status'], review: typeof c.review === 'string' ? c.review : null,
+    version: string(c.version), spentMicros: count(c.spentMicros), name: string(c.name), currency: string(c.currency),
+    dailyBudgetMicros: count(c.dailyBudgetMicros), capMicros: count(c.capMicros),
+    startDate: typeof c.startDate === 'string' ? c.startDate : null, endDate: typeof c.endDate === 'string' ? c.endDate : null,
+    audience: audience as unknown as CampaignSpec['audience'], creative: creative as unknown as CampaignSpec['creative'],
+  }
+}
+
+function spend(value: unknown): SpendReport {
+  const r = row(value)
+  if (!Array.isArray(r.days) || !day.test(string(r.finalThrough)) || !Number.isFinite(Date.parse(string(r.asOf)))) malformed()
+  const days = (r.days as unknown[]).map((item): SpendDay => {
+    const d = row(item)
+    if (!day.test(string(d.day))) malformed()
+    return { campaign: string(d.campaign), day: d.day as string, spendMicros: count(d.spendMicros),
+      impressions: count(d.impressions ?? 0), clicks: count(d.clicks ?? 0), conversions: count(d.conversions ?? 0) }
+  })
+  return { asOf: new Date(Date.parse(r.asOf as string)).toISOString(), finalThrough: r.finalThrough as string, days }
+}
+
+/** The documented HTTP form of the ad-network edge (docs/campaigns.md#the-network-interface). */
+export function httpNetwork(base: URL, token: string): AdNetwork {
+  const root = base.href.replace(/\/$/, '')
+  async function call(method: string, path: string, body?: unknown): Promise<Row | null> {
+    let response: Response
+    try {
+      response = await fetch(root + path, {
+        method, redirect: 'manual', signal: AbortSignal.timeout(20000),
+        headers: { authorization: 'Bearer ' + token, accept: 'application/json', ...(body ? { 'content-type': 'application/json' } : {}) },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      })
+    } catch {
+      throw new NetworkFailure('unavailable', 'The ad network did not answer.')
+    }
+    let parsed: unknown = null
+    try { parsed = await response.json() } catch { parsed = null }
+    if (response.status === 404 && method === 'GET') return null
+    if (response.status >= 400 && response.status < 500) {
+      const error = parsed && typeof parsed === 'object' ? (parsed as { error?: Row }).error : undefined
+      const message = typeof error?.message === 'string' && error.message ? error.message.slice(0, 500) : `The ad network refused the request (HTTP ${response.status}).`
+      throw new NetworkFailure('refused', message, {
+        ...(typeof error?.code === 'string' ? { code: error.code.slice(0, 80) } : {}),
+        ...(typeof error?.field === 'string' ? { field: error.field.slice(0, 80) } : {}),
+      })
+    }
+    if (!response.ok) throw new NetworkFailure('unavailable', `The ad network gave no usable answer (HTTP ${response.status}).`)
+    return row(parsed)
+  }
+  const one = async (method: string, path: string, body?: unknown) => {
+    const answer = await call(method, path, body)
+    if (!answer) throw new NetworkFailure('refused', 'The ad network has no such campaign.', { code: 'not_found' })
+    return campaign(answer.campaign)
+  }
+  return {
+    name: 'http', source: base.hostname, missing: [],
+    create: (requestId, spec, status) => one('POST', '/campaigns', { requestId, status, spec }),
+    async find(requestId) {
+      const answer = await call('GET', '/campaigns?requestId=' + encodeURIComponent(requestId))
+      const list = answer && Array.isArray(answer.campaigns) ? answer.campaigns : []
+      return list.length ? campaign(list[0]) : null
+    },
+    read: id => one('GET', '/campaigns/' + encodeURIComponent(id)),
+    update: (id, requestId, expectedVersion, set) => one('PATCH', '/campaigns/' + encodeURIComponent(id), { requestId, expectedVersion, set }),
+    setStatus: (id, requestId, status) => one('POST', '/campaigns/' + encodeURIComponent(id) + '/status', { requestId, status }),
+    async spend(ids, from, to) {
+      const query = new URLSearchParams({ campaigns: ids.join(','), from, to })
+      const answer = await call('GET', '/spend?' + query)
+      return answer ? spend(answer) : malformed()
+    },
+  }
+}

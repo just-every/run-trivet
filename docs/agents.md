@@ -31,6 +31,10 @@ Call `trivet.decision.record` with the same fields, `decisions:write` and a uniq
 
 Find another permitted route if a tool is missing. Skip prohibited promotion. When terms or an actual access restriction reserve a permitted act to a person, supply the provider link, exact scope, prepared material and reason. Ask only for that act. Continue independent work, check the resulting access or state directly and finish. Never request passwords or second factors.
 
+## Buy and run campaigns
+
+With `campaigns:write`, `trivet.campaign.apply` creates a campaign at the connected ad network with a daily budget, a hard lifetime cap, an audience and creative. The same tool changes, pauses, resumes or stops it. With `campaigns:read`, `trivet.campaign.read` reads a campaign back from the network and returns spend and results by utm source and campaign over a `[from,to)` UTC window, with as-of and coverage. New money (a create or a higher cap) waits for the owner under company policy. Pause and stop never wait. Each campaign's cap is hard: the network stops at it, and Trivet refuses to resume past it. If no network is connected, the refusal lists what the owner must supply. The recipe, answers and the network interface are in [campaigns](campaigns.md).
+
 ## Prepare and check campaign work
 
 Use `trivet.operations.plan` with `planning:read`. Pass the job name as `job` and the corresponding JSON document as a string in `input`. The response carries the job's `output` and a count of provider writes. Preparation and receipt checks operate on supplied observations. A prepared request is never evidence of delivery.
@@ -48,6 +52,6 @@ Retrieve current authority and independent evidence through the company's author
 
 Only two scopes ingest history in this version. `decisions:write` saves both source exports along with the monthly decision. `transfer:import` serves both import and restore through `trivet.transfer.ingest`. It returns the revised handover to its caller without writing the installation. The read-only hint on this calculation describes its lack of local mutations. The top-level `importScopes` array in [seed.json](../seed.json) lists both scopes.
 
-`decisions:read` covers comparison previews, the list, comparison count and decision resources. `planning:read` covers the preparation jobs above. `budgets:read` covers draft tools and resources for readback. `events:read` exposes only visible events and also requires the corresponding resource scope for a decision or budget event. None grants historical ingestion.
+`campaigns:write` buys and changes campaigns at the connected network. `campaigns:read` reads them back and reads their spend. `decisions:read` covers comparison previews, the list, comparison count and decision resources. `planning:read` covers the preparation jobs above. `budgets:read` covers draft tools and resources for readback. `events:read` exposes only visible events and also requires the corresponding resource scope for a decision or budget event. None grants historical ingestion.
 
 Version 0.1.0 used `operations:read` for preparation **and** transfer import and restore. That scope is retired here. Check the installed tool declarations and obtain current grants for the work. Never substitute the old combined grant for planning.

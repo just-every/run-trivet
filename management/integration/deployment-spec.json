@@ -162,6 +162,12 @@
       "name": "0026_budget_drafts.sql",
       "sha256": "f8c63e196aaf4b236fd04d86baf9b50da6a4408d7cf17e0448f4b800a1266b3d",
       "sql": "CREATE TABLE trivet_budget_drafts (\n  id TEXT PRIMARY KEY,\n  previous_id TEXT UNIQUE,\n  revision INTEGER NOT NULL CHECK(revision > 0),\n  recorded TEXT NOT NULL,\n  actor TEXT NOT NULL,\n  actor_id TEXT NOT NULL,\n  proposal TEXT NOT NULL CHECK(json_valid(proposal))\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0027_campaigns.sql",
+      "sha256": "ed6db61f14c40dc173903a60c8f510c02061d5345187610c8a91959071e7dc24",
+      "sql": "CREATE TABLE trivet_campaigns (\n  id TEXT PRIMARY KEY,\n  network TEXT NOT NULL,\n  network_id TEXT,\n  source TEXT NOT NULL,\n  utm TEXT NOT NULL,\n  spec TEXT NOT NULL CHECK(json_valid(spec)),\n  status TEXT NOT NULL CHECK(status IN ('active','paused','stopped')),\n  revision INTEGER NOT NULL CHECK(revision > 0),\n  pending TEXT,\n  observed TEXT CHECK(observed IS NULL OR json_valid(observed)),\n  observed_at TEXT,\n  created TEXT NOT NULL,\n  updated TEXT NOT NULL,\n  actor TEXT NOT NULL,\n  actor_id TEXT NOT NULL\n);\nCREATE INDEX trivet_campaigns_utm ON trivet_campaigns(source, utm);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

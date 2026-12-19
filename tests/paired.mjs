@@ -24,8 +24,8 @@ export function paired(request, origin, keys) {
     })
     assert.equal((await post('/api/rer/business-settings',{settings})).status,200)
   }
-  async function policy(paused=false) {
-    const {policy,payload} = await policyEnvelope(context,autonomousPolicy(),{paused})
+  async function policy(paused=false,document=autonomousPolicy()) {
+    const {policy,payload} = await policyEnvelope(context,document,{paused})
     assert.equal((await post('/api/rer/agent-policy',{policy})).status,200)
     Object.assign(context,{seq:payload.seq,revision:payload.revision})
   }
@@ -37,7 +37,11 @@ export function paired(request, origin, keys) {
   }
   async function call(scope,name,args) {
     const response = await rpc(scope,'tools/call',{name:'trivet.'+name,arguments:args})
-    return response.structuredContent ?? response._meta?.['com.runeditrun/error'] ?? response
+    const refusal = response._meta?.['com.runeditrun/error']
+    if (response.structuredContent || !refusal) return response.structuredContent ?? response
+    let words = {}
+    try { words = JSON.parse(response.content[0].text) } catch {}
+    return {...words,...refusal}
   }
   return {bind,policy,rpc,call}
 }

@@ -1,0 +1,73 @@
+import { NetworkFailure, type AdNetwork } from './network.ts'
+import { decimal } from './spec.ts'
+import type { Campaign } from './store.ts'
+
+const definition = 'Spend, impressions, clicks and network-counted conversions the ad network reports for campaigns Trivet created, '
+  + 'by UTC day in [from,to). Rows key on utm_source and utm_campaign, the tags Trivet puts on every destination, so they join '
+  + 'visit and paid-join rows read by the same source and campaign. Spend in other campaigns or accounts is not counted.'
+
+type Metrics = { spendMicros: number; impressions: number; clicks: number; conversions: number }
+const zero = (): Metrics => ({ spendMicros: 0, impressions: 0, clicks: 0, conversions: 0 })
+const add = (into: Metrics, from: Metrics) => {
+  into.spendMicros += from.spendMicros; into.impressions += from.impressions; into.clicks += from.clicks; into.conversions += from.conversions
+}
+const csvCell = (value: string) => /[",\n]/.test(value) ? '"' + value.replaceAll('"', '""') + '"' : value
+
+/** Spend by source and campaign over a [from,to) UTC window, with as-of and coverage. */
+export async function spendWindow(network: AdNetwork, campaigns: Campaign[], from: string, to: string) {
+  const window = { from: from + 'T00:00:00.000Z', to: to + 'T00:00:00.000Z', time_zone: 'UTC', end: 'exclusive' }
+  const empty = (status: 'no_source' | 'read_failed', reasons: string[], extra: Record<string, unknown> = {}) =>
+    ({ window, as_of: null, status, reasons, definition, rows: [], daily: [], totals: [], ...extra })
+  if (network.missing.length) return empty('no_source', ['network_not_connected'], { needs: network.missing })
+  if (!campaigns.length) return empty('no_source', ['no_campaigns'])
+  const placed = campaigns.filter(c => c.networkId && c.created < window.to)
+  const unconfirmed = campaigns.filter(c => !c.networkId && c.created < window.to).map(c => c.id)
+  if (!placed.length && !unconfirmed.length) return empty('no_source', ['no_campaign_in_window'])
+  let report
+  try { report = placed.length ? await network.spend(placed.map(c => c.networkId!), from, to) : null }
+  catch (error) {
+    if (error instanceof NetworkFailure) return empty('read_failed', [error.kind === 'refused' ? 'network_refused' : 'network_unavailable'], { detail: error.message })
+    throw error
+  }
+  if (!report) return empty('no_source', ['campaign_unconfirmed'], { coverage: { unconfirmed } })
+  const byId = new Map(placed.map(c => [c.networkId!, c]))
+  const rows = new Map<string, { source: string; campaign: string; currency: string; campaigns: Set<string> } & Metrics>()
+  const daily = new Map<string, { day: string; source: string; campaign: string; currency: string } & Metrics>()
+  for (const c of placed) {
+    const key = [c.source, c.key, c.spec.currency].join('\n')
+    if (!rows.has(key)) rows.set(key, { source: c.source, campaign: c.key, currency: c.spec.currency, campaigns: new Set(), ...zero() })
+    rows.get(key)!.campaigns.add(c.id)
+  }
+  const perCampaign = new Map<string, Metrics>()
+  for (const d of report.days) {
+    const c = byId.get(d.campaign)
+    if (!c || d.day < from || d.day >= to) continue
+    const key = [c.source, c.key, c.spec.currency].join('\n')
+    add(rows.get(key)!, d)
+    if (!daily.has(key + '\n' + d.day)) daily.set(key + '\n' + d.day, { day: d.day, source: c.source, campaign: c.key, currency: c.spec.currency, ...zero() })
+    add(daily.get(key + '\n' + d.day)!, d)
+    if (!perCampaign.has(c.id)) perCampaign.set(c.id, zero())
+    add(perCampaign.get(c.id)!, d)
+  }
+  const reasons: string[] = []
+  if (Date.parse(window.to) > Date.parse(report.asOf)) reasons.push('window_open')
+  if (to > report.finalThrough) reasons.push('provisional')
+  if (unconfirmed.length) reasons.push('campaign_unconfirmed')
+  const totals = new Map<string, number>()
+  for (const r of rows.values()) totals.set(r.currency, (totals.get(r.currency) ?? 0) + r.spendMicros)
+  const historyCsv = ['Campaign ID,Campaign,Cost,Clicks,Impressions,Conversions', ...placed.map(c => {
+    const m = perCampaign.get(c.id) ?? zero()
+    return [c.networkId!, c.spec.name, decimal(m.spendMicros, c.spec.currency), m.clicks, m.impressions, m.conversions].map(v => csvCell(String(v))).join(',')
+  })].join('\n')
+  return {
+    window, as_of: report.asOf, status: reasons.length ? 'partial' : 'complete', reasons, definition,
+    coverage: {
+      counted: { from: window.from, to: new Date(Math.min(Date.parse(window.to), Date.parse(report.asOf))).toISOString() },
+      final_through: report.finalThrough, campaigns: placed.length, unconfirmed,
+    },
+    rows: [...rows.values()].map(({ campaigns: ids, ...r }) => ({ ...r, spend: decimal(r.spendMicros, r.currency), campaigns: [...ids] })),
+    daily: [...daily.values()].sort((a, b) => a.day.localeCompare(b.day) || a.campaign.localeCompare(b.campaign)),
+    totals: [...totals].map(([currency, spendMicros]) => ({ currency, spendMicros, spend: decimal(spendMicros, currency) })),
+    historyCsv,
+  }
+}

@@ -8,7 +8,7 @@
         "node src/base/contract-docs.mjs check",
         "pnpm exec rer check --profile first-party",
         "node node_modules/@runeditrun/rer/edition-authoring/cli.mjs check",
-        "node --experimental-strip-types --test tests/budget.test.mjs tests/budget-door.test.mjs tests/change.test.mjs tests/comparison.test.mjs tests/creative.test.mjs tests/decision.test.mjs tests/evidence.test.mjs tests/history.test.mjs tests/recovery.test.mjs tests/signal.test.mjs tests/transfer.test.mjs"
+        "node --experimental-strip-types --test tests/adbuy-door.test.mjs tests/budget.test.mjs tests/budget-door.test.mjs tests/change.test.mjs tests/comparison.test.mjs tests/creative.test.mjs tests/decision.test.mjs tests/evidence.test.mjs tests/history.test.mjs tests/recovery.test.mjs tests/signal.test.mjs tests/transfer.test.mjs"
       ]
     },
     {
