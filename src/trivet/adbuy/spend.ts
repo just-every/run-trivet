@@ -1,5 +1,5 @@
 import { NetworkFailure, type AdNetwork } from './network.ts'
-import { decimal } from './spec.ts'
+import { decimal, historyCost } from './spec.ts'
 import type { Campaign } from './store.ts'
 
 const definition = 'Spend, impressions, clicks and network-counted conversions the ad network reports for campaigns Trivet created, '
@@ -55,9 +55,10 @@ export async function spendWindow(network: AdNetwork, campaigns: Campaign[], fro
   if (unconfirmed.length) reasons.push('campaign_unconfirmed')
   const totals = new Map<string, number>()
   for (const r of rows.values()) totals.set(r.currency, (totals.get(r.currency) ?? 0) + r.spendMicros)
+  if (![...totals.values()].every(Number.isSafeInteger)) return empty('read_failed', ['spend_out_of_range'])
   const historyCsv = ['Campaign ID,Campaign,Cost,Clicks,Impressions,Conversions', ...placed.map(c => {
     const m = perCampaign.get(c.id) ?? zero()
-    return [c.networkId!, c.spec.name, decimal(m.spendMicros, c.spec.currency), m.clicks, m.impressions, m.conversions].map(v => csvCell(String(v))).join(',')
+    return [c.networkId!, c.spec.name, historyCost(m.spendMicros, c.spec.currency), m.clicks, m.impressions, m.conversions].map(v => csvCell(String(v))).join(',')
   })].join('\n')
   return {
     window, as_of: report.asOf, status: reasons.length ? 'partial' : 'complete', reasons, definition,

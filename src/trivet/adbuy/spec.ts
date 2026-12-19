@@ -112,13 +112,24 @@ export function changed(current: CampaignSpec, value: Record<string, unknown>, s
   return {set, next: bounded({...current, ...set})}
 }
 
+function currencyDigits(currency: string) {
+  return new Intl.NumberFormat('en', {style: 'currency', currency}).resolvedOptions().maximumFractionDigits ?? 2
+}
+
+/** CSV Cost is a source amount. Split nonnegative integer micros before any display rounding. */
+export function historyCost(micros: number, currency: string) {
+  const digits = String(micros).padStart(7, '0')
+  const fraction = digits.slice(-6).replace(/0+$/, '').padEnd(currencyDigits(currency), '0')
+  return digits.slice(0, -6) + (fraction ? '.' + fraction : '')
+}
+
 /** Minor units of a currency, rounded up, for the money class measure. */
 export function minorUnits(microsAmount: number, currency: string) {
-  const digits = new Intl.NumberFormat('en', {style: 'currency', currency}).resolvedOptions().maximumFractionDigits ?? 2
+  const digits = currencyDigits(currency)
   return Math.ceil(microsAmount / 10 ** (6 - digits))
 }
 
 export function decimal(microsAmount: number, currency: string) {
-  const digits = new Intl.NumberFormat('en', {style: 'currency', currency}).resolvedOptions().maximumFractionDigits ?? 2
+  const digits = currencyDigits(currency)
   return (microsAmount / 1e6).toFixed(digits)
 }

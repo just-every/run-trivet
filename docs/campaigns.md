@@ -41,13 +41,18 @@ Call `trivet.campaign.apply` with a fresh `idempotency_key`:
 
 - With no arguments it lists Trivet's campaigns, says whether a network is connected and, if not, what it needs.
 - With `{id}` it reads the campaign from the network. It returns the network's status (`active`, `paused`, `stopped`, `in_review` or `rejected`), its review note, its version and the spend to date. It also shows `capReached`, any `drift` from what Trivet last set, and `resolved`, the write a lost answer had left pending. If a create never reached the network, the answer is `not_created`.
-- With `{from, to}` (UTC dates, `to` exclusive, and an optional `id`) it returns the window. Each row in `rows` gives `source`, `campaign`, `currency`, `spendMicros`, `spend`, `impressions`, `clicks`, `conversions` and the Trivet campaign ids. It also returns `daily`, per-currency `totals`, `as_of` and `coverage` (`counted`, `final_through`). `historyCsv` is ready for `trivet.decision.compare` with `timeZone` `UTC`.
+- With `{from, to}` (UTC dates, `to` exclusive, and an optional `id`) it returns the window. Each row in `rows` gives `source`, `campaign`, `currency`, `spendMicros`, `spend`, `impressions`, `clicks`, `conversions` and the Trivet campaign ids. It also returns `daily`, per-currency `totals`, `as_of` and `coverage` (`counted`, `final_through`). Use `spend` for display. The Cost column in `historyCsv` preserves integer millionths as decimal currency units, including fractions of a cent.
   - `complete`: every day in the window is final. A 0 is a real zero.
   - `partial` with `reasons`: `window_open` (the window reaches past `as_of`), `provisional` (days the network has not finalised) or `campaign_unconfirmed`.
   - `no_source`: `network_not_connected` (with `needs`), `no_campaigns` or `no_campaign_in_window`.
-  - `read_failed`: the network did not answer. There is no figure, never a zero.
+  - `read_failed`: there is no usable figure. Retry an unavailable read. For `spend_out_of_range`, narrow the selection so totals fit in safe integer micros.
 
-Only campaigns Trivet created are counted. Join `rows` to visits, signups and paid starts read by the same source and campaign over the same window.
+## Reconcile a network month
+
+1. List the campaigns and retain each Trivet ID, `networkId`, source and campaign key. Read each ID to check the lifetime cap and spend to date. Use a separate window read for actual period spend. Only campaigns Trivet created are counted.
+2. For one closed UTC month, read from its first day to the next month's first day. Check for `complete` and verify that the campaigns share the same account and currency. Pass `historyCsv` unchanged to [the comparison tools](agents.md#compare-a-closed-month) with `timeZone` set to `UTC` and an independent control for the same selection. Compare imported micros to the window total. Investigate any variance.
+3. Source and campaign tags group visits. To credit a sale, use first-party evidence linking the click to the numeric account and native `networkId` in Campaign ID. Keep missing mappings blank and inspect `report.evidence.findings` and `unresolved`. Use opaque IDs and omit personal details. No sales evidence goes to the network.
+4. Trace a paid start to a distinct deal with a positive receipt. A won stage alone does not establish payment. Repeat the same receipt ID across contacts on that payment. For a later refund, keep the original interaction, add a negative receipt with its own ID and date, and record a new decision with a later cutoff and fresh key. Reopen both decisions by ID and compare matched net and return alongside unresolved amounts.
 
 ## The network interface
 

@@ -125,7 +125,7 @@
       "executable": false
     },
     "docs/campaigns.md": {
-      "sha256": "ce2dc4f8a2a8ca7332db7dd003e21c741885e3d301fe444f9d7f5e109da42475",
+      "sha256": "023e096cb58d20317aa95f8653207d952230d62c682434c319b0ed1af6b70f13",
       "executable": false
     },
     "docs/change.md": {
@@ -2197,11 +2197,11 @@
       "executable": false
     },
     "src/trivet/adbuy/spec.ts": {
-      "sha256": "467b83d0a28810e5efd4136a9a61935ab3c7448134f9ff060ede514eae31d4d8",
+      "sha256": "d8ea4450a0a26e72c8618b594bafc60c097382ba3e38d3be5f86e9cbfb3dc692",
       "executable": false
     },
     "src/trivet/adbuy/spend.ts": {
-      "sha256": "d87fef987d72c8984ee427d5f7898c5b1f9de8196a3962db13ddbfde4adfc031",
+      "sha256": "a4b4775228944a4b7d9325ee2af8f597549605020614e7aa41ae5e7caeb7131a",
       "executable": false
     },
     "src/trivet/adbuy/store.ts": {
@@ -2537,7 +2537,7 @@
       "executable": false
     },
     "tests/adbuy-door.test.mjs": {
-      "sha256": "b1623134d7f80a89dc44ddc0e123dbb6fdabe5cc835ab1a284e04c8c55eb0582",
+      "sha256": "8633c05b32a7b8b681b9220e1d753f1cb66ec869038ba83dfbe41f2c19ed5f42",
       "executable": false
     },
     "tests/budget-door.test.mjs": {

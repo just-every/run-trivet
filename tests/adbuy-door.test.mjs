@@ -119,7 +119,7 @@ test('an agent buys, changes, reads back and stops paid campaigns under the owne
   // Spend and results by source and campaign over a [from,to) UTC window.
   network.deliver(a.networkId,'2027-03-01',{spendMicros:0})
   network.deliver(b.networkId,'2027-03-01',{spendMicros:18500000,impressions:900,clicks:31,conversions:2})
-  network.deliver(b.networkId,'2027-03-02',{spendMicros:21000000,impressions:1100,clicks:40,conversions:3})
+  network.deliver(b.networkId,'2027-03-02',{spendMicros:21004321,impressions:1100,clicks:40,conversions:3})
   network.deliver(b.networkId,'2027-03-04',{spendMicros:30000000,impressions:1200,clicks:44,conversions:1})
   network.setClock('2027-03-04T08:00:00.000Z','2027-03-03')
   const closed = await read({from:'2027-03-01',to:'2027-03-03'})
@@ -127,11 +127,11 @@ test('an agent buys, changes, reads back and stops paid campaigns under the owne
   assert.equal(closed.as_of,'2027-03-04T08:00:00.000Z')
   const row = key => closed.rows.find(r=>r.campaign===key)
   assert.deepEqual([row('spring-social').source,row('spring-social').spendMicros,row('spring-social').clicks,row('spring-social').conversions,row('spring-social').spend],
-    ['127.0.0.1',39500000,71,5,'39.50'])
+    ['127.0.0.1',39504321,71,5,'39.50'])
   assert.equal(row('spring-search').spendMicros,0)
-  assert.deepEqual(closed.totals,[{currency:'USD',spendMicros:39500000,spend:'39.50'}])
+  assert.deepEqual(closed.totals,[{currency:'USD',spendMicros:39504321,spend:'39.50'}])
   assert.match(closed.historyCsv,new RegExp('^Campaign ID,Campaign,Cost,Clicks,Impressions,Conversions\\n'))
-  assert.ok(closed.historyCsv.includes(b.networkId+',Spring social,39.50,71,2000,5'))
+  assert.ok(closed.historyCsv.includes(b.networkId+',Spring social,39.504321,71,2000,5'))
   const open = await read({from:'2027-03-01',to:'2027-03-06'})
   assert.deepEqual([open.status,open.reasons,open.coverage.counted.to],['partial',['window_open','provisional'],'2027-03-04T08:00:00.000Z'])
   assert.equal(open.totals[0].spendMicros,50000000)
