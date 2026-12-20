@@ -6,8 +6,8 @@ import { compare } from './decision.ts'
 
 export function reconcile(input: Submission): Report {
   const { historyCsv, evidenceCsv, ...period } = input
-  const { campaigns, spend: total, variance, findings, incompleteSpend } = fromSource('historyCsv',() => history(input))
-  const spend = { campaigns, spend: total, variance, findings, incompleteSpend }
+  const { campaigns, days, spend: total, variance, findings, incompleteSpend } = fromSource('historyCsv',() => history(input))
+  const spend = { campaigns, ...(days ? {days} : {}), spend: total, variance, findings, incompleteSpend }
   if (!spend.campaigns.length) throw new SourceError('historyCsv',spend.findings[0] || 'Supply a campaign row for this account and month.')
   const outcomes = fromSource('evidenceCsv',() => evidence(input, spend))
   if (!outcomes.matches.length && outcomes.findings.length) throw new SourceError('evidenceCsv',outcomes.findings[0])

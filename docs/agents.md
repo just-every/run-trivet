@@ -31,6 +31,28 @@ Add `review` to state your decision: `calls` with one `{campaign, choice}` per c
 
 Call `trivet.decision.record` with the same fields, `decisions:write` and a unique `idempotency_key`. Reuse the exact key and arguments to reconcile an uncertain response. If Base reports `call_in_progress` after an interruption, call `trivet.decision.list` with `recordKey` set to the original key. When committed, read and verify that decision. When no native record is found, preserve the original key and investigate the unfinished call before issuing a new intent. Each deliberate new record has its own identity, even when it restores earlier figures. Reusing a key with a different `review` conflicts. Read the returned decision resource with `decisions:read` and compare the measured totals. Use `trivet.decision.list` to reopen recent snapshots. At the revisit date obtain updated sources, record the revised comparison with a new key and your restated `review`, then read both decisions and explain the differences. The saved decision keeps its original as-of date, figures and reasons. No submission to an ad network is part of this flow.
 
+### Compare observed days
+
+For a dated breakdown add `"daily":true` to the Google call, for example
+`{"account":"1234567890","month":"2024-02","daily":true}`. Check the
+[daily controls and limits](campaigns.md#read-observed-local-days). Proceed
+only with a returned `comparison`. Keep the CSV unchanged and use the same
+`trivet.decision.compare` and `trivet.decision.record` arguments above.
+Read `report.history.days` for local costs in micros and
+`report.campaigns[].days` for each observed date, cost, clicks, impressions
+and fractional conversions. Check `missingDays` per campaign. A campaign can
+be absent on a day with spend elsewhere. Keep sales attribution at its
+existing campaign and interaction-month scope.
+
+In the [synthetic Worker journey](../tests/google-spend.test.mjs), Los Angeles
+February 1 and 29 contributed 4,000,001 and 8,000,007 micros. The other 27
+dates had no rows. Campaign 71 reported 0.25 and 1.25 conversions, while
+campaign 72 contributed five micros on the 29th with unknown conversions.
+After appending a separate −20 USD refund, preview and record with a new key.
+Use `resources/read` on each `trivet://decision/{id}` with `decisions:read`.
+Matched net falls from 30 to 10 USD. Both decisions retain the two dates,
+12,000,008 micros of spend and zero variance.
+
 ### Manager example with a late refund
 
 The [Worker test](../tests/google-spend.test.mjs) uses two synthetic campaigns. The manager combines the read with a 90-day window, `Sales accepted v1` and two sales rows. Campaign 71 has 1.5 reported conversions, one qualified lead, USD 12.000003 cost and USD 30 matched cash. Another USD 7 lacks a campaign link. Campaign 10071 cost USD 0.000005 and has no usable click count. The manager records Retain for 71 and Collect better data for 10071, then verifies the review with MCP `resources/read` on `trivet://decision/{id}`.

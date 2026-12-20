@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.13 · 2026-12-20
+
+Pass daily=true with account and a closed month to trivet.campaign.read for Google Ads. Check observed dates in the account time zone against daily controls and each campaign against its monthly totals. Offsetting differences block comparison. Missing days stay missing. Pass the reconciled comparison to trivet.decision.compare with sales evidence. Record a new decision after a refund to preserve both snapshots.
+
+No migration or new grant is required. Omit daily for the monthly read. To return to v0.1.12, reconcile pending broker writes and restore the previous Worker and assets. Keep private bindings, stores, saved decisions, grants, retirements and the migration ledger. Verify caps, spend and Stop. The older view omits the observed day details.
+
 ## 0.1.12 · 2026-12-20
 
 Managers can combine a reconciled Google Ads month from trivet.campaign.read with sales evidence, record a decision and revisit it after a refund. Check unavailable fields and comparisonReasons before using the comparison. A control difference or unsafe total blocks the handoff. The campaign CSV path remains available. Direct Google reporting remains read-only with private Worker bindings and existing scopes.

@@ -243,23 +243,24 @@ export function campaignTools(env: Bindings) {
   })
   const read = defineTool({
     name: 'trivet.campaign.read', title: 'Read campaigns and their spend',
-    description: 'account (10 digits) and month (YYYY-MM) alone: reconcile direct Google Ads spend in a closed account month, with exact decimal-string micros. Spread comparison into trivet.decision.compare with evidenceCsv, asOf, windowDays and qualification. Check unavailable fields and comparisonReasons. '
+    description: 'account (10 digits) and month (YYYY-MM), optionally daily=true for observed local dates and daily controls: reconcile direct Google Ads spend in a closed account month, with exact decimal-string micros. Spread comparison into trivet.decision.compare with evidenceCsv, asOf, windowDays and qualification. Check unavailable fields and comparisonReasons. '
       + 'No arguments: list Trivet campaigns. id: read one back from the ad network (status, review, spend to date, drift from what Trivet set). '
       + 'from and to (UTC dates, to exclusive): spend, impressions, clicks and conversions by utm source and campaign, by day, with as_of, coverage and '
       + 'status complete, partial (reasons), no_source or read_failed. A 0 under complete is a real zero.',
     scope: 'campaigns:read', readOnly: true, classes: ['sensitive'], clauses: [...clauses, 'ADS-HISTORY-001'],
     inputSchema: {type: 'object', additionalProperties: false, properties: {
       id, from: date, to: date, account: {type: 'string', pattern: '^[0-9]{10}$'},
+      daily: {type: 'boolean'},
       month: {type: 'string', pattern: '^[1-9][0-9]{3}-(0[1-9]|1[0-2])$'},
     }},
     outputSchema: {type: 'object'}, untrusted: true,
     classify(_args, ctx) { permit(ctx.person); return [{class: 'sensitive', facts: {kind: 'advertising', measure: 1}}] },
     async run(args, ctx) {
       permit(ctx.person)
-      if (args.account !== undefined || args.month !== undefined) {
-        if (typeof args.account !== 'string' || typeof args.month !== 'string' || Object.keys(args).length !== 2)
-          throw new ToolRefusal('invalid_arguments', 'Supply only account and month for Google Ads.')
-        return {result: await googleMonth(env, ctx, args.account, args.month)}
+      if (args.account !== undefined || args.month !== undefined || args.daily !== undefined) {
+        if (typeof args.account !== 'string' || typeof args.month !== 'string' || Object.keys(args).some(key => !['account','month','daily'].includes(key)))
+          throw new ToolRefusal('invalid_arguments', 'Supply account and month with optional daily for Google Ads.')
+        return {result: await googleMonth(env, ctx, args.account, args.month, args.daily === true)}
       }
       const window = windowOf(args)
       if (args.id !== undefined) await campaign(ctx, args.id)

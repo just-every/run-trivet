@@ -92,10 +92,14 @@ export function matchSales({id,report:r}:Decision,row:number) {
 }
 
 export function byCampaign({id,report}:Decision) {
-  return `<h3>Evidence by campaign</h3>${report.campaigns.map((c,i)=>{
+  const days = fold('Observed spend in '+escape(report.period.timeZone), (report.history.days ?? [])
+    .map(d => `${d.day} · ${d.cost ?? '—'} micros`))
+  return `${days}<h3>Evidence by campaign</h3>${report.campaigns.map((c,i)=>{
     const rows = report.evidence.matches.filter(m=>m.campaign===c.campaign)
     return `<section class="evidence" id="c${i}" tabindex="-1"><h4>${c.name ? escape(c.name)+' · ' : ''}${escape(c.campaign)}</h4>
       <p>${c.grain} · Report rows ${c.rows.join(', ')} · Clicks ${c.clicks??'—'} · Impressions ${c.impressions??'—'}</p>
+      ${fold('Observed days in '+escape(report.period.timeZone), (c.days ?? []).map(d =>
+        `${d.day} · ${d.cost ?? '—'} micros${d.costIncomplete ? ' (incomplete)' : ''} · Clicks ${d.clicks ?? '—'} · Impressions ${d.impressions ?? '—'} · Conversions ${d.conversions ?? '—'}`))}
       ${c.missingDays.length?`<p>Missing days · ${escape(ranges(c.missingDays))}</p>`:''}
       ${rows.length?trace(rows,id):'<p>No confirmed matches.</p>'}</section>`
   }).join('')}`

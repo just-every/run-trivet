@@ -27,9 +27,18 @@ export interface Spend {
   rows: number[] // source row numbers
   grain: 'monthly' | 'daily'
   missingDays: string[]
+  days?: {
+    day: string
+    cost: number | null
+    clicks: number | null
+    impressions: number | null
+    conversions: number | null
+    costIncomplete: boolean
+  }[]
 }
 
 export interface History {
+  days?: {day: string; cost: number | null}[]
   campaigns: Spend[]
   spend: number
   variance: number // control less imported

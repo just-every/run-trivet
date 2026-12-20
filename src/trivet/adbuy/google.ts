@@ -4,6 +4,8 @@ import { csvLimit, reviewLimit } from '../period.ts'
 import type { Period } from '../model.ts'
 import { writeRows } from '../csv.ts'
 import { reconcileCosts } from '../history/rollup.ts'
+import { calendar } from '../history/rows.ts'
+import { dailyBreakdown, type Campaign, type Observation } from './google-daily.ts'
 
 const version = 'v26'
 const customerFields = 'customer.id, customer.currency_code, customer.time_zone'
@@ -33,21 +35,12 @@ async function authority(ctx: ToolContext) {
 }
 
 interface Row {
+  segments?: {date?:string}
   customer: {id: string; currencyCode: string; timeZone: string}
   campaign: {id: string; status: string; resourceName: string; name?: unknown}
   metrics: {costMicros: string; clicks?: unknown; impressions?: unknown; conversions?: unknown}
 }
 interface Page {results: Row[]; totalResultsCount: string; nextPageToken?: string}
-
-interface Campaign {
-  id: string
-  status: string
-  costMicros: string
-  name?: string
-  clicks?: string
-  impressions?: string
-  conversions?: number
-}
 
 // Google reports conversions as doubles. Expand small fractions for the decimal-only importer.
 function conversionCell(value?: number) {
@@ -60,8 +53,8 @@ function conversionCell(value?: number) {
 // The decision importer accepts decimal units in CSV and a safe integer control.
 // Never pass a prefix of a month or round micros through floating point.
 function comparisonFields(period: Pick<Period,'account'|'month'|'currency'|'timeZone'|'extracted'>,
-  campaigns: Campaign[], control: bigint, spend: bigint) {
-  const comparisonReasons: string[] = []
+  campaigns: Campaign[], control: bigint, spend: bigint, daily?: ReturnType<typeof dailyBreakdown>) {
+  const comparisonReasons: string[] = [...(daily?.reasons ?? [])]
   if (control !== spend) comparisonReasons.push('control_difference')
   if (control > Number.MAX_SAFE_INTEGER || spend > Number.MAX_SAFE_INTEGER) comparisonReasons.push('unsafe_micros')
   if (campaigns.length > reviewLimit) comparisonReasons.push('review_campaign_limit')
@@ -69,18 +62,20 @@ function comparisonFields(period: Pick<Period,'account'|'month'|'currency'|'time
   if (comparisonReasons.length) return {comparisonReasons}
 
   const historyCsv = writeRows([
-    ['Campaign ID','Campaign','Cost','Clicks','Impressions','Conversions','Campaign status','Customer ID','Month','Currency','Time zone','Extraction date'],
-    ...campaigns.map(({id,name,costMicros,clicks,impressions,conversions,status}) => {
+    ['Campaign ID','Campaign','Cost','Clicks','Impressions','Conversions','Campaign status','Customer ID','Month','Currency','Time zone','Extraction date', ...(daily ? ['Day'] : [])],
+    ...(daily?.rows ?? campaigns).map(row => {
+      const {id,name,costMicros,clicks,impressions,conversions,status} = row
       const digits = costMicros.padStart(7,'0')
       return [id, name ?? '', digits.slice(0,-6) + '.' + digits.slice(-6), clicks ?? '', impressions ?? '',
-        conversionCell(conversions), status, period.account, period.month, period.currency, period.timeZone, period.extracted]
+        conversionCell(conversions), status, period.account, period.month, period.currency, period.timeZone, period.extracted,
+        ...('day' in row ? [String(row.day)] : [])]
     }),
   ])
   if (historyCsv.length > csvLimit) return {comparisonReasons:['history_csv_limit']}
   return {comparisonReasons, comparison:{...period, controlMicros:Number(control), historyCsv}}
 }
 
-export async function googleMonth(env: Bindings, ctx: ToolContext, account: string, month: string) {
+export async function googleMonth(env: Bindings, ctx: ToolContext, account: string, month: string, daily = false) {
   const login = env.TRIVET_GOOGLE_LOGIN_CUSTOMER_ID
   const developer = env.TRIVET_GOOGLE_DEVELOPER_TOKEN
   const access = env.TRIVET_GOOGLE_ACCESS_TOKEN
@@ -141,55 +136,106 @@ export async function googleMonth(env: Bindings, ctx: ToolContext, account: stri
     phase = 'control'
     const controlMicros = cost(await customer(`SELECT ${customerFields}, metrics.cost_micros FROM customer ${period}`))
     phase = 'campaigns'
-    const query = `SELECT ${customerFields}, campaign.resource_name, campaign.id, campaign.status, campaign.name, ` +
-      `metrics.clicks, metrics.impressions, metrics.conversions, metrics.cost_micros FROM campaign ${period} ` +
-      "AND campaign.status IN ('ENABLED', 'PAUSED', 'REMOVED') ORDER BY campaign.id"
-    const campaigns: Campaign[] = []
-    const unavailable = {name:0, clicks:0, impressions:0, conversions:0}
-    const ids = new Set<string>(), tokens = new Set<string>()
-    let token: string | undefined, count: string | undefined
-    do {
-      const page = await search(query, token)
-      count ??= page.totalResultsCount
-      if (count !== page.totalResultsCount) throw new ReadFailure('count_changed')
-      for (const row of page.results) {
-        const id = integer(row.campaign?.id)
-        const {status, resourceName} = row.campaign
-        if (id === '0' || ids.has(id) || resourceName !== `customers/${account}/campaigns/${id}` ||
-            !['ENABLED','PAUSED','REMOVED'].includes(status)) throw new ReadFailure('invalid_campaign')
-        ids.add(id)
-        const campaign: Campaign = {id, status, costMicros:cost(row)}
-        const {name} = row.campaign
-        if (typeof name === 'string' && name.trim() && !/^(--|—|n\/a)$/i.test(name.trim()) &&
-            !name.includes('\0') && !name.includes(access.trim()) && !name.includes(developer.trim()) && !tokens.has(name)) campaign.name = name
-        else unavailable.name++
-        for (const field of ['clicks','impressions'] as const) {
-          const value = row.metrics[field]
-          if (typeof value === 'string' && /^(0|[1-9]\d{0,15})$/.test(value) && Number.isSafeInteger(Number(value)))
-            campaign[field] = value
-          else unavailable[field]++
+    const fields = `${customerFields}, campaign.resource_name, campaign.id, campaign.status, campaign.name, ` +
+      'metrics.clicks, metrics.impressions, metrics.conversions, metrics.cost_micros'
+    const statuses = "AND campaign.status IN ('ENABLED', 'PAUSED', 'REMOVED')"
+    const tokens = new Set<string>()
+    async function collect(query: string, accept: (row:Row) => void) {
+      let token: string | undefined, count: string | undefined, seen = 0, completed = 0
+      const cursors = new Set<string>()
+      do {
+        const page = await search(query, token)
+        count ??= page.totalResultsCount
+        if (count !== page.totalResultsCount) throw new ReadFailure('count_changed')
+        for (const row of page.results) {
+          accept(row)
+          seen++
         }
-        const conversions = row.metrics.conversions
-        if (typeof conversions === 'number' && Math.abs(conversions) <= Number.MAX_SAFE_INTEGER)
-          campaign.conversions = conversions
-        else unavailable.conversions++
-        campaigns.push(campaign)
+        completed++
+        if (phase === 'campaigns') pages++
+        token = page.nextPageToken
+        if (token !== undefined) {
+          if (typeof token !== 'string' || !token || cursors.has(token) || BigInt(seen) >= BigInt(count))
+            throw new ReadFailure('invalid_pagination')
+          cursors.add(token)
+          tokens.add(token)
+        }
+      } while (token)
+      if (String(seen) !== count) throw new ReadFailure('missing_rows')
+      return completed
+    }
+    const unavailable = {name:0, clicks:0, impressions:0, conversions:0}
+    const parseCampaign = (row:Row, unavailable:Record<string,number>) => {
+      const id = integer(row.campaign?.id)
+      const {status, resourceName} = row.campaign
+      if (id === '0' || resourceName !== `customers/${account}/campaigns/${id}` ||
+          !['ENABLED','PAUSED','REMOVED'].includes(status)) throw new ReadFailure('invalid_campaign')
+      const campaign: Campaign = {id, status, costMicros:cost(row)}
+      const {name} = row.campaign
+      if (typeof name === 'string' && name.trim() && !/^(--|—|n\/a)$/i.test(name.trim()) &&
+          !name.includes('\0') && !name.includes(access.trim()) && !name.includes(developer.trim()) && !tokens.has(name)) campaign.name = name
+      else unavailable.name++
+      for (const field of ['clicks','impressions'] as const) {
+        const value = row.metrics[field]
+        if (typeof value === 'string' && /^(0|[1-9]\d{0,15})$/.test(value) && Number.isSafeInteger(Number(value)))
+          campaign[field] = value
+        else unavailable[field]++
       }
-      pages++
-      token = page.nextPageToken
-      if (token !== undefined) {
-        if (typeof token !== 'string' || !token || tokens.has(token) || BigInt(ids.size) >= BigInt(count))
-          throw new ReadFailure('invalid_pagination')
-        tokens.add(token)
+      const conversions = row.metrics.conversions
+      if (typeof conversions === 'number' && Math.abs(conversions) <= Number.MAX_SAFE_INTEGER)
+        campaign.conversions = conversions
+      else unavailable.conversions++
+      return campaign
+    }
+    const campaigns: Campaign[] = []
+    const ids = new Set<string>()
+    await collect(`SELECT ${fields} FROM campaign ${period} ${statuses} ORDER BY campaign.id`, row => {
+      const campaign = parseCampaign(row, unavailable)
+      if (ids.has(campaign.id) || row.segments?.date !== undefined) throw new ReadFailure('invalid_campaign')
+      ids.add(campaign.id)
+      campaigns.push(campaign)
+    })
+    async function readDays() {
+      const dates = calendar(month)
+      const range = `WHERE segments.date BETWEEN '${dates[0]}' AND '${dates.at(-1)}'`
+      function localDate(row:Row) {
+        const day = row.segments?.date
+        if (!day || !dates.includes(day) || Object.keys(row.segments!).length !== 1)
+          throw new ReadFailure('invalid_day')
+        return day
       }
-    } while (token)
-    if (String(ids.size) !== count) throw new ReadFailure('missing_rows')
+      phase = 'daily_controls'
+      const controls = new Map<string,string>()
+      const controlPages = await collect(
+        `SELECT ${customerFields}, segments.date, metrics.cost_micros FROM customer ${range} ORDER BY segments.date`, row => {
+          const day = localDate(row)
+          if (controls.has(day)) throw new ReadFailure('duplicate_daily_control')
+          controls.set(day,cost(row))
+        })
+      phase = 'daily_campaigns'
+      const rows: Observation[] = []
+      const seen = new Set<string>()
+      const missing = {name:0, clicks:0, impressions:0, conversions:0}
+      const campaignPages = await collect(
+        `SELECT ${fields}, segments.date FROM campaign ${range} ${statuses} ORDER BY segments.date, campaign.id`, row => {
+          const day = localDate(row)
+          const campaign = parseCampaign(row,missing)
+          const key = day + '/' + campaign.id
+          if (seen.has(key)) throw new ReadFailure('duplicate_daily_campaign')
+          seen.add(key)
+          rows.push({day,...campaign})
+        })
+      return {controlPages,campaignPages,unavailable:missing,...dailyBreakdown(dates,controlMicros,campaigns,controls,rows)}
+    }
+    const breakdown = daily ? await readDays() : undefined
     await check()
     const {spend, variance} = reconcileCosts(BigInt(controlMicros), campaigns.map(row => BigInt(row.costMicros)))
+    const reasons = [...(variance ? ['control_difference'] : []), ...(breakdown?.reasons ?? [])]
     return {...source, currency, timeZone, extracted, asOf:new Date().toISOString(), pages, campaigns, unavailable,
-      ...comparisonFields({account, month, currency, timeZone, extracted}, campaigns, BigInt(controlMicros), spend),
+      ...(breakdown ? {daily:breakdown} : {}),
+      ...comparisonFields({account, month, currency, timeZone, extracted}, campaigns, BigInt(controlMicros), spend, breakdown),
       controlMicros, spendMicros:String(spend), varianceMicros:String(variance),
-      status:variance ? 'partial' : 'complete', reasons:variance ? ['control_difference'] : []}
+      status:reasons.length ? 'partial' : 'complete', reasons}
   } catch (error) {
     // Never propagate provider bodies, pagination tokens or transport exceptions.
     return {...source, status:'read_failed', phase, pages, reasons:[error instanceof ReadFailure ? error.message : 'unusable_response']}

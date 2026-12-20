@@ -38,6 +38,46 @@ The campaign query also requests current name, clicks, impressions and Google co
 
 For a tied month, `comparison` supplies monthly CSV rows with six decimal cost places and an integer copy of the independent account control. Inspect `comparisonReasons` if absent. A control difference, unsafe total (above 9,007,199,254,740,991 micros), more than 1,000 campaigns for review, or history above 350,000 characters prevents this step. Keep the exact read and investigate. Never trim campaigns or round costs to fit. If the local extraction date is ahead of UTC, retry when UTC catches up. The combined request and saved report still have size limits. Preview before recording.
 
+### Read observed local days
+
+With the same scope and bindings, call `trivet.campaign.read` with
+`{"account":"1234567890","month":"2024-02","daily":true}`. Omit `daily` or pass
+`false` for the original monthly read. Do not combine these arguments with
+`id`, `from` or `to`. The Worker runs the monthly checks above, then separately
+pages customer cost and campaign metrics by `segments.date` from the first
+through the last local day inclusive. It uses the Google account calendar
+even across daylight saving changes. There is no UTC conversion of row dates.
+Google may have less daily history than monthly history.
+
+- Read `daily.days` for each observed date's customer control, summed campaign
+  cost and signed difference in micros. `daily.rows` holds the actual campaign
+  observations. `daily.missingDays` lists dates absent from both feeds. A
+  reconciled sparse month can be complete. Silence never establishes a zero.
+  Check `daily.unavailable` separately from the monthly counts.
+- Check `daily.controlMicros` (sum of daily controls), `daily.varianceMicros`
+  (monthly control less that sum) and `daily.checks` (each monthly campaign
+  less its observed days). Checks also list differences and unavailable
+  comparisons for clicks, impressions and conversions. An unavailable metric
+  stays blank in the CSV. Only observed values contribute to the report.
+- A one-sided date or campaign gives a null variance. A missing counterpart,
+  unequal spend at any level, unsafe metric total or disagreement between
+  comparable campaign metrics returns `partial` with reasons and no comparison.
+  Offsetting differences still block use. An invalid date, duplicate date or
+  campaign/date within a feed, failed page or changed authority aborts the read.
+  Investigate and reread the entire month under current authority.
+- The same comparison limits apply. Count campaigns once for review. Only
+  observed campaign rows with a `Day` column enter the CSV. Monthly rows and
+  customer controls are checks and never added to spend. The MCP request must
+  fit 1,048,576 bytes and Trivet checks the serialized report and sources
+  against 1,800,000 bytes. Leave room for sales evidence and review. When
+  daily detail cannot fit, report that limit and request monthly figures
+  separately if appropriate. Never splice a prefix into a decision.
+
+To reverse the choice, omit `daily` on the next read. Record a fresh comparison
+to change a decision. Prior snapshots keep their original grain and figures.
+A code rollback can revert this change without a database migration or binding
+change. Older readers retain the stored source CSV but lack the daily display.
+
 ### Google wire and verification
 
 Checked 2026-12-20 UTC against Google's [version schedule](https://developers.google.com/google-ads/api/docs/sunset-dates) (v26 listed as latest, sunset projected November 2027), [REST authentication](https://developers.google.com/google-ads/api/rest/auth) and [JSON mapping](https://developers.google.com/google-ads/api/rest/design/json-mappings).
