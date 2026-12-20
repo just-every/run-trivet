@@ -101,7 +101,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "a3077f0b9933a5883c8fd80c238a1c36fd85673338a99e4d7159e7e2b12f76a5",
+      "sha256": "ef1a478ffe5bb0bf874e32f31539876647cd5d116693a563689e93788bfed3db",
       "executable": false
     },
     "CONTRACT.md": {
@@ -317,7 +317,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "8a6512ed3cf5b400763c2249587a86104fd91315114d7209a4861528d1b5bca2",
+      "sha256": "a1c9a06ef9d40ddcab819834abf4761964779f1ec03a64b1c4206dba9b4d0fb6",
       "executable": false
     },
     "packaging.json": {
@@ -461,7 +461,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "9c3a189cc94b16ceecbdfa18f142f175b8f247cb0fc7d6a1f0b2c0b7dc370575",
+      "sha256": "6e4123e5d9cdf77049366e7f67bb16a36094dde5608aad2e1027122dcbc83d9b",
       "executable": false
     },
     "rer-project.json": {
@@ -645,7 +645,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "28f9f0e53b9b9f8f54d7de09fc85dd5286126faefa79a3d448ec22fffcccf60b",
+      "sha256": "84cebafa82070865d3b7af0c4b79d4827c8c57bf49ccd9d2497b96c4326fff91",
       "executable": false
     },
     "src/auth.server.ts": {
@@ -2205,11 +2205,11 @@
       "executable": false
     },
     "src/trivet/adbuy/store.ts": {
-      "sha256": "8082ac34c7efb161580f7425fe54eb26cbc479068ec7fb964512004d44bc370e",
+      "sha256": "ee3ec950dddb7b2ab3f92ff4a7376a26c43cc0bea0f72a816a5a601541ce729d",
       "executable": false
     },
     "src/trivet/adbuy/tools.ts": {
-      "sha256": "4f6b5225f1bb802766c1316b342e6ff1e74a51fd90381d328c8346f645d1beb1",
+      "sha256": "1c7fed22e42142a0fcc88dc4a2f667a49d6a46b6df98ff41043256d5b0637cfc",
       "executable": false
     },
     "src/trivet/agent.ts": {

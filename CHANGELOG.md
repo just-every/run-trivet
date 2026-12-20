@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.9 · 2026-12-20
+
+When a pause, resume or stop loses its acknowledgement, Trivet keeps the original network version across stale reads and restarts. A matching status at a changed version advances the campaign revision once. Reading the campaign does not repeat the write.
+
+No new migration is required. Reconcile pending campaign changes against network records before returning to v0.1.8. Keep the same campaign history, grants and migration 0027. Earlier overwritten versions cannot be recovered.
+
 ## 0.1.8 · 2026-12-20
 
 Agents can pass a complete month of campaign spend from the network CSV into a saved comparison without losing fractions of a cent.
