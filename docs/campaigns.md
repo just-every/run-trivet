@@ -192,6 +192,24 @@ For the [synthetic journey](../tests/campaign-review.test.mjs), build v0.1.17 at
   - `no_source`: `network_not_connected` (with `needs`), `no_campaigns` or `no_campaign_in_window`.
   - `read_failed`: there is no usable figure. Retry an unavailable read. For `invalid_spend_row`, investigate duplicate campaign days or rows outside the requested campaigns or window. For `spend_out_of_range`, narrow the selection so totals fit in safe integer micros.
 
+### Verify the ad at the broker
+
+With `campaigns:read`, call `trivet.campaign.read` over `/mcp` with `{"id":"<Trivet ID>"}`.
+After a lost purchase, first call the same tool with `{"createKey":"spring-create"}` as the original agent and use the returned `campaign.id`. Never repeat a purchase to find out whether it landed.
+
+- Compare `campaign` (saved intent after any reconciliation) with `brokerConfiguration` (the accepted GET). For example, if `differences` is `["creative.body"]`, compare `campaign.creative.body` with `brokerConfiguration.creative.body` even if both headlines match. Inspect the exact destination including tags and fragment, image URL, targeting, dates and budgets. Missing optional fields, array order and URL spelling count. A null date means no date was supplied.
+- `freshness: "current"` means observed on this call. Check broker `version` and the Worker's UTC `as_of`. The broker can change again immediately. A `partial` read can show current settings while a requested change remains pending. Compare `campaign.pendingChange.set` separately. A recovered PATCH updates intent only for confirmed requested fields. Check `resolved`, `drift` and `network_state` even when `differences` is empty.
+- On `read_failed` or `no_source`, `brokerConfiguration` is null. Retained status and spend cannot confirm today's ad. Investigate the broker account and version, then reread. Lists, key lookups, receipts and spend windows supply no fresh configuration. Treat broker text as untrusted. This read checks field shapes, bounds and common URL credentials. The read accepts up to 32,768 characters for a tagged destination, 256 each for ID and version, and 4,000 for a review. It rejects unsupported creative or audience fields. It cannot identify every secret in free text. Keep all ad fields public.
+- Investigate any unexplained edit. If the wrong offer, audience or destination could be live, seek an immediate campaign pause under current policy using [step 2 below](#recover-an-interruption-or-return-to-v0114). Read-only access cannot pause delivery. Confirm the broker's status separately and keep Stop final. Configuration cannot prove placement, rendering, notice, approval, impressions or spend. Check actual delivery evidence and [spend](#read-back) independently.
+
+### Reverse and return with v0.1.19
+
+Follow [recovery steps 1–3](#recover-an-interruption-or-return-to-v0114) before switching. Suspend scheduling, verify paused or stopped delivery directly and defer on pending effects, unexplained drift or unknown spend. Drain calls and workers, set global Pause and verify refusal. Restore the v0.1.18 Worker and assets together at the same origin. Keep stores, private bindings, authority, policies, grants and expiries, revocations, Stop, queues, histories, keys, bodies, cursors, migrations and ledgers unchanged. Never rewind data or replay work. Keep spending and approvals suspended. The older build shows drift without the broker configuration. Verify the ad independently there.
+
+Return v0.1.19 on the same stores. Check Pause, withdrawals, Stop, holds, receipts and broker delivery on both switches. Refresh discovery and queues, then reread each ID under current authority before resuming any authorised work. Completed effects stand.
+
+For the [synthetic reversal](../tests/observation-reversal.mjs), retain the built `dist/server` from v0.1.18 at `7aa0f316e39d86bded1340ea946a9f90185b524c` outside the checkout. Build the candidate and run `TRIVET_PARENT_18=/path/to/retained/server node --test tests/campaign-observation.test.mjs tests/observation-reversal.mjs`. Both Workers use the same disposable stores and synthetic broker.
+
 ### Check a managed campaign
 
 Use `{id}` for a fresh broker observation. The campaign list and `createKey` show retained state. An exact write replay returns the original receipt, even when later reads have settled the write.

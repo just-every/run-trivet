@@ -238,15 +238,33 @@ function readback(row: Campaign, found: NetworkCampaign) {
   return {status}
 }
 
+// Only project validated fields from this GET after its conditional save succeeds.
+// Compare with the settled intent, leaving a pending PATCH separate.
+function brokerConfiguration(found: NetworkCampaign, saved: Campaign) {
+  const {name, creative, audience, startDate, endDate, dailyBudgetMicros, capMicros, currency, version} = found
+  const differences: string[] = []
+  function compare(path: string, actual: unknown, intended: unknown) {
+    if (canonical(actual) !== canonical(intended)) differences.push(path)
+  }
+  for (const field of ['name','startDate','endDate','dailyBudgetMicros','capMicros'] as const)
+    compare(field,found[field],saved.spec[field])
+  for (const field of ['headline','body','imageUrl','destination'] as const)
+    compare('creative.'+field,creative[field],saved.spec.creative[field])
+  for (const field of ['locations','ageMin','ageMax','languages','keywords','interests'] as const)
+    compare('audience.'+field,audience[field],saved.spec.audience[field])
+  return {freshness:'current', version, as_of:saved.observedAt, differences,
+    name, creative, audience, startDate, endDate, dailyBudgetMicros, capMicros, currency}
+}
+
 async function reconcile(network: AdNetwork, row: Campaign, ctx: ToolContext, admitted: string) {
   const failed = (reason: string, detail: string, cached = row) => ({
-    read:'read_failed', reasons:[reason], detail, resolved:null, campaign:view(cached,reason),
+    read:'read_failed', brokerConfiguration:null, reasons:[reason], detail, resolved:null, campaign:view(cached,reason),
   })
-  if (network.missing.length) return {read: 'no_source', reasons: ['network_not_connected'], needs: network.missing, campaign: view(row,'network_not_connected')}
+  if (network.missing.length) return {read: 'no_source', brokerConfiguration:null, reasons: ['network_not_connected'], needs: network.missing, campaign: view(row,'network_not_connected')}
   if (row.network !== network.name || row.source !== network.source)
     return failed('network_mismatch','This campaign belongs to a different network connection.')
   try {
-    const found = row.networkId ? await network.read(row.networkId) : await network.find(row.id)
+    const found = row.networkId ? await network.read(row.networkId, 'inspection') : await network.find(row.id)
     if (!found) return failed('campaign_unconfirmed','No match yet. Keep the original create key and reconcile with the broker before retrying.')
     if (await campaignAuthority(ctx) !== admitted) throw new ToolRefusal('authority_changed','Authority changed during the campaign read.')
     const latest = await campaign(ctx, row.id)
@@ -261,10 +279,11 @@ async function reconcile(network: AdNetwork, row: Campaign, ctx: ToolContext, ad
     const saved = await observe(ctx.db, latest, found, new Date(ctx.now()).toISOString(), intent)
     if (!saved) return failed('campaign_changed','The campaign moved during readback. Read it again.',await campaign(ctx,row.id))
     return {read: saved.pending ? 'partial' : 'complete', ...(saved.pending ? {reasons:['campaign_unconfirmed']} : {}),
+      brokerConfiguration: brokerConfiguration(found, saved),
       resolved: intent.pending ? null : latest.pending, campaign: view(saved)}
   } catch (error) {
     if (!(error instanceof NetworkFailure)) throw error
-    return failed('network_' + error.kind,error.message)
+    return failed('network_' + error.kind, error.kind === 'refused' ? 'The broker refused the read.' : error.message)
   }
 }
 

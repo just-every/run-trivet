@@ -1,3 +1,5 @@
+import { validateSchema } from '../../modules/agent-door/json-schema.ts'
+import { audienceSchema, campaignSchema, creativeSchema, publicUrl } from './spec.ts'
 import { NetworkFailure, type AdNetwork, type CampaignSpec, type NetworkCampaign, type SpendDay, type SpendReport } from './network.ts'
 
 const statuses = ['active', 'paused', 'stopped', 'in_review', 'rejected']
@@ -21,6 +23,36 @@ function campaign(value: unknown): NetworkCampaign {
     startDate: typeof c.startDate === 'string' ? c.startDate : null, endDate: typeof c.endDate === 'string' ? c.endDate : null,
     audience: audience as unknown as CampaignSpec['audience'], creative: creative as unknown as CampaignSpec['creative'],
   }
+}
+
+// A tagged destination can grow through percent encoding and UTM parameters.
+// Validate without re-tagging, trimming, sorting or otherwise rewriting evidence.
+const observedCreative = {...creativeSchema, properties: {...creativeSchema.properties,
+  destination: {...creativeSchema.properties.destination, maxLength: 32768},
+}}
+
+function inspection(value: unknown, base: URL, token: string) {
+  const raw = row(value)
+  const c = campaign(raw)
+  if (c.version.length > 256 || c.id.length > 256 || (c.review?.length ?? 0) > 4000
+    || (raw.review != null && typeof raw.review !== 'string')) malformed()
+  if (!validateSchema(observedCreative, c.creative) || !validateSchema(audienceSchema, c.audience)
+    || !validateSchema(campaignSchema.properties.name, c.name)
+    || !publicUrl(c.creative.destination) || (c.creative.imageUrl && !publicUrl(c.creative.imageUrl))
+    || (c.audience.ageMin ?? 13) > (c.audience.ageMax ?? 65)) malformed()
+  if ([raw.startDate, raw.endDate].some(date => date !== null && !validateSchema(campaignSchema.properties.startDate, date))
+    || (c.startDate && c.endDate && c.startDate > c.endDate)) malformed()
+  // Reject reflected connection details even in an otherwise valid ad field.
+  const route = base.pathname.replace(/\/$/, '')
+  function check(item: unknown) {
+    if (typeof item === 'string') {
+      if (item.includes(token) || (route && item.includes(route)) || (base.search && item.includes(base.search))) malformed()
+    } else if (item && typeof item === 'object') {
+      for (const field of Object.values(item)) check(field)
+    }
+  }
+  check(c)
+  return c
 }
 
 function spend(value: unknown): SpendReport {
@@ -63,10 +95,10 @@ export function httpNetwork(base: URL, token: string): AdNetwork {
     if (!response.ok) throw new NetworkFailure('unavailable', `The ad network gave no usable answer (HTTP ${response.status}).`)
     return row(parsed)
   }
-  const one = async (method: string, path: string, body?: unknown) => {
+  const one = async (method: string, path: string, body?: unknown, purpose?: 'inspection') => {
     const answer = await call(method, path, body)
     if (!answer) throw new NetworkFailure('refused', 'The ad network has no such campaign.', { code: 'not_found' })
-    return campaign(answer.campaign)
+    return purpose === 'inspection' ? inspection(answer.campaign, base, token) : campaign(answer.campaign)
   }
   return {
     name: 'http', source: base.hostname, missing: [],
@@ -74,9 +106,9 @@ export function httpNetwork(base: URL, token: string): AdNetwork {
     async find(requestId) {
       const answer = await call('GET', '/campaigns?requestId=' + encodeURIComponent(requestId))
       const list = answer && Array.isArray(answer.campaigns) && answer.campaigns.length <= 1 ? answer.campaigns : malformed()
-      return list.length ? campaign(list[0]) : null
+      return list.length ? inspection(list[0], base, token) : null
     },
-    read: id => one('GET', '/campaigns/' + encodeURIComponent(id)),
+    read: (id, purpose) => one('GET', '/campaigns/' + encodeURIComponent(id), undefined, purpose),
     update: (id, requestId, expectedVersion, set) => one('PATCH', '/campaigns/' + encodeURIComponent(id), { requestId, expectedVersion, set }),
     setStatus: (id, requestId, status) => one('POST', '/campaigns/' + encodeURIComponent(id) + '/status', { requestId, status }),
     async spend(ids, from, to) {

@@ -69,7 +69,7 @@ export interface AdNetwork {
   create(requestId: string, spec: CampaignSpec, status: 'active' | 'paused'): Promise<NetworkCampaign>
   /** The campaign a create with this requestId made, if any. */
   find(requestId: string): Promise<NetworkCampaign | null>
-  read(id: string): Promise<NetworkCampaign>
+  read(id: string, purpose?: 'inspection'): Promise<NetworkCampaign>
   update(id: string, requestId: string, expectedVersion: string, set: Partial<CampaignSpec>): Promise<NetworkCampaign>
   setStatus(id: string, requestId: string, status: DesiredStatus): Promise<NetworkCampaign>
   spend(ids: string[], from: string, to: string): Promise<SpendReport>

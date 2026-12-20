@@ -1,0 +1,147 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import network from './ad-network.mjs'
+import { campaignWorker, Response } from './campaign-worker.mjs'
+import { campaign, create, desk, tagged } from './campaign-review.mjs'
+
+test('only an ID read compares the exact GET configuration with saved intent',async t=>{
+  const {apply,read,call,writes,reads} = await desk(t)
+  const receipt = await apply(create('spring'))
+  const {id,networkId,creative,audience} = receipt.campaign
+  assert.equal((await call('campaigns:write','campaign.read',{id})).code,'insufficient_scope')
+  for (const result of [receipt,await read({}),await read({createKey:'spring'})])
+    assert.ok(!JSON.stringify(result).includes('brokerConfiguration'))
+  assert.deepEqual(reads,[])
+  const first = await read({id})
+  assert.deepEqual(first.brokerConfiguration,{
+    freshness:'current',version:'1',as_of:first.campaign.network_state.as_of,differences:[],
+    name:campaign.name.trim(),creative:{...creative,destination:tagged},audience,
+    startDate:campaign.startDate,endDate:campaign.endDate,dailyBudgetMicros:campaign.dailyBudgetMicros,
+    capMicros:campaign.capMicros,currency:'USD',
+  })
+  assert.ok(Number.isFinite(Date.parse(first.brokerConfiguration.as_of)))
+  const body = '  Different text.\nSame headline.  '
+  network.revise(networkId,{creative:{...creative,body}})
+  const second = await read({id})
+  assert.deepEqual(second.brokerConfiguration.differences,['creative.body'])
+  assert.equal(second.brokerConfiguration.creative.body,body)
+  assert.deepEqual(second.campaign.creative,creative)
+  assert.deepEqual(second.campaign.drift,['creative'])
+  network.revise(networkId,{creative:{...creative,destination:tagged.replace('a+b','a%20b')}})
+  const spelling = (await read({id})).brokerConfiguration
+  assert.deepEqual(spelling.differences,['creative.destination'])
+  assert.equal(spelling.creative.destination,tagged.replace('a+b','a%20b'))
+  const changed = {
+    creative:{headline:'New offer',body,destination:tagged.replace('a+b','a%20b')+'-later',imageUrl:'https://example.invalid/new.png'},
+    audience:{locations:['GB'],languages:['fr'],ageMin:27,keywords:['green','red, blue']},
+    startDate:'2027-03-02',endDate:null,
+  }
+  network.revise(networkId,changed)
+  const {campaign:local,brokerConfiguration:observed} = await read({id})
+  for (const [key,value] of Object.entries(changed)) assert.deepEqual(observed[key],value)
+  assert.deepEqual(observed.differences,['startDate','endDate','creative.headline','creative.body','creative.imageUrl',
+    'creative.destination','audience.locations','audience.ageMin','audience.ageMax','audience.languages','audience.keywords','audience.interests'])
+  assert.deepEqual([local.revision,local.creative,local.audience,local.drift],[1,creative,audience,['startDate','endDate','audience','creative']])
+  assert.deepEqual(reads,Array(4).fill('/campaigns/'+networkId))
+  assert.equal(writes.length,1)
+})
+
+test('a full audience and expanded tagged URL survive intact, without broker metadata',async t=>{
+  const {apply,read,database} = await desk(t)
+  const prefix = 'https://example.invalid/'
+  const destination = prefix+'a'.repeat(2000-prefix.length)
+  const keywords = Array.from({length:200},(_,i)=>String(i).padStart(120,'k'))
+  const large = {...campaign,creative:{...campaign.creative,destination},audience:{locations:['US'],keywords}}
+  const {id,networkId,creative} = (await apply({...create('large'),campaign:large})).campaign
+  const {imageUrl,...withoutImage} = creative
+  assert.ok(imageUrl)
+  network.revise(networkId,{creative:withoutImage,internalRoute:'withheld'})
+  const result = await read({id})
+  assert.deepEqual(result.brokerConfiguration.differences,['creative.imageUrl'])
+  assert.deepEqual(result.brokerConfiguration.creative,withoutImage)
+  assert.ok(result.brokerConfiguration.creative.destination.length > 2000)
+  assert.deepEqual(result.brokerConfiguration.audience.keywords,keywords)
+  assert.ok(!JSON.stringify(result).includes('withheld'))
+  const stored = await (await database()).prepare('SELECT observed FROM trivet_campaigns WHERE id=?').bind(id).first('observed')
+  assert.ok(!stored.includes('withheld') && !stored.includes('brokerConfiguration'))
+})
+
+test('lost replies settle once, with current observations separate from outstanding requests',async t=>{
+  const {apply,read,writes,restart} = await desk(t)
+  network.failNext('create')
+  const lost = await apply(create('lost'))
+  assert.equal(lost.state,'unknown')
+  const {id} = (await read({createKey:'lost'})).campaign
+  const recovered = await read({id})
+  assert.deepEqual([recovered.resolved,recovered.brokerConfiguration.creative.destination],['create',tagged])
+  const {networkId,creative} = recovered.campaign
+  const set = {creative:{headline:creative.headline,body:'Replacement',destination:tagged}}
+  const edit = {op:'change',id,revision:1,set,idempotency_key:'edit'}
+  network.failNext('change')
+  const unknown = await apply(edit)
+  assert.equal(unknown.state,'unknown')
+  network.revise(networkId,{creative:{...creative,body:'Other edit'}})
+  await restart()
+  const partial = await read({id})
+  assert.deepEqual([partial.read,partial.resolved,partial.campaign.pending,partial.campaign.headroomMicros],['partial',null,'change',null])
+  assert.deepEqual(partial.campaign.pendingChange.set,set)
+  assert.deepEqual(partial.campaign.creative,creative)
+  assert.deepEqual([partial.brokerConfiguration.version,partial.brokerConfiguration.creative.body],['3','Other edit'])
+  network.revise(networkId,{...set,endDate:null})
+  const settled = await read({id})
+  assert.deepEqual([settled.resolved,settled.campaign.revision,settled.campaign.creative],['change',2,set.creative])
+  assert.deepEqual(settled.brokerConfiguration.differences,['endDate'])
+  assert.equal((await read({id})).resolved,null)
+  assert.deepEqual(await apply(edit),unknown)
+  assert.deepEqual(writes.map(w=>w.method),['POST','PATCH'])
+})
+
+test('failed and contested GETs withhold configuration, Stop and changed authority hold',async t=>{
+  let reply, revoke = false
+  const {call,policy} = await campaignWorker(t,async req=>{
+    if (req.method === 'GET') {
+      if (revoke) await policy(false,undefined,{agents:['planner'],consents:[]})
+      if (reply) return reply
+    }
+    const response = await network.fetch(req)
+    return new Response(await response.text(),{status:response.status})
+  },undefined,true)
+  const apply = args=>call('campaigns:write','campaign.apply',args)
+  const {id,networkId} = (await apply(create('bad'))).campaign
+  const read = ()=>call('campaigns:read','campaign.read',{id})
+  const initial = (await read()).campaign.network_state
+  const original = network.campaign(networkId)
+  async function failed(response,reason,retained=initial) {
+    reply = response
+    const result = await read()
+    assert.deepEqual([result.read,result.reasons,result.brokerConfiguration,result.campaign.headroomMicros],
+      ['read_failed',[reason],null,null])
+    assert.deepEqual(result.campaign.network_state,retained)
+    assert.ok(!JSON.stringify(result).includes('withheld'))
+  }
+  for (const fields of [
+    {creative:{...original.creative,body:{private:'withheld'}}},
+    {creative:{...original.creative,body:'withheld'.repeat(100)}},
+    {creative:{...original.creative,imageUrl:'https://example.invalid/?sig=withheld'}},
+    {creative:{...original.creative,destination:'https://withheld@example.invalid/'}},
+    {audience:{locations:['US'],route:'withheld'}},{audience:{locations:['US'],keywords:Array(201).fill('withheld')}},
+    {startDate:42},{endDate:'2027-02-30'},
+  ]) await failed(Response.json({campaign:{...original,version:'9',...fields}}),'network_unavailable')
+  await failed(Response.json({error:{message:'withheld'}},{status:403}),'network_refused')
+  await failed(Response.json({},{status:503}),'network_unavailable')
+  await failed(Response.json({campaign:{...original,version:'0'}}),'stale_version')
+  await failed(Response.json({campaign:{...original,creative:{...original.creative,body:'withheld'}}}),'version_conflict')
+  await failed(Response.json({campaign:original}),'version_conflict')
+  reply = null
+  network.revise(networkId,{})
+  assert.equal((await read()).brokerConfiguration.version,'2')
+  const stopped = await apply({op:'stop',id,idempotency_key:'final'})
+  await failed(Response.json({campaign:{...original,version:'4'}}),'stop_conflict',stopped.campaign.network_state)
+  reply = null
+  assert.equal((await apply({op:'resume',id,idempotency_key:'resume'})).code,'campaign_stopped')
+  network.revise(networkId,{creative:{...original.creative,body:'withheld'}})
+  revoke = true
+  const denied = await read()
+  assert.equal(denied.code,'authority_changed')
+  assert.ok(!JSON.stringify(denied).includes('withheld'))
+})

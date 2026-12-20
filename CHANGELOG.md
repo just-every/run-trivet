@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.19 · 2026-12-20
+
+Read a managed campaign by ID to compare the broker’s current ad copy, image and tagged destination, targeting, dates and budgets with the saved proposal. Check the broker version, observation time and changed fields before acting. Configuration alone cannot establish delivery or spend.
+
+No migration or new grant is needed. Investigate differences and reconcile pending writes by original key and ID. Before returning to v0.1.18, suspend scheduling, verify paused or stopped delivery at the broker, drain calls and pause agents. Restore Worker and assets together on unchanged stores and bindings. Keep spending suspended and follow docs/campaigns.md for return checks.
+
 ## 0.1.18 · 2026-12-20
 
 Review the full ad before a campaign purchase, change or resume. Check the body, image URL, tagged destination, targeting, dates, delivery and exact budgets. Changes show current and proposed values. Reconcile an in-flight change before proposing another.
