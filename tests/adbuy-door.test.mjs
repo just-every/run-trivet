@@ -363,6 +363,120 @@ test('an agent buys, changes, reads back and stops paid campaigns under the owne
     assert.deepEqual(await apply(down),lostChange)
   })
 
+  for (const lost of ['neither','first','second']) {
+    await t.test(`two approved increases survive Stop and a delayed first reply (lost: ${lost})`,async()=>{
+      await policy()
+      const key = 'ordered-'+lost
+      const {id,networkId} = (await apply({op:'create',launch:true,campaign:{...campaign,key}})).campaign
+      const count = patches.length, statusCount = statuses.length
+      await policy(false,moneyHeld)
+      const first = {op:'change',id,revision:1,set:{capMicros:400000000,dailyBudgetMicros:30000000},idempotency_key:key+'-first'}
+      const second = {op:'change',id,revision:1,set:{capMicros:350000000},idempotency_key:key+'-second'}
+      const stop = {op:'stop',id,idempotency_key:key+'-stop'}
+      const a = await apply(first), b = await apply(second)
+      assert.deepEqual([a.code,b.code,patches.length],['approval_required','approval_required',count])
+      const gate = holdReply(replies.PATCH)
+      if (lost==='first') network.failNext('change')
+      const approving = approve(a.approval.id,100)
+      let stale, newer, stopped
+      try {
+        await gate.reached(approving)
+        stale = network.campaign(networkId)
+        assert.equal(stale.capMicros,400000000)
+        network.deliver(networkId,'2027-03-01',{spendMicros:39123456})
+        if (lost==='second') network.failNext('change')
+        await approve(b.approval.id,50)
+        newer = await apply(second)
+        assert.equal(newer.state,lost==='second'?'unknown':'applied')
+        stopped = await apply(stop)
+        assert.equal(stopped.state,'applied')
+      } finally { gate.release() }
+      await approving
+      const late = await apply(first), c = stopped.campaign
+      assert.equal(late.state,lost==='first'?'unknown':'applied')
+      assert.deepEqual(late.campaign,c)
+      assert.deepEqual([c.status,c.network_state.status,c.network_state.capMicros,c.network_state.spentMicros,c.dailyBudgetMicros],
+        ['stopped','stopped',350000000,39123456,30000000])
+      assert.deepEqual([c.revision,c.capMicros,c.pendingChange,c.headroomMicros],lost==='second'
+        ? [3,400000000,{expectedVersion:'2',set:second.set},null] : [4,350000000,null,310876544])
+      await proxy.dispose()
+      proxy = await openStore()
+      assert.deepEqual((await read({})).campaigns.find(row=>row.id===id),c)
+      for (const snapshot of [stale,{...stale,spentMicros:39123456},{...network.campaign(networkId),spentMicros:0}]) {
+        snapshots.push(snapshot)
+        const result = await read({id})
+        assert.deepEqual([result.resolved,result.campaign],[null,c])
+      }
+      const {resolved,campaign:fresh} = await read({id})
+      assert.equal(resolved,lost==='second'?'change':null)
+      assert.deepEqual([fresh.status,fresh.revision,fresh.capMicros,fresh.dailyBudgetMicros,fresh.headroomMicros,fresh.pending,fresh.drift],
+        ['stopped',4,350000000,30000000,310876544,null,[]])
+      assert.deepEqual(await apply(first),late)
+      assert.deepEqual(await apply(second),newer)
+      assert.deepEqual(await apply(stop),stopped)
+      assert.equal((await apply({op:'resume',id})).code,'campaign_stopped')
+      assert.equal((await apply({...second,revision:4,idempotency_key:key+'-again'})).code,'campaign_stopped')
+      assert.equal(network.campaign(networkId).status,'stopped')
+      assert.deepEqual(statuses.slice(statusCount),['stopped'])
+      assert.deepEqual(patches.slice(count),[['/campaigns/'+networkId,'1',first.set],['/campaigns/'+networkId,'2',second.set]])
+    })
+  }
+
+  await t.test('an approved increase acknowledged after Stop uses the stopped spend',async()=>{
+    await policy()
+    const {id,networkId} = (await apply({op:'create',launch:true,campaign:{...campaign,key:'late-up'}})).campaign
+    const count = patches.length
+    await policy(false,moneyHeld)
+    const up = {op:'change',id,revision:1,set:{capMicros:400000000},idempotency_key:'late-up-change'}
+    const held = await apply(up)
+    assert.equal(held.code,'approval_required')
+    const gate = holdReply(replies.PATCH)
+    const approving = approve(held.approval.id,100)
+    let stopped
+    try {
+      await gate.reached(approving)
+      network.deliver(networkId,'2027-03-01',{spendMicros:39123456})
+      stopped = (await apply({op:'stop',id})).campaign
+      assert.deepEqual([stopped.status,stopped.revision,stopped.headroomMicros],['stopped',2,null])
+    } finally { gate.release() }
+    await approving
+    const {campaign:c} = await apply(up)
+    assert.deepEqual(c.network_state,stopped.network_state)
+    assert.deepEqual([c.status,c.revision,c.capMicros,c.headroomMicros,c.pendingChange],['stopped',3,400000000,360876544,null])
+    assert.equal(patches.length,count+1)
+  })
+
+  await t.test('an overlapping reduction cannot turn a standard edit into unapproved new money',async()=>{
+    await policy()
+    const {id,networkId} = (await apply({op:'create',launch:true,campaign:{...campaign,key:'overlap-money'}})).campaign
+    const count = patches.length
+    await policy(false,moneyHeld)
+    const gate = holdReply(replies.PATCH)
+    const reducing = apply({op:'change',id,revision:1,set:{capMicros:200000000}})
+    try {
+      await gate.reached(reducing)
+      const edit = {op:'change',id,revision:1,set:{capMicros:250000000}}
+      assert.equal((await apply(edit)).code,'revision_conflict')
+      assert.equal((await apply({...edit,revision:2})).code,'approval_required')
+    } finally { gate.release() }
+    const {campaign:c} = await reducing
+    assert.deepEqual([c.revision,c.capMicros,network.campaign(networkId).capMicros,patches.length],[2,200000000,200000000,count+1])
+  })
+
+  await t.test('a version refusal releases only the attempted change',async()=>{
+    await policy()
+    const {id,networkId} = (await apply({op:'create',launch:true,campaign:{...campaign,key:'version-refusal'}})).campaign
+    const stale = network.campaign(networkId)
+    await apply({op:'pause',id})
+    snapshots.push(stale)
+    const change = {op:'change',id,revision:2,set:{capMicros:250000000}}
+    const refused = await apply(change)
+    assert.deepEqual([refused.code,refused.network_code],['network_refused','version_conflict'])
+    const c = (await read({})).campaigns.find(row=>row.id===id)
+    assert.deepEqual([c.revision,c.pending,c.pendingChange,c.headroomMicros],[2,null,null,300000000])
+    assert.equal((await apply(change)).campaign.capMicros,250000000)
+  })
+
   // Pause and stop never wait for anyone, even under a policy that holds everything else.
   await policy(false,{...moneyHeld,rules:[{id:'all',class:'*',do:'approval',approver:['sponsor'],wait:'PT1H'},{id:'std',class:'standard',do:'autonomous'}]})
   const stopped = await apply({op:'stop',id:a.id})
