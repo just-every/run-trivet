@@ -5,7 +5,7 @@ import type { Period } from '../model.ts'
 import { writeRows } from '../csv.ts'
 import { reconcileCosts } from '../history/rollup.ts'
 import { calendar } from '../history/rows.ts'
-import { dailyBreakdown, type Campaign, type Observation } from './google-daily.ts'
+import { currentSpend, dailyBreakdown, type Campaign, type Observation } from './google-daily.ts'
 
 const version = 'v26'
 const customerFields = 'customer.id, customer.currency_code, customer.time_zone'
@@ -75,7 +75,9 @@ function comparisonFields(period: Pick<Period,'account'|'month'|'currency'|'time
   return {comparisonReasons, comparison:{...period, controlMicros:Number(control), historyCsv}}
 }
 
-export async function googleMonth(env: Bindings, ctx: ToolContext, account: string, month: string, daily = false) {
+type GooglePeriod = {currentMonth:true} | {month:string, daily:boolean}
+
+export async function googleMonth(env: Bindings, ctx: ToolContext, account: string, request: GooglePeriod) {
   const login = env.TRIVET_GOOGLE_LOGIN_CUSTOMER_ID
   const developer = env.TRIVET_GOOGLE_DEVELOPER_TOKEN
   const access = env.TRIVET_GOOGLE_ACCESS_TOKEN
@@ -89,7 +91,9 @@ export async function googleMonth(env: Bindings, ctx: ToolContext, account: stri
   }
   if (account !== env.TRIVET_GOOGLE_CUSTOMER_ID) throw new ToolRefusal('forbidden', 'Account is not connected.')
   const url = `https://googleads.googleapis.com/${version}/customers/${account}/googleAds:search`
-  const source = {provider:'google', version, account, month}
+  const provisional = 'currentMonth' in request
+  const source = {provider:'google', version, account, month:provisional ? null : request.month,
+    ...(provisional ? {provisional:true} : {})}
   let phase = 'metadata', pages = 0
   try {
     let admitted: string | undefined
@@ -110,6 +114,9 @@ export async function googleMonth(env: Bindings, ctx: ToolContext, account: stri
       if (response.status !== 200) throw new ReadFailure(response.status === 401 || response.status === 403 ? 'access_denied' : 'provider_error')
       const page = await response.json<Page>()
       if ('error' in page) throw new ReadFailure('provider_error')
+      // Only an explicitly counted empty feed can establish that there were no observations.
+      if (provisional && phase !== 'metadata' && page.totalResultsCount === '0' && page.nextPageToken === undefined &&
+          (page.results === undefined || Array.isArray(page.results) && !page.results.length)) return {...page, results:[]}
       if (!Array.isArray(page.results) || !page.results.length) throw new ReadFailure('missing_rows')
       integer(page.totalResultsCount)
       return page
@@ -126,16 +133,12 @@ export async function googleMonth(env: Bindings, ctx: ToolContext, account: stri
       throw new ReadFailure('invalid_metadata')
     const extracted = new Intl.DateTimeFormat('sv-SE', {timeZone, dateStyle:'short'}).format(new Date())
     if (!/^\d{4}-\d\d-\d\d$/.test(extracted)) throw new ReadFailure('invalid_calendar')
-    if (month >= extracted.slice(0,7)) throw new ReadFailure('month_not_closed')
+    if (!provisional && request.month >= extracted.slice(0,7)) throw new ReadFailure('month_not_closed')
     function cost(row: Row) {
       if (row.customer?.id !== account || row.customer.currencyCode !== currency || row.customer.timeZone !== timeZone)
         throw new ReadFailure('customer_mismatch')
       return integer(row.metrics?.costMicros)
     }
-    const period = `WHERE segments.month = '${month}-01'`
-    phase = 'control'
-    const controlMicros = cost(await customer(`SELECT ${customerFields}, metrics.cost_micros FROM customer ${period}`))
-    phase = 'campaigns'
     const fields = `${customerFields}, campaign.resource_name, campaign.id, campaign.status, campaign.name, ` +
       'metrics.clicks, metrics.impressions, metrics.conversions, metrics.cost_micros'
     const statuses = "AND campaign.status IN ('ENABLED', 'PAUSED', 'REMOVED')"
@@ -144,7 +147,10 @@ export async function googleMonth(env: Bindings, ctx: ToolContext, account: stri
       let token: string | undefined, count: string | undefined, seen = 0, completed = 0
       const cursors = new Set<string>()
       do {
+        if (provisional && completed >= 10) throw new ReadFailure('page_limit')
         const page = await search(query, token)
+        if (provisional && (BigInt(page.totalResultsCount) > 20_000n || page.results.length > 10_000))
+          throw new ReadFailure('row_limit')
         count ??= page.totalResultsCount
         if (count !== page.totalResultsCount) throw new ReadFailure('count_changed')
         for (const row of page.results) {
@@ -152,7 +158,7 @@ export async function googleMonth(env: Bindings, ctx: ToolContext, account: stri
           seen++
         }
         completed++
-        if (phase === 'campaigns') pages++
+        if (phase === 'campaigns' || (provisional && phase === 'daily_campaigns')) pages++
         token = page.nextPageToken
         if (token !== undefined) {
           if (typeof token !== 'string' || !token || cursors.has(token) || BigInt(seen) >= BigInt(count))
@@ -187,16 +193,7 @@ export async function googleMonth(env: Bindings, ctx: ToolContext, account: stri
       else unavailable.conversions++
       return campaign
     }
-    const campaigns: Campaign[] = []
-    const ids = new Set<string>()
-    await collect(`SELECT ${fields} FROM campaign ${period} ${statuses} ORDER BY campaign.id`, row => {
-      const campaign = parseCampaign(row, unavailable)
-      if (ids.has(campaign.id) || row.segments?.date !== undefined) throw new ReadFailure('invalid_campaign')
-      ids.add(campaign.id)
-      campaigns.push(campaign)
-    })
-    async function readDays() {
-      const dates = calendar(month)
+    async function readDays(dates:string[]) {
       const range = `WHERE segments.date BETWEEN '${dates[0]}' AND '${dates.at(-1)}'`
       function localDate(row:Row) {
         const day = row.segments?.date
@@ -225,9 +222,40 @@ export async function googleMonth(env: Bindings, ctx: ToolContext, account: stri
           seen.add(key)
           rows.push({day,...campaign})
         })
-      return {controlPages,campaignPages,unavailable:missing,...dailyBreakdown(dates,controlMicros,campaigns,controls,rows)}
+      return {controls,rows,controlPages,campaignPages,unavailable:missing}
     }
-    const breakdown = daily ? await readDays() : undefined
+    if (provisional) {
+      const localMonth = extracted.slice(0,7)
+      source.month = localMonth
+      const dates = calendar(localMonth).filter(day => day < extracted)
+      const data = dates.length ? await readDays(dates) : {
+        controls:new Map<string,string>(), rows:[], controlPages:0, campaignPages:0, unavailable,
+      }
+      const spend = await currentSpend(dates,data.controls,data.rows)
+      const result = {...source, currency, timeZone, extracted, asOf:new Date().toISOString(),
+        controlPages:data.controlPages, campaignPages:data.campaignPages, unavailable:data.unavailable, ...spend}
+      if (new TextEncoder().encode(JSON.stringify(result)).length > 1_800_000)
+        throw new ReadFailure('report_limit')
+      await check()
+      return result
+    }
+    const {month,daily} = request
+    const period = `WHERE segments.month = '${month}-01'`
+    phase = 'control'
+    const controlMicros = cost(await customer(`SELECT ${customerFields}, metrics.cost_micros FROM customer ${period}`))
+    phase = 'campaigns'
+    const campaigns: Campaign[] = []
+    const ids = new Set<string>()
+    await collect(`SELECT ${fields} FROM campaign ${period} ${statuses} ORDER BY campaign.id`, row => {
+      const campaign = parseCampaign(row, unavailable)
+      if (ids.has(campaign.id) || row.segments?.date !== undefined) throw new ReadFailure('invalid_campaign')
+      ids.add(campaign.id)
+      campaigns.push(campaign)
+    })
+    const dates = calendar(month)
+    const data = daily ? await readDays(dates) : undefined
+    const breakdown = data && {controlPages:data.controlPages,campaignPages:data.campaignPages,unavailable:data.unavailable,
+      ...dailyBreakdown(dates,controlMicros,campaigns,data.controls,data.rows)}
     await check()
     const {spend, variance} = reconcileCosts(BigInt(controlMicros), campaigns.map(row => BigInt(row.costMicros)))
     const reasons = [...(variance ? ['control_difference'] : []), ...(breakdown?.reasons ?? [])]

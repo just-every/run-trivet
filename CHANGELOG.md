@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.14 · 2026-12-20
+
+Call trivet.campaign.read with account and currentMonth=true to follow Google Ads spend through yesterday in the account time zone. Check exact micros, daily control differences and missing dates. Compare spendRevision on repeat reads. The first local day has no completed dates. These figures are provisional. For a decision, read the closed month again with month after local month end.
+
+No migration or grant change is required. To return to v0.1.13, stop new queries and writes, let active calls finish and reconcile pending changes with the HTTP broker. Pause agents and restore the previous Worker and assets. Keep stores, private bindings, grants, histories, decisions, retirements and migration records. Verify saved decisions, campaign caps, spend and Stop before resuming.
+
 ## 0.1.13 · 2026-12-20
 
 Pass daily=true with account and a closed month to trivet.campaign.read for Google Ads. Check observed dates in the account time zone against daily controls and each campaign against its monthly totals. Offsetting differences block comparison. Missing days stay missing. Pass the reconciled comparison to trivet.decision.compare with sales evidence. Record a new decision after a refund to preserve both snapshots.
