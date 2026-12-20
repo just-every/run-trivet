@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.20 · 2026-12-20
+
+Campaign approvals and reviews show the USD policy amount alongside the rounded summary and exact cap. Recent activity distinguishes repeated requests from tool results. If a purchase reply is missing, check the original key and read the campaign twice before drawing conclusions.
+
+No migration or new grant is needed. Keep the original identity, terms, key and receipt. Never repeat a purchase or raise a limit to recover a reply. Before returning to v0.1.19, suspend scheduling, verify paused or stopped delivery, reconcile at the broker, drain calls and pause agents. Restore Worker and assets together on unchanged stores and bindings. Keep spending suspended and follow docs/campaigns.md for return checks.
+
 ## 0.1.19 · 2026-12-20
 
 Read a managed campaign by ID to compare the broker’s current ad copy, image and tagged destination, targeting, dates and budgets with the saved proposal. Check the broker version, observation time and changed fields before acting. Configuration alone cannot establish delivery or spend.

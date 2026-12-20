@@ -16,14 +16,14 @@ export const create = (idempotency_key,body=campaign.creative.body) =>
 export const hold = (cls,extra={}) => ({id:cls,class:cls,do:'approval',approver:['sponsor'],wait:'PT1H',...extra})
 export const held = {...autonomousPolicy(),rules:[...autonomousPolicy().rules,hold('money'),hold('external'),hold('live')]}
 
-export async function desk(t) {
+export async function desk(t, broker = network.fetch) {
   const writes = [], reads = []
   const worker = await campaignWorker(t, async req=>{
     const url = new URL(req.url)
     assert.equal(url.origin,'https://broker.invalid')
     if (req.method === 'GET') reads.push(url.pathname+url.search)
     else writes.push({method:req.method,path:url.pathname,...await req.clone().json()})
-    const response = await network.fetch(req)
+    const response = await broker(req)
     return new Response(await response.text(),{status:response.status})
   },undefined,true)
   const {call,owner,rpc} = worker

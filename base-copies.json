@@ -385,7 +385,31 @@
         "modules/agent-door/transport.ts",
         "modules/agent-door/types.ts",
         "modules/agent-door/wire.ts"
-      ]
+      ],
+      "adapted": {
+        "src/modules/agent-door/pages.ts": "3964f76b29405d0099b0c2f28637044201cf0b04",
+        "src/modules/agent-door/page-words.ts": "3964f76b29405d0099b0c2f28637044201cf0b04",
+        "src/modules/agent-door/answers.ts": "3964f76b29405d0099b0c2f28637044201cf0b04",
+        "src/modules/agent-door/approvals.ts": "3964f76b29405d0099b0c2f28637044201cf0b04"
+      },
+      "acknowledged": {
+        "src/modules/agent-door/pages.ts": {
+          "sha256": "2ab92875e85ac6bdb7bd37709aba775d4dddd360da8a92e19784ced06e21a44e",
+          "mode": "100644"
+        },
+        "src/modules/agent-door/page-words.ts": {
+          "sha256": "04887a6cfc21e44918bbf2081cb77e0ca012717d25a09ba3130e57dd7caccac6",
+          "mode": "100644"
+        },
+        "src/modules/agent-door/answers.ts": {
+          "sha256": "7b6bdb3ba280d43bd4158052402e7c55d6156b1f1015b2ed8ff1b92c0ea912fd",
+          "mode": "100644"
+        },
+        "src/modules/agent-door/approvals.ts": {
+          "sha256": "719661adb0027b7b46e5e6ee74e2a2fc24edfd1e3b0a67ba8ff9fae08ead222d",
+          "mode": "100644"
+        }
+      }
     },
     {
       "path": "src/modules/ai",

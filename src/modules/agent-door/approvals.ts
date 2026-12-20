@@ -26,6 +26,11 @@ export async function openApproval(rt: Runtime, saved: SavedApproval) {
   await rt.options.db.prepare(`INSERT INTO agent_door_approvals(id,state,saved) SELECT ?,?,${stored.sql} WHERE NOT EXISTS(SELECT 1 FROM agent_door_audit WHERE id=? AND json_extract(row,'$.tombstone') IS NOT NULL)`).bind(id, 'pending', stored.value, saved.decision_id).run()
   return saved.result
 }
+// Only for linked activity. Keep this edition's API and replay state mapping.
+export function approvalState(state: string, expires: string, now: number) {
+  if (now < Date.parse(expires)) return state
+  return state === 'pending' ? 'expired' : state === 'executing' ? 'uncertain' : state
+}
 export async function approvalReplay(rt: Runtime, result: CallResult): Promise<CallResult> {
   if (!result.approval) return result
   const row = await rt.options.db.prepare('SELECT * FROM agent_door_approvals WHERE id=?').bind(result.approval.id).first<ApprovalRecord>()

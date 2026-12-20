@@ -138,32 +138,60 @@ After the pinned build, run `node --test tests/google-spend.test.mjs` against th
 
 ## Buy
 
-Pass a fresh `idempotency_key` with each new `trivet.campaign.apply` proposal.
+Use a unique `idempotency_key` for each independently authorised new `trivet.campaign.apply` proposal. For a missing reply, [read the original purchase](#reconcile-a-missing-purchase-reply).
 
 ~~~json
 {"op":"create","idempotency_key":"spring-create","launch":false,"campaign":{
   "key":"spring-search","name":"Spring service visits","currency":"USD",
-  "dailyBudgetMicros":20000000,"capMicros":300000000,"startDate":"2027-03-01","endDate":"2027-03-31",
+  "dailyBudgetMicros":1000001,"capMicros":25000001,"startDate":"2027-03-01","endDate":"2027-03-31",
   "audience":{"locations":["US"],"ageMin":25,"keywords":["boiler service"]},
   "creative":{"headline":"Boiler service this week","body":"Book a visit in two minutes.","destination":"https://example.com/book"}}}
 ~~~
 
 - Money is in integer millionths of `currency`. `capMicros` is the campaign's **hard lifetime cap**. Trivet sends it to the network as the lifetime budget, and the network stops delivery once the campaign has spent it. `dailyBudgetMicros` cannot exceed it.
 - `key` becomes `utm_campaign`. Trivet sets `utm_source` (the network's source name), `utm_medium=paid` and `utm_campaign` on the destination. A visit from the ad carries the same keys the spend rows use.
-- `launch: true` starts delivery as soon as the call runs. Otherwise the campaign is created paused.
-- The call is classed `money`, measured as the cap in minor units, with the network as a known counterparty. It is also classed `external` because the ad is public. If company policy holds money, the answer is `approval_required` with the approval link, and nothing reaches the network. The final approval attempts execution. Follow the checks below.
-- The answer has `state`. `applied` comes with the campaign as the network now holds it. `unknown` means the network gave no usable answer: read the campaign before changing anything. The network's own refusal comes back as `network_refused`, with its words, its `network_code` and the `field` when it names one.
+- `launch: true` requests active delivery. Otherwise the request specifies paused. Verify actual delivery independently.
+- The call is classed `money`, measured as the cap in minor units, with the network as a known counterparty. It is also classed `external` because the ad is public. An `approval_required` answer with a link identifies a pending request. Final approval can start the action immediately. Without a link, current rules can be blocking collection of an earlier result.
+- A tool result has `state`. `applied` describes the recorded answer. Read again for current broker state. `unknown` means the network gave no usable answer. Read the campaign before changing anything. The network's own refusal comes back as `network_refused`, with its words, its `network_code` and the `field` when it names one.
 
 ### Inspect a purchase or change
 
-On `approval_required`, leave the request with its designated approver. In **Agents**, open the private link for that ID. Compare the operation, broker host, campaign tag, IDs and revision with the intended account and campaign. The host identifies the broker. Verify the actual payee and account separately. Inspect the full headline, body, image address and landing URL including tracking and fragment. Check delivery, dates, locations, ages, languages, keywords, interests, daily budget and lifetime cap. The page shows normalized broker inputs. It does not fetch the image, verify a page or predict how a network will render the ad.
+Leave a pending request with its designated approver. In **Agents**, open the private link for that ID. Compare the operation, broker host, campaign tag, IDs and revision with the intended account and campaign. The host identifies the broker. Verify the actual payee and account separately. Inspect the full headline, body, image address and landing URL including tracking and fragment. Check delivery, dates, locations, ages, languages, keywords, interests, daily budget and lifetime cap. The page shows normalized broker inputs. It does not fetch the image, verify a page or predict how a network will render the ad.
 
 - Read quoted text as data. JSON escapes show quotes, backslashes and newlines. Extra spaces and invisible formatting can appear as `\u0020` and other Unicode escapes. Keep personal data, credentials and signed URLs out of all fields. Both URLs must be public HTTPS. Trivet refuses user information and common credential parameters. It cannot detect arbitrary private text. Earlier private addresses may be withheld on replacement.
 - For `change`, compare current Trivet intent with each proposed replacement. Sending `creative` or `audience` replaces that entire object. Omitted subfields can disappear. For example, read `{"id":"<id>"}`, then use `{"op":"change","id":"<id>","revision":1,"set":{"creative":{"headline":"Spring visits","body":"Choose your time.","destination":"https://example.com/book"}},"idempotency_key":"spring-copy-2"}` only at revision 1. This removes any prior image. Text limits are 90 characters for headline, 500 for body and 2,000 per supplied URL before tagging.
-- Read exact amounts in micros. **Amount** is rounded for display and omitted if a positive increase would round to zero. The policy details and review heading show the minor-unit count next to the currency code. A USD 25.000001 cap is 25,000,001 micros and counts as 2,501 US cents (USD 25.01) under policy. A one-micro increase counts as one cent. Check the actual company ceiling separately. A denied reduction frees nothing.
+- Compare three amounts on **Agents**, the approval page and any later review. In the example above, the exact lifetime cap is **25,000,001 micros** (USD 25.000001). **Policy amount USD 25.01 (2,501 minor units)** rounds up for the per-action and daily limits. **Amount: USD 25.00** is the rounded summary. Check the actual company ceiling separately. A one-micro increase counts as one cent and omits the rounded amount. A denied reduction frees nothing. For **unit unknown**, verify the recorded scale before deciding.
 - Use the current page's revision and summary digest for that request alone. A mismatched submission leaves it pending. On refusal or changed evidence, check the saved outcome, original key and broker before any fresh proposal. An overlapping change requires explicit readback. Resume and edits check retained settings against broker preflight. Resolve drift first. A PATCH checks the version, but the broker status endpoint has no version condition. Prevent concurrent edits during resume and check again after every write.
 
-An approval runs the tool on the final decision. Autonomous policy can run without a person. A review follows execution. Keep the current MCP decision separate from any original approval receipt and the operation result. **Approved and done** means the call completed, even when its result says `unknown`. Collect a known completed call only with its identical arguments and key under current authority. Policy or today's limit can block collection. For a missing or uncertain answer, read `{"createKey":"spring-create"}` and then `{"id":"<returned id>"}` under the original identity. Check `resolved`, pending work, drift, delivery, lifetime spend and cap. Never replay a purchase to discover its outcome.
+**Declined** records a person's decision. Changed evidence can instead invalidate an approval. **Repeated request** can still be pending. **Approved. Tool returned a result** can include an `unknown` result. A review follows execution. None of these labels proves delivery, receipt by the agent or permission to try again. Keep the current MCP decision separate from the original approval and receipt.
+
+### Reconcile a missing purchase reply
+
+A broker can create the campaign and then return HTTP 503. In the example above, all 2,501 cents still count toward policy usage. A daily limit of USD 25.01 can block collection even with the original key and identical arguments. The same `policy_blocked` answer can occur on a first attempt. It describes this call alone. Reserve the full commitment. Keep the dated arguments, approval and original receipt, even if it says `unknown`. Never repeat the purchase, switch keys or widen policy to get an answer.
+
+Use the original agent and sponsor with current `campaigns:read` access. Send these `tools/call` parameters to `/mcp` in order. Substitute the local `campaign.id` from the first call in both later calls.
+
+~~~json
+{"name":"trivet.campaign.read","arguments":{"createKey":"spring-create"}}
+~~~
+~~~json
+{"name":"trivet.campaign.read","arguments":{"id":"<campaign.id>"}}
+~~~
+~~~json
+{"name":"trivet.campaign.read","arguments":{"id":"<campaign.id>"}}
+~~~
+
+1. `createKey` alone locates local intent. Use the original `idempotency_key`, never the campaign tag. If `found` is false, the broker outcome is still unknown.
+2. The first ID read can match the broker request ID and return `resolved: "create"`. Verify the broker, account, payee, request and network IDs and every term against the approved ad. Even a completed read can show drift.
+3. The second ID read should show the same campaign with fresh [broker evidence](#verify-the-ad-at-the-broker), `read: "complete"`, `resolved: null`, no pending work, uncertainty, drift or configuration differences. Check version, observation time, requested status, currency, exact budgets and lifetime spend. Confirm delivery and settlement separately. The original receipt can still say `unknown`.
+
+Leave the outcome open on missing, ambiguous, stale or conflicting evidence, a malformed budget, a failed or partial read, or lost authority. Respect Pause, withdrawal and Stop. Ask the authorised operator to verify the broker when reads are unavailable. Preserve all evidence even after resolution.
+
+### Reverse and return with v0.1.20
+
+Stop scheduling and follow [recovery steps 1–3](#recover-an-interruption-or-return-to-v0114). Confirm paused or stopped delivery at the broker and defer reversal on unresolved effects. Drain calls, pause agents and verify refusal. Restore the v0.1.19 Worker and assets together at the same origin. Keep stores, bindings, grants and expiries, policy and enforcement, withdrawals, retirements, Stop, queues, histories, original keys and bodies, migrations and ledgers. Never rewind data or replay work.
+
+Keep spending and approvals suspended. The older labels can misstate units, completion and refusals. Return v0.1.20 on the same stores. Check Pause, withdrawals, Stop, holds, receipts and broker state on both switches. Refresh discovery and queues and reconcile before resuming authorised work. Reversal leaves completed effects intact.
 
 ### Upgrade, reverse and return with v0.1.18
 
@@ -195,7 +223,7 @@ For the [synthetic journey](../tests/campaign-review.test.mjs), build v0.1.17 at
 ### Verify the ad at the broker
 
 With `campaigns:read`, call `trivet.campaign.read` over `/mcp` with `{"id":"<Trivet ID>"}`.
-After a lost purchase, first call the same tool with `{"createKey":"spring-create"}` as the original agent with the same sponsor. Read the returned `campaign.id` to reconcile by request ID, then read that ID again for a fresh observation. Verify the account and payee separately. A refusal when collecting a receipt applies to that call. Even if the message suggests a new key or says nothing ran, reserve the full amount and investigate. Never repeat the purchase or replace its key to find out whether it landed.
+For a lost purchase, [locate the original request and read by ID twice](#reconcile-a-missing-purchase-reply).
 
 If policy holds a read, wait for the designated approver. Collect with the same tool and arguments, passing the returned `requestState` alongside `arguments` in `tools/call`. Collection checks current access and reads again. Compare the returned version and time. The approval page does not show the broker result.
 
@@ -274,4 +302,4 @@ An HTTP network or broker answers JSON under its base URL. Every request carries
   - answer a repeated `requestId` with the result it already made, never a second campaign or change;
   - stop delivery once `spentMicros` reaches `capMicros`;
   - report spend by UTC day, with days before `finalThrough` final and a missing day being zero.
-- A 4xx answer is a refusal, `{error:{code, message, field?}}`, and nothing changed. A 5xx answer, a timeout or a malformed body leaves the outcome unknown until it is read back.
+- A 4xx answer refuses that request with `{error:{code, message, field?}}`. It says nothing about earlier effects. A 5xx answer, a timeout or a malformed body leaves the outcome unknown until it is read back.

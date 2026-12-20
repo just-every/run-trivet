@@ -4,6 +4,13 @@ import { autonomousPolicy } from '../node_modules/@runeditrun/rer/modules/agent-
 import network from './ad-network.mjs'
 import { campaign, create, desk, held, hold, tagged } from './campaign-review.mjs'
 
+function checkAmounts(html) {
+  assert.match(html,/Financial actions: Policy amount USD\s25\.01 \(2,501 minor units\)/)
+  assert.match(html,/Amount: USD\s25\.00/)
+  assert.match(html,/Exact commitment · USD 25\.000001 \(25000001 micros\)/)
+  assert.doesNotMatch(html,/moving money \(2,501 USD|Amount: USD\s2,501/i)
+}
+
 const items = row => row.summary.items.join('\n')
 const disposition = result => result._meta['com.runeditrun/decision'].disposition
 const receipt = result => result._meta['com.runeditrun/receipt']
@@ -17,6 +24,7 @@ test('private person pages and MCP distinguish two ads through the last characte
   const second = {...create('second-operation',long+'B'),launch:true}
   const a = await request(first), b = await request(second)
   assert.notEqual(a.summary_sha256,b.summary_sha256)
+  assert.deepEqual(b.summary.amount,{value:25,currency:'USD'})
   assert.deepEqual(a.summary.items.filter(s=>!s.startsWith('Body ')),b.summary.items.filter(s=>!s.startsWith('Body ')))
   assert.deepEqual(a.classes.map(c=>[c.class,c.facts.measure]),[['money',2501],['external',1]])
   assert.equal(JSON.parse(b.summary.items.find(s=>s.startsWith('Body ')).split(' · ')[1]),long+'B')
@@ -30,10 +38,14 @@ test('private person pages and MCP distinguish two ads through the last characte
     const response = await owner(path)
     assert.equal(response.headers.get('cache-control'),'no-store')
     const html = await response.text()
+    checkAmounts(html)
     assert.match(html,/&lt;script&gt;alert/)
     assert.match(html,/xxxxB&quot;/)
     assert.doesNotMatch(html,/<script>alert|<img|second-operation|Bearer |TRIVET_AD_NETWORK/)
-    if (path===page) assert.ok(html.includes('name="summary_sha256" value="'+b.summary_sha256+'"'))
+    if (path===page) {
+      assert.ok(html.includes('name="summary_sha256" value="'+b.summary_sha256+'"'))
+      assert.ok(html.indexOf('Policy amount')<html.indexOf('data-approval-action="approve"'))
+    }
     assert.doesNotMatch(await (await unsigned(path)).text(),/xxxxB|Spring &amp; summer/)
   }
   assert.equal((await unsigned('/agents/api/approvals/'+b.id)).status,401)
@@ -47,15 +59,24 @@ test('private person pages and MCP distinguish two ads through the last characte
   }
   assert.equal((await decide(a,'reject')).state,'rejected')
   assert.equal((await decide(a)).state,'rejected')
-  assert.equal((await apply(first)).code,'approval_rejected')
-  assert.equal((await apply({...second,idempotency_key:first.idempotency_key})).code,'idempotency_conflict')
+  const declined = await apply(first)
+  assert.equal(declined.code,'approval_rejected')
+  assert.match(declined.next,/Leave this request closed/)
+  const conflict = await apply({...second,idempotency_key:first.idempotency_key})
+  assert.equal(conflict.code,'idempotency_conflict')
+  assert.match(conflict.next,/Do not repeat the action/)
   assert.deepEqual(await read({createKey:first.idempotency_key}),{found:false})
   assert.deepEqual([reads,writes],[[],[]])
 
   network.failNext('create')
   assert.equal((await decide(b)).state,'executed')
   const done = await (await owner(page)).text()
-  assert.match(done,/Approved and done/)
+  assert.match(done,/Approved\. Tool returned a result/)
+  assert.doesNotMatch(done,/Approved and done|data-approval-action="/)
+  const activity = await (await owner('/agents')).text()
+  assert.match(activity,/Approved\. Tool returned a result/)
+  assert.match(activity,/Declined/)
+  assert.doesNotMatch(activity,/Waiting for an approver|Result sent to the agent/)
   assert.match(done,/unknown delivery outcome/)
   assert.match(done,/2,501 USD counts minor units.*USD 25\.01/)
   assert.equal((await decide(b)).state,'executed')
@@ -90,7 +111,7 @@ function campaignWithoutKey() {
 }
 
 test('changes compare intent, refuse stale decisions and drift, and keep the committed cap on denial',async t=>{
-  const {policy,request,decide,apply,raw,read,restart,writes} = await desk(t)
+  const {policy,request,decide,apply,raw,read,restart,writes,owner} = await desk(t)
   const bought = await raw(create('original'))
   assert.equal(disposition(bought),'autonomous')
   assert.equal(receipt(bought),undefined)
@@ -103,6 +124,10 @@ test('changes compare intent, refuse stale decisions and drift, and keep the com
   const autonomousReplay = await raw(create('original'))
   assert.equal(autonomousReplay._meta['com.runeditrun/error'].code,'approval_required')
   assert.equal(receipt(autonomousReplay),undefined)
+  const refused = JSON.parse(autonomousReplay.content[0].text)
+  assert.equal(refused.approval,undefined)
+  assert.match(refused.message,/earlier action may have taken effect/)
+  assert.match(refused.next,/Do not repeat the action, switch keys or widen policy/)
   const retained = (await read({id})).campaign
   assert.deepEqual([retained.revision,retained.capMicros,retained.headroomMicros,writes.length],[1,25000001,25000001,1])
   const resume = await request({op:'resume',id,idempotency_key:'old-resume'})
@@ -113,6 +138,9 @@ test('changes compare intent, refuse stale decisions and drift, and keep the com
   const change = await request(edit)
   assert.notEqual(change.summary_sha256,stale.summary_sha256)
   assert.equal(change.summary.target.id,id)
+  const preview = await (await owner('/agents/approvals/'+change.id)).text()
+  assert.match(preview,/Policy amount USD\s0\.01 \(1 minor unit\)/)
+  assert.doesNotMatch(preview,/<p>Amount:/)
   assert.equal(change.summary.amount,undefined) // A one-micro increase must never display as a zero charge.
   assert.deepEqual(change.classes.map(c=>[c.class,c.facts.measure]),[['money',1],['external',1]])
   for (const part of [networkId,'Campaign revision 1','Spring & summer','Autumn','Body (current) · "Find a garden centre."',
@@ -131,6 +159,13 @@ test('changes compare intent, refuse stale decisions and drift, and keep the com
     const denied = await decide(row)
     assert.deepEqual([denied.state,denied.code],['refused','approval_evidence_changed'])
   }
+  const stalePage = await (await owner('/agents/approvals/'+stale.id)).text()
+  assert.match(stalePage,/Refused: the facts or policy changed first/)
+  assert.doesNotMatch(stalePage,/Declined/)
+  const outdated = await apply({...edit,idempotency_key:'stale-revision'})
+  assert.deepEqual([outdated.code,outdated.current_revision],['revision_conflict',2])
+  assert.match(outdated.next,/trivet\.campaign\.read/)
+  assert.doesNotMatch(outdated.message+outdated.next,/nothing was sent|resend|expected_revision/i)
   const next = await request({op:'resume',id,idempotency_key:'new-resume'})
   const up = await request({...edit,revision:2,set:{capMicros:50000000},idempotency_key:'new-increase'})
   network.revise(networkId,{creative:{...writes[1].set.creative,body:'Unreviewed'},review:'Private broker note'})
@@ -144,17 +179,34 @@ test('changes compare intent, refuse stale decisions and drift, and keep the com
 })
 
 test('the daily money ceiling is rechecked at execution and lost purchases keep counting',async t=>{
-  const {policy,request,decide,apply,read,writes,restart} = await desk(t)
+  let lookup
+  const {policy,request,decide,apply,read,raw,owner,database,reads,writes,restart} = await desk(t,async req=>{
+    const response = await network.fetch(req)
+    if (!lookup || req.method!=='GET') return response
+    const {campaigns:[match]} = await response.json()
+    return Response.json({campaigns:lookup(match)})
+  })
   const limit = {amount:2501,currency:'USD'}
   const ceiling = {...held,rules:[{id:'default',class:'*',do:'blocked'},hold('money',{seed:'trivet',max:limit,max_per_day:limit}),
     {id:'ads',class:'external',do:'autonomous'},{id:'read',class:'sensitive',do:'autonomous'}]}
   await policy(false,ceiling)
-  for (const patch of [{capMicros:25010001},{currency:'EUR'}]) {
-    assert.equal((await apply({...create(crypto.randomUUID()),campaign:{...campaign,...patch}})).code,'policy_blocked')
-  }
+  const firstBlock = await apply({...create('over-limit'),campaign:{...campaign,capMicros:25010001}})
+  assert.equal(firstBlock.code,'policy_blocked')
+  assert.match(firstBlock.message,/This attempt was refused before execution. Earlier calls may have taken effect/)
+  assert.match(firstBlock.next,/keep its key and arguments.*authorized read.*Do not repeat the action, switch keys or widen policy/)
+  assert.equal((await apply({...create('currency'),campaign:{...campaign,currency:'EUR'}})).code,'policy_blocked')
   const rejected = await request(create('decline'))
   const first = await request(create('only'))
   const later = await request(create('other'))
+  const repeat = await apply(create('only'))
+  assert.deepEqual([repeat.code,repeat.approval.id],['approval_required',first.id])
+  assert.match(repeat.message,/This request is pending/)
+  assert.match(repeat.next,/original idempotency_key.*Current policy still applies/)
+  const waiting = await (await owner('/agents')).text()
+  assert.match(waiting,/Repeated request/)
+  assert.match(waiting,/Waiting for an approver/)
+  assert.doesNotMatch(waiting,/Result sent|Tool returned/)
+  assert.deepEqual(await read({createKey:'over-limit'}),{found:false})
   assert.equal((await decide(rejected,'reject')).state,'rejected')
   assert.equal(writes.length,0)
   network.failNext('create')
@@ -164,11 +216,39 @@ test('the daily money ceiling is rechecked at execution and lost purchases keep 
   assert.deepEqual([denied.state,denied.code],['refused','approval_evidence_changed'])
   assert.equal((await apply(create('another'))).code,'policy_blocked')
   // Admission checks today's ceiling before returning even a saved result.
-  assert.equal((await apply(create('only'))).code,'policy_blocked')
+  const blocked = await raw(create('only'))
+  assert.equal(blocked._meta['com.runeditrun/error'].code,'policy_blocked')
+  assert.equal(receipt(blocked),undefined)
+  assert.equal(blocked.structuredContent,undefined)
+  const refusal = JSON.parse(blocked.content[0].text)
+  assert.deepEqual([refusal.message,refusal.next],[firstBlock.message,firstBlock.next])
+  assert.match(await (await owner('/agents')).text(),/Company policy blocked this call\. Check any earlier request separately/)
   assert.deepEqual(await read({createKey:'other'}),{found:false})
   const pending = (await read({createKey:'only'})).campaign
-  assert.equal(pending.headroomMicros,null)
-  assert.equal((await read({id:pending.id})).resolved,'create')
+  assert.deepEqual([pending.id,pending.pending,pending.capMicros,pending.headroomMicros,reads.length],
+    [writes[0].requestId,'create',25000001,null,0])
+  const id = pending.id
+  for (lookup of [()=>[],c=>[c,c],c=>[{...c,dailyBudgetMicros:0}],c=>[{...c,dailyBudgetMicros:c.capMicros+1}]]) {
+    const bad = await read({id})
+    assert.deepEqual([bad.read,bad.resolved,bad.brokerConfiguration,bad.campaign.pending,bad.campaign.headroomMicros],
+      ['read_failed',null,null,'create',null])
+  }
+  lookup = null
+  const recovered = await read({id}), fresh = await read({id})
+  assert.deepEqual([recovered.resolved,fresh.resolved],['create',null])
+  assert.deepEqual(reads,[...Array(5).fill('/campaigns?requestId='+id),'/campaigns/'+recovered.campaign.networkId])
+  for (const {campaign:c,read,brokerConfiguration:broker} of [recovered,fresh]) {
+    assert.deepEqual([read,c.id,c.pending,c.uncertainty,c.drift,c.capMicros,c.network_state.status,c.network_state.spentMicros],
+      ['complete',id,null,null,[],25000001,'paused',0])
+    assert.deepEqual(broker,{...writes[0].spec,version:'1',as_of:c.network_state.as_of,freshness:'current',differences:[]})
+  }
+  const db = await database()
+  const usage = await db.prepare("SELECT classes FROM agent_door_usage WHERE json_extract(classes,'$[0].class')='money'").all()
+  assert.deepEqual(usage.results.map(row=>JSON.parse(row.classes)),[first.classes])
+  const saved = JSON.parse(await db.prepare('SELECT result FROM agent_door_approvals WHERE id=?').bind(first.id).first('result'))
+  assert.deepEqual([saved.receipt.approval_id,saved.receipt.decision_id,saved.result.state,saved.result.campaign.id],
+    [first.id,first.decision_id,'unknown',id])
+  assert.match(saved.result.detail,/503/)
   assert.equal((await apply(create('after-confirmation'))).code,'policy_blocked')
   assert.equal(writes.length,1)
 })
@@ -189,6 +269,7 @@ test('review follows execution, while invalid addresses and a broker refusal giv
   const refused = await raw({...create('refused'),campaign:{...campaign,creative:{...campaign.creative,headline:'Guaranteed results'}}})
   assert.equal(refused._meta['com.runeditrun/error'].code,'network_refused')
   assert.equal(receipt(refused),undefined)
+  assert.doesNotMatch(refused.content[0].text,/nothing changed/i)
   assert.deepEqual(await read({createKey:'refused'}),{found:false})
   const result = await raw(create('review'))
   assert.equal(disposition(result),'review')
@@ -197,6 +278,9 @@ test('review follows execution, while invalid addresses and a broker refusal giv
   const {reviews} = await (await owner('/agents/api/reviews')).json()
   assert.equal(reviews.length,1)
   assert.equal(reviews[0].id,result._meta['com.runeditrun/review'].id)
+  const dashboard = await (await owner('/agents')).text()
+  checkAmounts(dashboard)
+  assert.match(dashboard,/Tool returned a result for review/)
   assert.ok(items(reviews[0]).includes(campaign.creative.body))
   assert.match(items(reviews[0]),/Requested delivery · paused/)
   assert.deepEqual((await (await owner('/agents/api/approvals')).json()).approvals,[])
@@ -247,6 +331,27 @@ test('Business Stop survives restart with a pending campaign',async t=>{
   await restart()
   assert.equal((await apply(create('stop'))).code,'unauthenticated')
   assert.equal((await decide(pending)).state,'refused')
+  assert.deepEqual(writes,[])
+})
+
+test('a stale approval and a decline remain distinct after a policy revision',async t=>{
+  const {policy,request,owner,decide,writes} = await desk(t)
+  await policy(false,held)
+  const euro = await request({...create('euro'),campaign:{...campaign,currency:'EUR'}})
+  const undeclared = await (await owner('/agents/approvals/'+euro.id)).text()
+  assert.ok(undeclared.includes('Recorded value 2501 (EUR, unit unknown)'))
+  assert.ok(undeclared.includes('Amount: Recorded value 25 (EUR, unit unknown)'))
+  assert.doesNotMatch(undeclared,/Policy amount EUR/)
+  const second = await request(create('separate'))
+  await policy(false,held)
+  const stale = await decide(euro)
+  assert.deepEqual([stale.state,stale.code],['refused','approval_evidence_changed'])
+  assert.equal((await decide(second,'reject')).state,'rejected')
+  const activity = await (await owner('/agents')).text()
+  const linked = row=>activity.split('href="/agents/approvals/'+row.id+'"').slice(1).map(s=>s.split('</li>')[0])
+  assert.ok(linked(euro).some(text=>text.includes('Refused: the facts or policy changed first')))
+  assert.ok(linked(second).some(text=>text.includes('Declined')))
+  assert.doesNotMatch(activity,/Waiting for an approver|Waiting for approval|data-approval-id=/)
   assert.deepEqual(writes,[])
 })
 

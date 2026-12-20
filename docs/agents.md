@@ -111,7 +111,15 @@ For a hold, use the [private campaign review](campaigns.md#inspect-a-purchase-or
 
 For a connected campaign, read `{id}`, check the broker, currency, spend, drift and pending work, then read the UTC window. Follow [campaign pages](campaigns.md#read-back) through the last cursor. Compare the evidence with the actual company budget. A decision records reasoning only. To pause delivery separately, call `trivet.campaign.apply` with `op:"pause"`, the ID and a fresh idempotency key, then verify `network_state.status` with a new read. For a budget adjustment send `op:"change"` with the current revision and only the intended fields in `set`. Verify the new revision, cap and remaining spend before reallocating anything.
 
-Keep the same identity and original key across interruptions. If a create response is lost, use `trivet.campaign.read` with `createKey` alone, then read the returned ID. Missing evidence cannot establish that no purchase occurred. If authority expires, resume only with current authority for the same scope. Do not replace a revoked grant.
+After a missing reply, [reconcile with reads](campaigns.md#reconcile-a-missing-purchase-reply). Keep the original agent, sponsor and arguments. Use `campaigns:read` and `trivet.campaign.read` with the original `createKey` alone, then the local `id` alone twice. Preserve the full exposure until independently confirmed. Do not buy again, widen policy or replace a withdrawn grant. Follow [v0.1.20 reversal and return](campaigns.md#reverse-and-return-with-v0120) before switching builds.
+
+### Maintaining the v0.1.20 display
+
+[Base #975 and #976](https://github.com/runeditrun/base/tree/7633a7a04a52444420e7dcc7b8c3ff957c2133d9/modules/agent-door) supply `modules/agent-door/pages.ts`, `modules/agent-door/page-words.ts` and `modules/agent-door/answers.ts` unchanged under `src/`. Only the pure `approvalState` helper from `modules/agent-door/approvals.ts` accompanies them for linked activity. Keep this edition's approval API, execution, replay and CLI. The four adaptations in `base-copies.json` retain the whole-copy baseline `3964f76b29405d0099b0c2f28637044201cf0b04`. Check explicit Trivet refusal messages and next steps as well as the shared table.
+
+Only `trivet.campaign.apply` declares USD units. From `832c68d` through `20cc4b8`, `d983b25` and `7aa0f31`, `src/trivet/adbuy/spec.ts` and `tools.ts` count the cap or increase in cents rounded up. The summary in `tools.ts`, later `review.ts`, records dollars when present. USD has two fraction digits. Keep other units undeclared. Preserve the saved summary text and request digest.
+
+Retain the built `dist/server` from `8b5fbd67f21084091f7457539d3c0ba09fb33956` outside the checkout. Build the candidate and run `TRIVET_PARENT_19=/path/to/retained/server node --test tests/campaign-review.test.mjs tests/campaign-observation.test.mjs tests/approval-reversal.mjs` for the synthetic broker and retained-store journeys.
 
 ## Prepare and check campaign work
 
