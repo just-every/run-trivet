@@ -1,4 +1,5 @@
 import { accountId } from '../account.ts'
+export { writeRows } from '../csv.ts'
 
 // Canonical CSV headers (case-sensitive, in any order). Cells may be blank.
 // Contact ID,Deal ID,Receipt ID,Click ID,Campaign ID,Account ID,Interaction date,Qualified date,Won date,Payment date,Booked,Amount,Currency
@@ -78,11 +79,6 @@ export function removeRows(grid: string[][], target: ErasureTarget): string[][] 
   const id = target.id.trim()
   if (!id) return grid
   return grid.filter((cells, index) => index === 0 || !indexes.some(column => cells[column]?.trim() === id))
-}
-
-export function writeRows(grid: string[][]): string {
-  return grid.map(cells => cells.map(cell => !cell || /[",\r\n]/.test(cell) ? '"' + cell.replaceAll('"', '""') + '"' : cell)
-    .join(',')).join('\r\n')
 }
 
 export function day(value: string): number {

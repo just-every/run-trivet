@@ -26,3 +26,8 @@ export function parseCsv(text: string): string[][] {
   finish()
   return rows
 }
+
+export function writeRows(grid: string[][]): string {
+  return grid.map(cells => cells.map(cell => !cell || /[",\r\n]/.test(cell) ? '"' + cell.replaceAll('"', '""') + '"' : cell)
+    .join(',')).join('\r\n')
+}

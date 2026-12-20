@@ -1,6 +1,9 @@
 import { accountId } from './account.ts'
 import type { Submission } from './model.ts'
 
+export const csvLimit = 350000
+export const reviewLimit = 1000
+
 function date(value: string) {
   return /^\d{4}-\d\d-\d\d$/.test(value) && Number.isFinite(Date.parse(value)) &&
     new Date(value).toISOString().slice(0, 10) === value
@@ -28,7 +31,7 @@ export function submission(values: Record<string, unknown>): Submission {
   try { new Intl.DateTimeFormat('en', { timeZone }) } catch { throw Error('Use an IANA time zone such as America/New_York.') }
   if (!Number.isSafeInteger(windowDays) || windowDays < 1 || windowDays > 3650) throw Error('Choose an attribution window of 1 to 3650 days.')
   if (!Number.isSafeInteger(controlMicros) || controlMicros < 0 || typeof values.controlMicros !== 'number') throw Error('Supply the account spend total.')
-  const historyCsv = field('historyCsv', 350000), evidenceCsv = field('evidenceCsv', 350000)
+  const historyCsv = field('historyCsv', csvLimit), evidenceCsv = field('evidenceCsv', csvLimit)
   const qualification = field('qualification', 300)
   return { account, month, timeZone, currency, windowDays, qualification, extracted, asOf, controlMicros, historyCsv, evidenceCsv }
 }

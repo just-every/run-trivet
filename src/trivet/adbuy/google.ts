@@ -1,5 +1,8 @@
 import type { Bindings } from '../../auth.server'
 import { ToolRefusal, type ToolContext } from '../../modules/agent-door/index.ts'
+import { csvLimit, reviewLimit } from '../period.ts'
+import type { Period } from '../model.ts'
+import { writeRows } from '../csv.ts'
 import { reconcileCosts } from '../history/rollup.ts'
 
 const version = 'v26'
@@ -31,10 +34,51 @@ async function authority(ctx: ToolContext) {
 
 interface Row {
   customer: {id: string; currencyCode: string; timeZone: string}
-  campaign: {id: string; status: string; resourceName: string}
-  metrics: {costMicros: string}
+  campaign: {id: string; status: string; resourceName: string; name?: unknown}
+  metrics: {costMicros: string; clicks?: unknown; impressions?: unknown; conversions?: unknown}
 }
 interface Page {results: Row[]; totalResultsCount: string; nextPageToken?: string}
+
+interface Campaign {
+  id: string
+  status: string
+  costMicros: string
+  name?: string
+  clicks?: string
+  impressions?: string
+  conversions?: number
+}
+
+// Google reports conversions as doubles. Expand small fractions for the decimal-only importer.
+function conversionCell(value?: number) {
+  if (value === undefined) return ''
+  const [digits, exponent] = String(Math.abs(value)).split('e-')
+  if (!exponent) return String(value)
+  return (value < 0 ? '-' : '') + '0.' + '0'.repeat(Number(exponent)-1) + digits.replace('.', '')
+}
+
+// The decision importer accepts decimal units in CSV and a safe integer control.
+// Never pass a prefix of a month or round micros through floating point.
+function comparisonFields(period: Pick<Period,'account'|'month'|'currency'|'timeZone'|'extracted'>,
+  campaigns: Campaign[], control: bigint, spend: bigint) {
+  const comparisonReasons: string[] = []
+  if (control !== spend) comparisonReasons.push('control_difference')
+  if (control > Number.MAX_SAFE_INTEGER || spend > Number.MAX_SAFE_INTEGER) comparisonReasons.push('unsafe_micros')
+  if (campaigns.length > reviewLimit) comparisonReasons.push('review_campaign_limit')
+  if (period.extracted > new Date().toISOString().slice(0,10)) comparisonReasons.push('extraction_ahead_of_utc')
+  if (comparisonReasons.length) return {comparisonReasons}
+
+  const historyCsv = writeRows([
+    ['Campaign ID','Campaign','Cost','Clicks','Impressions','Conversions','Campaign status','Customer ID','Month','Currency','Time zone','Extraction date'],
+    ...campaigns.map(({id,name,costMicros,clicks,impressions,conversions,status}) => {
+      const digits = costMicros.padStart(7,'0')
+      return [id, name ?? '', digits.slice(0,-6) + '.' + digits.slice(-6), clicks ?? '', impressions ?? '',
+        conversionCell(conversions), status, period.account, period.month, period.currency, period.timeZone, period.extracted]
+    }),
+  ])
+  if (historyCsv.length > csvLimit) return {comparisonReasons:['history_csv_limit']}
+  return {comparisonReasons, comparison:{...period, controlMicros:Number(control), historyCsv}}
+}
 
 export async function googleMonth(env: Bindings, ctx: ToolContext, account: string, month: string) {
   const login = env.TRIVET_GOOGLE_LOGIN_CUSTOMER_ID
@@ -97,9 +141,11 @@ export async function googleMonth(env: Bindings, ctx: ToolContext, account: stri
     phase = 'control'
     const controlMicros = cost(await customer(`SELECT ${customerFields}, metrics.cost_micros FROM customer ${period}`))
     phase = 'campaigns'
-    const query = `SELECT ${customerFields}, campaign.resource_name, campaign.id, campaign.status, metrics.cost_micros FROM campaign ${period} ` +
+    const query = `SELECT ${customerFields}, campaign.resource_name, campaign.id, campaign.status, campaign.name, ` +
+      `metrics.clicks, metrics.impressions, metrics.conversions, metrics.cost_micros FROM campaign ${period} ` +
       "AND campaign.status IN ('ENABLED', 'PAUSED', 'REMOVED') ORDER BY campaign.id"
-    const campaigns = []
+    const campaigns: Campaign[] = []
+    const unavailable = {name:0, clicks:0, impressions:0, conversions:0}
     const ids = new Set<string>(), tokens = new Set<string>()
     let token: string | undefined, count: string | undefined
     do {
@@ -112,7 +158,22 @@ export async function googleMonth(env: Bindings, ctx: ToolContext, account: stri
         if (id === '0' || ids.has(id) || resourceName !== `customers/${account}/campaigns/${id}` ||
             !['ENABLED','PAUSED','REMOVED'].includes(status)) throw new ReadFailure('invalid_campaign')
         ids.add(id)
-        campaigns.push({id, status, costMicros:cost(row)})
+        const campaign: Campaign = {id, status, costMicros:cost(row)}
+        const {name} = row.campaign
+        if (typeof name === 'string' && name.trim() && !/^(--|—|n\/a)$/i.test(name.trim()) &&
+            !name.includes('\0') && !name.includes(access.trim()) && !name.includes(developer.trim()) && !tokens.has(name)) campaign.name = name
+        else unavailable.name++
+        for (const field of ['clicks','impressions'] as const) {
+          const value = row.metrics[field]
+          if (typeof value === 'string' && /^(0|[1-9]\d{0,15})$/.test(value) && Number.isSafeInteger(Number(value)))
+            campaign[field] = value
+          else unavailable[field]++
+        }
+        const conversions = row.metrics.conversions
+        if (typeof conversions === 'number' && Math.abs(conversions) <= Number.MAX_SAFE_INTEGER)
+          campaign.conversions = conversions
+        else unavailable.conversions++
+        campaigns.push(campaign)
       }
       pages++
       token = page.nextPageToken
@@ -125,7 +186,8 @@ export async function googleMonth(env: Bindings, ctx: ToolContext, account: stri
     if (String(ids.size) !== count) throw new ReadFailure('missing_rows')
     await check()
     const {spend, variance} = reconcileCosts(BigInt(controlMicros), campaigns.map(row => BigInt(row.costMicros)))
-    return {...source, currency, timeZone, extracted, asOf:new Date().toISOString(), pages, campaigns,
+    return {...source, currency, timeZone, extracted, asOf:new Date().toISOString(), pages, campaigns, unavailable,
+      ...comparisonFields({account, month, currency, timeZone, extracted}, campaigns, BigInt(controlMicros), spend),
       controlMicros, spendMicros:String(spend), varianceMicros:String(variance),
       status:variance ? 'partial' : 'complete', reasons:variance ? ['control_difference'] : []}
   } catch (error) {
