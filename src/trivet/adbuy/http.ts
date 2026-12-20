@@ -34,8 +34,11 @@ const observedCreative = {...creativeSchema, properties: {...creativeSchema.prop
 function inspection(value: unknown, base: URL, token: string) {
   const raw = row(value)
   const c = campaign(raw)
-  if (c.version.length > 256 || c.id.length > 256 || (c.review?.length ?? 0) > 4000
+  if (!c.version.trim() || !c.id.trim() || c.version.length > 256 || c.id.length > 256 || (c.review?.length ?? 0) > 4000
     || (raw.review != null && typeof raw.review !== 'string')) malformed()
+  // A request lookup can settle a lost create. Validate the budget before
+  // accepting that evidence or exposing headroom.
+  if (c.dailyBudgetMicros < 1 || c.dailyBudgetMicros > c.capMicros) malformed()
   if (!validateSchema(observedCreative, c.creative) || !validateSchema(audienceSchema, c.audience)
     || !validateSchema(campaignSchema.properties.name, c.name)
     || !publicUrl(c.creative.destination) || (c.creative.imageUrl && !publicUrl(c.creative.imageUrl))

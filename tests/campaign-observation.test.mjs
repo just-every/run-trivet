@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import network from './ad-network.mjs'
 import { campaignWorker, Response } from './campaign-worker.mjs'
-import { campaign, create, desk, tagged } from './campaign-review.mjs'
+import { campaign, create, desk, held, hold, tagged } from './campaign-review.mjs'
 
 test('only an ID read compares the exact GET configuration with saved intent',async t=>{
   const {apply,read,call,writes,reads} = await desk(t)
@@ -44,6 +44,30 @@ test('only an ID read compares the exact GET configuration with saved intent',as
   assert.deepEqual([local.revision,local.creative,local.audience,local.drift],[1,creative,audience,['startDate','endDate','audience','creative']])
   assert.deepEqual(reads,Array(4).fill('/campaigns/'+networkId))
   assert.equal(writes.length,1)
+})
+
+test('collecting a held read checks the broker again and never substitutes the approved snapshot',async t=>{
+  const {apply,rpc,policy,get,decide,reads,writes} = await desk(t)
+  const {id,networkId,creative} = (await apply(create('held-read'))).campaign
+  await policy(false,{...held,rules:[...held.rules,hold('sensitive')]})
+  const read = (requestState,args={id}) => rpc('campaigns:read','tools/call',
+    {name:'trivet.campaign.read',arguments:args,requestState})
+  const pending = await read()
+  const approval = pending._meta['com.runeditrun/error'].approval
+  assert.ok(pending.requestState)
+  assert.deepEqual(reads,[])
+  assert.equal((await decide(await get(approval.id))).state,'executed')
+  assert.equal(reads.length,1)
+  network.revise(networkId,{creative:{...creative,body:'A later offer'}})
+  const wrong = await read(pending.requestState,{createKey:'held-read'})
+  assert.equal(wrong._meta['com.runeditrun/error'].code,'invalid_arguments')
+  const fresh = (await read(pending.requestState)).structuredContent
+  assert.equal(fresh.brokerConfiguration.creative.body,'A later offer')
+  assert.deepEqual(fresh.brokerConfiguration.differences,['creative.body'])
+  network.revise(networkId,{creative:{...creative,body:null}})
+  const failed = (await read(pending.requestState)).structuredContent
+  assert.deepEqual([failed.read,failed.brokerConfiguration],['read_failed',null])
+  assert.deepEqual([reads.length,writes.length],[3,1])
 })
 
 test('a full audience and expanded tagged URL survive intact, without broker metadata',async t=>{
@@ -125,7 +149,8 @@ test('failed and contested GETs withhold configuration, Stop and changed authori
     {creative:{...original.creative,imageUrl:'https://example.invalid/?sig=withheld'}},
     {creative:{...original.creative,destination:'https://withheld@example.invalid/'}},
     {audience:{locations:['US'],route:'withheld'}},{audience:{locations:['US'],keywords:Array(201).fill('withheld')}},
-    {startDate:42},{endDate:'2027-02-30'},
+    {startDate:42},{endDate:'2027-02-30'},{version:'9'.repeat(257)},{version:' '},
+    {dailyBudgetMicros:0},{dailyBudgetMicros:original.capMicros+1},
   ]) await failed(Response.json({campaign:{...original,version:'9',...fields}}),'network_unavailable')
   await failed(Response.json({error:{message:'withheld'}},{status:403}),'network_refused')
   await failed(Response.json({},{status:503}),'network_unavailable')

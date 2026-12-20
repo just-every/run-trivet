@@ -125,7 +125,7 @@
       "executable": false
     },
     "docs/campaigns.md": {
-      "sha256": "968c2fb29573b69e72336ae17417ae7eca782845949b250f2163a8868db04d0d",
+      "sha256": "a3f2988c98e78529ffd92be23d1be2a4af4204a11d1422de690901bb37adad32",
       "executable": false
     },
     "docs/change.md": {
@@ -2201,7 +2201,7 @@
       "executable": false
     },
     "src/trivet/adbuy/http.ts": {
-      "sha256": "f6591aebd4181f0ae3d3700b5fb8a0a8434f5487079b8b84fadf0626bef60593",
+      "sha256": "94c4036e8f26451896029cbad719afe85b20025b23f3444ea88f320df21b27cf",
       "executable": false
     },
     "src/trivet/adbuy/network.ts": {
@@ -2229,7 +2229,7 @@
       "executable": false
     },
     "src/trivet/adbuy/tools.ts": {
-      "sha256": "036725e08964fc305aa75db3fffc3f80afc99fd77b78ac6c225648b09a34e72a",
+      "sha256": "97b89adb89b754b8409e0f7690cb58e1a57f51569f9dde9cdd78a680f3bfc888",
       "executable": false
     },
     "src/trivet/agent.ts": {
@@ -2581,7 +2581,7 @@
       "executable": false
     },
     "tests/campaign-observation.test.mjs": {
-      "sha256": "08ebfd1f06c6a3d88107ab5815845fddaabd6578e6a7143cd43df226d35e3015",
+      "sha256": "174cf5da222564da4eb8d9ba09ef29ffe4377e51bad1c06e3fc1e7ce51a43d04",
       "executable": false
     },
     "tests/campaign-reversal.mjs": {
