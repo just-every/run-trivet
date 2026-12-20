@@ -90,7 +90,7 @@ function summary(i: Intent) {
 
 /** Run one network write, recording the answer. An unusable answer leaves the outcome pending. */
 async function write(ctx: ToolContext, row: Pick<Campaign, 'id' | 'observed'>, op: string, send: () => Promise<NetworkCampaign>,
-  intended: {spec?: CampaignSpec; status?: DesiredStatus; revision?: number; change?: PendingChange}) {
+  intended: {spec?: CampaignSpec; status?: DesiredStatus; change?: PendingChange}) {
   const at = new Date(ctx.now()).toISOString()
   try {
     const observed = await send()
@@ -125,13 +125,12 @@ async function apply(i: Intent, ctx: ToolContext) {
   const {row, network} = i
   if (!row.networkId) throw new ToolRefusal('campaign_unconfirmed', 'The network has not confirmed this campaign yet; nothing was sent.',
     {next: 'Read the campaign with trivet.campaign.read {id} to reconcile it first.'})
-  const revision = row.revision + 1
   if (i.op === 'change') {
     const current = await network.read(row.networkId).catch(error => { throw unavailable(error) })
     if (i.next.capMicros < current.spentMicros) throw new ToolRefusal('cap_below_spend',
       `The campaign has spent ${i.next.currency} ${decimal(current.spentMicros, i.next.currency)}, more than the new cap; nothing was sent.`, {field: 'set.capMicros'})
     return write(ctx, row, 'change', () => network.update(row.networkId!, requestId, current.version, i.set),
-      {spec: i.next, revision, change: {expectedVersion: current.version, set: i.set}})
+      {spec: i.next, change: {expectedVersion: current.version, set: i.set}})
   }
   if (i.op === 'resume') {
     const current = await network.read(row.networkId).catch(error => { throw unavailable(error) })
@@ -212,8 +211,8 @@ export function campaignTools(env: Bindings) {
     }},
     outputSchema: {type: 'object'}, untrusted: true,
     async classify(args, ctx, completed) {
-      // An exact replay collects the original receipt after the change consumed its revision.
-      if (completed && args.op === 'change') {
+      // A completed call only collects its receipt, even after a later Stop or revision.
+      if (completed && args.op !== 'create') {
         permit(ctx.person)
         connected(env)
         await campaign(ctx, args.id)

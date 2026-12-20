@@ -57,38 +57,53 @@ export async function observe(db: D1Database, id: string, observed: NetworkCampa
   intent: { spec?: CampaignSpec; status?: DesiredStatus; revision?: number; pending?: string } = {},
   beforeRead?: Campaign) {
   if (intent.status && !beforeRead) {
-    // A read may have confirmed a change while the status acknowledgement was in flight.
-    // Advance the stored revision and carry forward only evidence still pending at commit.
+    // Decide at commit, since Stop or a change readback may have landed during the request.
+    // Only Stop can supersede a pending Stop. Nothing supersedes a confirmed Stop.
     const result = await db.prepare(`UPDATE trivet_campaigns SET status=?, revision=revision+1,
       observed=json_set(?, '$.pendingChange', json_extract(observed, '$.pendingChange')),
       pending=CASE WHEN json_extract(observed, '$.pendingChange') IS NOT NULL THEN 'change' END,
-      observed_at=?, updated=? WHERE id=?`)
-      .bind(intent.status, JSON.stringify(observed), at, at, id).run()
+      observed_at=?, updated=? WHERE id=? AND status!='stopped' AND (pending IS NOT 'stop' OR ?='stopped')`)
+      .bind(intent.status, JSON.stringify(observed), at, at, id, intent.status).run()
+    return result.meta.changes > 0
+  }
+
+  if (intent.spec && !beforeRead) {
+    // A PATCH can have applied before Stop. Commit the spec once, keeping Stop's
+    // observation (or its pending evidence) instead of the earlier PATCH snapshot.
+    const stopping = "status='stopped' OR pending IS 'stop'"
+    const result = await db.prepare(`UPDATE trivet_campaigns SET spec=?, revision=revision+1,
+      observed=CASE WHEN ${stopping} THEN observed ELSE ? END,
+      observed_at=CASE WHEN ${stopping} THEN observed_at ELSE ? END,
+      pending=CASE WHEN pending='stop' THEN pending END, updated=max(updated,?) WHERE id=?`)
+      .bind(JSON.stringify(intent.spec), JSON.stringify(observed), at, at, id).run()
     return result.meta.changes > 0
   }
 
   const previous = beforeRead?.observed
-  const pendingChange = intent.spec ? undefined : previous?.pendingChange
-  const pending = intent.pending ?? (pendingChange ? 'change' : null)
   const snapshot = {
-    ...observed, pendingChange,
+    ...observed,
     ...(intent.pending && intent.pending !== 'change' && previous
       ? {beforeStatusVersion: previous.beforeStatusVersion ?? previous.version} : {}),
   }
-  // A read in flight must not resolve the same write twice or overwrite a newer intent.
-  const result = await db.prepare(`UPDATE trivet_campaigns SET network_id=?, observed=?, observed_at=?, pending=?,
+  // A lost PATCH can add evidence during Stop readback without changing the revision
+  // or pending operation. Carry the stored evidence until a matching read commits it.
+  const change = intent.spec ? 'NULL' : "json_extract(observed, '$.pendingChange')"
+  const result = await db.prepare(`UPDATE trivet_campaigns SET network_id=?,
+    observed=json_set(?, '$.pendingChange', ${change}), observed_at=?,
+    pending=coalesce(?, CASE WHEN ${change} IS NOT NULL THEN 'change' END),
     spec=coalesce(?,spec), status=coalesce(?,status), revision=coalesce(?,revision), updated=? WHERE id=?
     ${beforeRead ? 'AND revision=? AND pending IS ?' : ''}`)
-    .bind(observed.id, JSON.stringify(snapshot), at, pending, intent.spec ? JSON.stringify(intent.spec) : null,
+    .bind(observed.id, JSON.stringify(snapshot), at, intent.pending ?? null, intent.spec ? JSON.stringify(intent.spec) : null,
       intent.status ?? null, intent.revision ?? null, at, id, ...(beforeRead ? [beforeRead.revision, beforeRead.pending] : [])).run()
   return result.meta.changes > 0
 }
 
 export async function markPending(db: D1Database, id: string, op: string, at: string, evidence: PendingEvidence) {
-  // A concurrent read may already have seen the write while its acknowledgement was in flight.
-  await db.prepare(`UPDATE trivet_campaigns SET pending=?, updated=?,
-    observed=json_patch(observed,?) WHERE id=?`)
-    .bind(op, at, JSON.stringify(evidence), id).run()
+  // A lost change still needs readback after Stop. A late pause or resume does not.
+  await db.prepare(`UPDATE trivet_campaigns SET pending=CASE WHEN pending='stop' THEN pending ELSE ? END,
+    updated=max(updated,?), observed=json_patch(observed,?) WHERE id=?
+    AND (?='change' OR (status!='stopped' AND pending IS NOT 'stop'))`)
+    .bind(op, at, JSON.stringify(evidence), id, op).run()
 }
 
 /** What an agent reads: Trivet's intent, the network's last answer and where they differ. */

@@ -17,7 +17,7 @@ import { paired, person } from './paired.mjs'
 
 // The only fake is the ad network, served over loopback HTTP as a real broker would be.
 async function serve() {
-  const patches = [], snapshots = [], statusReplies = []
+  const patches = [], snapshots = [], statuses = [], replies = {POST:[],PATCH:[],GET:[]}
   const server = createServer(async (req,res) => {
     const chunks = []
     for await (const chunk of req) chunks.push(chunk)
@@ -31,12 +31,23 @@ async function serve() {
       return res.end(JSON.stringify({campaign:snapshots.shift()}))
     }
     const answer = await network.fetch(new Request('http://'+req.headers.host+req.url,{method:req.method,headers:req.headers,body}))
-    if (req.url.endsWith('/status') && statusReplies.length) await statusReplies.shift()()
+    if (req.url.endsWith('/status')) statuses.push(JSON.parse(body).status)
+    if (replies[req.method]?.length) await replies[req.method].shift()()
     res.writeHead(answer.status,Object.fromEntries(answer.headers))
     res.end(Buffer.from(await answer.arrayBuffer()))
   })
   await new Promise(done => server.listen(0,'127.0.0.1',done))
-  return {server,patches,snapshots,statusReplies}
+  return {server,patches,snapshots,statuses,replies}
+}
+
+// Hold only the answer, after the broker has processed the request.
+function holdReply(queue) {
+  const sent = Promise.withResolvers(), release = Promise.withResolvers()
+  queue.push(()=>{ sent.resolve(); return release.promise })
+  return {
+    async reached(call) { assert.equal(await Promise.race([sent.promise,call]),undefined,'request did not reach the network') },
+    release:release.resolve,
+  }
 }
 
 const campaign = {
@@ -49,7 +60,7 @@ const moneyHeld = {schema:'rer-agent-policy/1',catalogue:CATALOGUE,spend:{none:t
 
 test('an agent buys, changes, reads back and stops paid campaigns under the owner’s approval and hard cap',async t=>{
   const path = await mkdtemp(join(tmpdir(),'trivet-adbuy-'))
-  const {server,patches,snapshots,statusReplies} = await serve()
+  const {server,patches,snapshots,statuses,replies} = await serve()
   const keys = await ownerKeys(process.cwd(),{},person)
   const claim = setup.steps.find(s=>s.type==='owner-claim')
   const bindings = ownerBindings(keys,{claim,native:{},email:person.email})
@@ -232,14 +243,13 @@ test('an agent buys, changes, reads back and stops paid campaigns under the owne
     network.failNext('change')
     const lost = await apply(down)
     assert.equal(lost.state,'unknown')
-    const sent = Promise.withResolvers(), release = Promise.withResolvers()
-    statusReplies.push(()=>{ sent.resolve(); return release.promise })
+    const gate = holdReply(replies.POST)
     const pausing = apply({op:'pause',id})
     try {
-      assert.equal(await Promise.race([sent.promise,pausing]),undefined,'pause did not reach the network')
+      await gate.reached(pausing)
       const confirmed = await read({id})
       assert.deepEqual([confirmed.resolved,confirmed.campaign.revision],['change',2])
-    } finally { release.resolve() }
+    } finally { gate.release() }
     const {campaign:paused} = await pausing
     assert.deepEqual([paused.status,paused.revision,paused.pending,paused.pendingChange,paused.headroomMicros],
       ['paused',3,null,null,173876544])
@@ -249,6 +259,108 @@ test('an agent buys, changes, reads back and stops paid campaigns under the owne
     assert.deepEqual([reopened.resolved,reopened.campaign.revision,reopened.campaign.headroomMicros],[null,3,173876544])
     assert.deepEqual(await apply(down),lost)
     assert.equal(patches.length,count+1)
+  })
+
+  for (const op of ['pause','resume']) for (const lost of [false,true]) {
+    await t.test(`Stop survives a late ${op} ${lost ? 'failure' : 'success'} and exact retries`,async()=>{
+      const key = `stop-${op}-${lost}`
+      const {id,networkId} = (await apply({op:'create',launch:op==='pause',campaign:{...campaign,key}})).campaign
+      const count = statuses.length, changes = patches.length
+      const earlier = {op,id,idempotency_key:key+'-earlier'}
+      const stop = {op:'stop',id,idempotency_key:key+'-stop'}
+      const down = {op:'change',id,revision:1,set:{capMicros:211000000},idempotency_key:key+'-down'}
+      network.deliver(networkId,'2027-03-01',{spendMicros:37123456})
+      let reduction
+      if (lost) {
+        network.failNext('change')
+        reduction = await apply(down)
+        assert.equal(reduction.state,'unknown')
+        network.failNext('status')
+      }
+      const gate = holdReply(replies.POST)
+      const pending = apply(earlier)
+      let stopped
+      try {
+        await gate.reached(pending)
+        assert.equal(network.campaign(networkId).status,op==='pause'?'paused':'active')
+        network.deliver(networkId,'2027-03-02',{spendMicros:2000000})
+        stopped = await apply(stop)
+        assert.equal(stopped.state,'applied')
+      } finally { gate.release() }
+      const late = await pending, c = stopped.campaign, actual = network.campaign(networkId)
+      assert.equal(late.state,lost?'unknown':'applied')
+      assert.deepEqual(late.campaign,c)
+      assert.deepEqual([c.status,c.revision,c.network_state.status,c.network_state.version,c.network_state.spentMicros,c.network_state.capMicros],
+        ['stopped',2,'stopped',actual.version,39123456,actual.capMicros])
+      assert.equal(actual.status,'stopped')
+      assert.deepEqual([c.pending,c.pendingChange,c.capMicros,c.headroomMicros],
+        [lost?'change':null,lost?{expectedVersion:'1',set:down.set}:null,300000000,lost?null:260876544])
+      await proxy.dispose()
+      proxy = await openStore()
+      assert.deepEqual((await read({})).campaigns.find(row=>row.id===id),c)
+      const fresh = await read({id})
+      assert.deepEqual([fresh.resolved,fresh.campaign.revision],[lost?'change':null,lost?3:2])
+      const {resolved,campaign:again} = await read({id})
+      assert.deepEqual([resolved,again.status,again.revision,again.pending,again.pendingChange,again.capMicros,again.headroomMicros,again.drift],
+        [null,'stopped',fresh.campaign.revision,null,null,actual.capMicros,actual.capMicros-actual.spentMicros,[]])
+      assert.deepEqual(await apply(earlier),late)
+      assert.deepEqual(await apply(stop),stopped)
+      if (lost) assert.deepEqual(await apply(down),reduction)
+      assert.equal((await apply({...earlier,op:'stop'})).code,'idempotency_conflict')
+      assert.equal((await call('campaigns:read','campaign.apply',earlier)).code,'insufficient_scope')
+      assert.equal((await apply({op,id})).code,'campaign_stopped')
+      assert.deepEqual(statuses.slice(count),[op==='pause'?'paused':'active','stopped'])
+      assert.equal(patches.length,changes+Number(lost))
+    })
+  }
+
+  await t.test('a cap acknowledgement after Stop commits the limit without replacing the stopped observation',async()=>{
+    const {id,networkId} = (await apply({op:'create',launch:true,campaign:{...campaign,key:'stop-cap'}})).campaign
+    const count = patches.length
+    const down = {op:'change',id,revision:1,set:{capMicros:211000000},idempotency_key:'stop-cap-down'}
+    const gate = holdReply(replies.PATCH)
+    const changing = apply(down)
+    let stopped
+    try {
+      await gate.reached(changing)
+      network.deliver(networkId,'2027-03-01',{spendMicros:39123456})
+      stopped = (await apply({op:'stop',id})).campaign
+      assert.deepEqual([stopped.status,stopped.revision,stopped.headroomMicros],['stopped',2,null])
+    } finally { gate.release() }
+    const result = await changing, c = result.campaign
+    assert.deepEqual(c.network_state,stopped.network_state)
+    assert.deepEqual([c.status,c.revision,c.capMicros,c.headroomMicros,c.pending,c.drift],['stopped',3,211000000,171876544,null,[]])
+    assert.deepEqual(await apply(down),result)
+    assert.equal(patches.length,count+1)
+  })
+
+  await t.test('Stop readback keeps evidence of a cap reply lost during the read',async()=>{
+    const {id} = (await apply({op:'create',launch:true,campaign:{...campaign,key:'stop-read'}})).campaign
+    const down = {op:'change',id,revision:1,set:{capMicros:211000000},idempotency_key:'stop-read-down'}
+    const stop = {op:'stop',id,idempotency_key:'stop-read-stop'}
+    const patch = holdReply(replies.PATCH)
+    network.failNext('change')
+    const changing = apply(down)
+    let get, reading, lostStop, lostChange
+    try {
+      await patch.reached(changing)
+      network.failNext('status')
+      lostStop = await apply(stop)
+      assert.equal(lostStop.campaign.pending,'stop')
+      get = holdReply(replies.GET)
+      reading = read({id})
+      await get.reached(reading)
+      patch.release()
+      lostChange = await changing
+      assert.deepEqual([lostChange.state,lostChange.campaign.pending],['unknown','stop'])
+    } finally { patch.release(); get?.release() }
+    const {resolved,campaign:c} = await reading
+    assert.deepEqual([resolved,c.status,c.revision,c.pending,c.pendingChange,c.headroomMicros],
+      ['stop','stopped',2,'change',{expectedVersion:'1',set:down.set},null])
+    const fresh = await read({id})
+    assert.deepEqual([fresh.resolved,fresh.campaign.status,fresh.campaign.revision,fresh.campaign.capMicros],['change','stopped',3,211000000])
+    assert.deepEqual(await apply(stop),lostStop)
+    assert.deepEqual(await apply(down),lostChange)
   })
 
   // Pause and stop never wait for anyone, even under a policy that holds everything else.
