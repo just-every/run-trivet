@@ -124,7 +124,7 @@ export function changed(current: CampaignSpec, value: Record<string, unknown>, s
   return {set, next: bounded({...current, ...set})}
 }
 
-function currencyDigits(currency: string) {
+export function currencyDigits(currency: string) {
   return new Intl.NumberFormat('en', {style: 'currency', currency}).resolvedOptions().maximumFractionDigits ?? 2
 }
 

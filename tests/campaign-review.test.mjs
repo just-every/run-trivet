@@ -57,7 +57,7 @@ test('private person pages and MCP distinguish two ads through the last characte
   const done = await (await owner(page)).text()
   assert.match(done,/Approved and done/)
   assert.match(done,/unknown delivery outcome/)
-  assert.match(done,/2,501 USD counts minor units/)
+  assert.match(done,/2,501 USD counts minor units.*USD 25\.01/)
   assert.equal((await decide(b)).state,'executed')
   await restart()
   const {campaign:pending} = await read({createKey:second.idempotency_key})
@@ -117,7 +117,7 @@ test('changes compare intent, refuse stale decisions and drift, and keep the com
   assert.deepEqual(change.classes.map(c=>[c.class,c.facts.measure]),[['money',1],['external',1]])
   for (const part of [networkId,'Campaign revision 1','Spring & summer','Autumn','Body (current) · "Find a garden centre."',
     'Body (proposed) · "Last chance!"','Image URL (proposed) · none','Maximum age (proposed) · not set','Languages (proposed) · not set',
-    'Requested delivery · paused (unchanged)','Exact cap increase · USD 0.000001 (1 micros)','USD 25.000001','USD 25.000002',
+    'Requested delivery · paused (unchanged)','Exact cap increase · USD 0.000001 (1 micro)','USD 25.000001','USD 25.000002',
     'USD 1.000001','USD 2.00','2027-04-30','2027-05-31','["AU"]','["red", "blue"]',tagged,
     'https://example.invalid/autumn?utm_source=broker.invalid&utm_medium=paid&utm_campaign=spring'])
     assert.ok(items(change).includes(part),part)

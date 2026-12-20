@@ -1,5 +1,5 @@
 import type { AdNetwork, CampaignSpec } from './network.ts'
-import { decimal, historyCost, minorUnits, publicUrl } from './spec.ts'
+import { currencyDigits, historyCost, minorUnits, publicUrl } from './spec.ts'
 import type { Campaign } from './store.ts'
 
 export type Intent =
@@ -17,7 +17,7 @@ function quote(value: string) {
     character.split('').map(unit => '\\u' + unit.charCodeAt(0).toString(16).padStart(4, '0')).join(''))
 }
 
-const money = (micros: number, currency: string) => `${currency} ${historyCost(micros, currency)} (${micros} micros)`
+const money = (micros: number, currency: string) => `${currency} ${historyCost(micros, currency)} (${micros} ${micros === 1 ? 'micro' : 'micros'})`
 const list = (values?: string[]) => values ? '[' + values.map(quote).join(', ') + ']' : 'not set'
 
 // A previous edition accepted private image URLs. A corrective replacement
@@ -71,11 +71,13 @@ export function summary(i: Intent) {
   const increase = i.op === 'create' ? spec.capMicros : i.op === 'change' ? spec.capMicros - i.row.spec.capMicros : 0
   // The door formats amount to currency precision. Never headline a real
   // increase as zero, even if only one micro is being committed.
-  const rounded = increase > 0 ? Number(decimal(increase, spec.currency)) : 0
+  const digits = currencyDigits(spec.currency)
+  const rounded = increase > 0 ? Math.round(increase / 10 ** (6 - digits)) / 10 ** digits : 0
   if (increase > 0) {
-    const measure = minorUnits(increase, spec.currency).toLocaleString('en')
+    const units = minorUnits(increase, spec.currency)
+    const policyAmount = (units / 10 ** digits).toFixed(digits)
     items.push(`Exact ${row ? 'cap increase' : 'commitment'} · ${money(increase, spec.currency)}.${rounded ? ' Amount above is rounded.' : ''}`,
-      `The policy figure of ${measure} ${spec.currency} counts minor units, rounded up.`)
+      `The policy figure of ${units.toLocaleString('en')} ${spec.currency} counts minor units, rounded up to ${spec.currency} ${policyAmount} for the limit.`)
   }
   if (i.op === 'change') items.push('Fields sent · ' + Object.keys(i.set).sort().join(', '))
   const cap = i.op === 'resume' && pendingReduction(i.row)
@@ -87,6 +89,6 @@ export function summary(i: Intent) {
       items.push(`${label} (current) · ${before[label]}`, `${label} (proposed) · ${after[label]}`)
     } else items.push(`${label}${before ? ' (unchanged)' : ''} · ${after[label]}`)
   }
-  return {target, items, ...(increase > 0 ? {payee: i.network.name} : {}),
+  return {target, items,
     ...(rounded ? {amount: {value: rounded, currency: spec.currency}} : {})}
 }
