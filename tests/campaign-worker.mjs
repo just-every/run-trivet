@@ -10,6 +10,9 @@ import deploy from '../deploy.json' with {type:'json'}
 import setup from '../rer-setup.json' with {type:'json'}
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
+import { AuthStore } from '../src/modules/operator-auth/accounts/store.mjs'
+import { oaSessions } from '../src/modules/operator-auth/accounts/oa.mjs'
+import { configure } from '../src/modules/operator-auth/config.mjs'
 import { paired, person } from './paired.mjs'
 import config from '../dist/server/wrangler.json' with {type:'json'}
 const require = createRequire(resolve('package.json'))
@@ -32,24 +35,31 @@ export async function campaignWorker(t, edge, instant, broker = false) {
     export {default} from './${config.main}'
   `})
   const path = await mkdtemp(resolve(tmpdir(),'trivet-worker-'))
+  const SESSION_SECRET = crypto.randomUUID()
+  let outbound = 0
   const options = convertV4MiniflareOptions({
     resourcePersistencePath:path,
     upstream:origin, modulesRoot:resolve('dist/server'),
     modules,
     compatibilityDate:config.compatibility_date,compatibilityFlags:config.compatibility_flags,
-    d1Databases:['DB'], bindings:{...bindings,AUTH_ORIGIN:origin,SESSION_SECRET:crypto.randomUUID(),
-      INSTALLATION_KEY:randomBytes(32).toString('hex'),...(broker ? {
+    d1Databases:['DB'], bindings:{...bindings,AUTH_ORIGIN:origin,SESSION_SECRET,
+      INSTALLATION_KEY:randomBytes(32).toString('hex'),...(!edge ? {} : broker ? {
         TRIVET_AD_NETWORK:'http',TRIVET_AD_NETWORK_URL:'https://broker.invalid',TRIVET_AD_NETWORK_TOKEN:crypto.randomUUID(),
       } : {TRIVET_AD_NETWORK:'google',...google})},
-    outboundService:edge,
+    outboundService:edge ?? (()=>{ outbound++; throw Error('Unexpected outbound request') }),
   })
   let worker = new Miniflare(options)
-  t.after(async()=>{ await worker.dispose(); await rm(path,{recursive:true,force:true}) })
+  t.after(async()=>{
+    await worker.dispose()
+    await rm(path,{recursive:true,force:true})
+    assert.equal(outbound,0)
+  })
   async function restart() {
     await worker.dispose()
     worker = new Miniflare(options)
   }
-  const db = await worker.getD1Database('DB')
+  const database = () => worker.getD1Database('DB')
+  const db = await database()
   for (const {sql} of spec.migrations) await db.batch(splitSqlStatements(sql).map(s=>db.prepare(s)))
   const {claimToken} = await ownerClaim({claim,hosted:{origin},keys,email:person.email})
   const send = async req => worker.dispatchFetch(req.url,{
@@ -64,6 +74,16 @@ export async function campaignWorker(t, edge, instant, broker = false) {
   await bind()
   await policy()
   const cookie = claimed.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ')
-  const owner = (path,init={}) => send(new Request(origin+path,{...init,headers:{cookie,origin,'content-type':'application/json'}}))
-  return {call,policy,rpc,restart,owner}
+  const client = cookie => (path,init={}) => send(new Request(origin+path,{...init,headers:{cookie,origin,'content-type':'application/json'}}))
+  // Issue a separate native session for a synthetic operator without sending mail.
+  async function operator(id) {
+    const store = new AuthStore(await database())
+    const config = configure({origin,SESSION_SECRET,OWNER_EMAIL:person.email})
+    const sessions = oaSessions({config,store,clock:Date.now})
+    const session = await sessions.newSession()
+    const {version} = await store.operator(id)
+    const record = await store.issue({operatorId:id,expectedVersion:version,kind:'native',session,now:Date.now()})
+    return client(sessions.completed(session,record,'/agents').cookie.split(';')[0])
+  }
+  return {call,policy,rpc,restart,owner:client(cookie),database,operator,unsigned:client('')}
 }
