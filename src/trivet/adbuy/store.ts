@@ -36,17 +36,20 @@ export async function loadCampaign(db: D1Database, id: string) {
   return row ? parse(row) : null
 }
 
-export async function listCampaigns(db: D1Database, id?: string) {
-  const query = id ? db.prepare(`SELECT ${columns} FROM trivet_campaigns WHERE id=?`).bind(id)
-    : db.prepare(`SELECT ${columns} FROM trivet_campaigns ORDER BY created DESC, rowid DESC LIMIT 500`)
-  return (await query.all<Row>()).results.map(parse)
+export async function listCampaigns(db: D1Database, cursor: string | undefined, size: number) {
+  const {results} = await db.prepare(`SELECT ${columns} FROM trivet_campaigns
+    WHERE ? IS NULL OR (created,rowid) < (SELECT created,rowid FROM trivet_campaigns WHERE id=?)
+    ORDER BY created DESC, rowid DESC LIMIT ?`).bind(cursor ?? null,cursor ?? null,size+1).all<Row>()
+  const campaigns = results.slice(0,size).map(parse)
+  return {campaigns,nextCursor:results.length > size ? campaigns.at(-1)!.id : null}
 }
 
 export async function insertCampaign(ctx: ToolContext, c: Pick<Campaign, 'id' | 'network' | 'source' | 'key' | 'spec' | 'status'>) {
   const at = new Date(ctx.now()).toISOString()
-  await ctx.db.prepare(`INSERT INTO trivet_campaigns(id,network,source,utm,spec,status,revision,pending,created,updated,actor,actor_id)
+  const result = await ctx.db.prepare(`INSERT INTO trivet_campaigns(id,network,source,utm,spec,status,revision,pending,created,updated,actor,actor_id)
     VALUES(?,?,?,?,?,?,1,'create',?,?,?,?) ON CONFLICT(id) DO NOTHING`)
     .bind(c.id, c.network, c.source, c.key, JSON.stringify(c.spec), c.status, at, at, ctx.actor.label, ctx.person.id).run()
+  return result.meta.changes > 0
 }
 
 export async function deleteCampaign(db: D1Database, id: string) {

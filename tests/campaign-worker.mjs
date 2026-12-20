@@ -1,0 +1,69 @@
+import { readdirSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { ownerKeys, ownerBindings, ownerClaim } from '../node_modules/@runeditrun/rer/cli/hosted-owner.mjs'
+import { splitSqlStatements } from '../scripts/delivery/base/sql-statements.mjs'
+import spec from '../management/integration/deployment-spec.json' with {type:'json'}
+import deploy from '../deploy.json' with {type:'json'}
+import setup from '../rer-setup.json' with {type:'json'}
+import { createRequire } from 'node:module'
+import { resolve } from 'node:path'
+import { paired, person } from './paired.mjs'
+import config from '../dist/server/wrangler.json' with {type:'json'}
+const require = createRequire(resolve('package.json'))
+export const { Request, Response, Miniflare, convertV4MiniflareOptions } = createRequire(require.resolve('wrangler'))('miniflare')
+export async function campaignWorker(t, edge, instant, broker = false) {
+  const keys = await ownerKeys(process.cwd(),{},person)
+  const claim = setup.steps.find(s=>s.type==='owner-claim')
+  const bindings = ownerBindings(keys,{claim,native:{},email:person.email})
+  const origin = bindings.RER_OWNER_CLAIM_APP_ORIGIN
+  const files = [config.main,...readdirSync('dist/server/assets').filter(s=>s.endsWith('.js')).map(s=>'assets/'+s)]
+  const google = Object.fromEntries(deploy.secrets.filter(s=>s.binding.startsWith('TRIVET_GOOGLE_'))
+    .map(s=>[s.binding,s.verifyStandIn]))
+  const modules = files.map(path=>({type:'ESModule',path:resolve('dist/server',path)}))
+  // Fix the isolate's calendar for boundary tests. Keep Date.now() on the same
+  // real clock as the signer and D1 for policy and access expiry.
+  if (instant) modules.unshift({type:'ESModule',path:resolve('dist/server/calendar.js'),contents:`
+    globalThis.Date = class extends Date {
+      constructor(...args) { super(...(args.length ? args : [${Date.parse(instant)}])) }
+    }
+    export {default} from './${config.main}'
+  `})
+  const path = await mkdtemp(resolve(tmpdir(),'trivet-worker-'))
+  const options = convertV4MiniflareOptions({
+    resourcePersistencePath:path,
+    upstream:origin, modulesRoot:resolve('dist/server'),
+    modules,
+    compatibilityDate:config.compatibility_date,compatibilityFlags:config.compatibility_flags,
+    d1Databases:['DB'], bindings:{...bindings,AUTH_ORIGIN:origin,SESSION_SECRET:crypto.randomUUID(),
+      INSTALLATION_KEY:randomBytes(32).toString('hex'),...(broker ? {
+        TRIVET_AD_NETWORK:'http',TRIVET_AD_NETWORK_URL:'https://broker.invalid',TRIVET_AD_NETWORK_TOKEN:crypto.randomUUID(),
+      } : {TRIVET_AD_NETWORK:'google',...google})},
+    outboundService:edge,
+  })
+  let worker = new Miniflare(options)
+  t.after(async()=>{ await worker.dispose(); await rm(path,{recursive:true,force:true}) })
+  async function restart() {
+    await worker.dispose()
+    worker = new Miniflare(options)
+  }
+  const db = await worker.getD1Database('DB')
+  for (const {sql} of spec.migrations) await db.batch(splitSqlStatements(sql).map(s=>db.prepare(s)))
+  const {claimToken} = await ownerClaim({claim,hosted:{origin},keys,email:person.email})
+  const send = async req => worker.dispatchFetch(req.url,{
+    method:req.method,headers:{...Object.fromEntries(req.headers),host:new URL(origin).host},
+    body:req.body ? await req.text() : undefined,redirect:'manual',duplex:'half',
+  })
+  const claimed = await send(new Request(origin+claim.path,{method:'POST',
+    headers:{origin,'cf-connecting-ip':'192.0.2.4',host:new URL(origin).host,'content-type':'application/json'},
+    body:JSON.stringify({token:claimToken,displayName:'Lee',returnTo:'/app'})}))
+  assert.equal(claimed.status,303)
+  const {call,policy,bind,rpc} = paired(send,origin,keys)
+  await bind()
+  await policy()
+  const cookie = claimed.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ')
+  const owner = (path,init={}) => send(new Request(origin+path,{...init,headers:{cookie,origin,'content-type':'application/json'}}))
+  return {call,policy,rpc,restart,owner}
+}

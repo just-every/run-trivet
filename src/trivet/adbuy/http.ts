@@ -13,7 +13,7 @@ const row = (value: unknown): Row => value && typeof value === 'object' && !Arra
 
 function campaign(value: unknown): NetworkCampaign {
   const c = row(value), creative = row(c.creative), audience = row(c.audience)
-  if (!statuses.includes(c.status as string)) malformed()
+  if (!string(c.id) || !string(c.version) || !statuses.includes(c.status as string)) malformed()
   return {
     id: string(c.id), status: c.status as NetworkCampaign['status'], review: typeof c.review === 'string' ? c.review : null,
     version: string(c.version), spentMicros: count(c.spentMicros), name: string(c.name), currency: string(c.currency),
@@ -73,7 +73,7 @@ export function httpNetwork(base: URL, token: string): AdNetwork {
     create: (requestId, spec, status) => one('POST', '/campaigns', { requestId, status, spec }),
     async find(requestId) {
       const answer = await call('GET', '/campaigns?requestId=' + encodeURIComponent(requestId))
-      const list = answer && Array.isArray(answer.campaigns) ? answer.campaigns : []
+      const list = answer && Array.isArray(answer.campaigns) && answer.campaigns.length <= 1 ? answer.campaigns : malformed()
       return list.length ? campaign(list[0]) : null
     },
     read: id => one('GET', '/campaigns/' + encodeURIComponent(id)),

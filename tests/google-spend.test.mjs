@@ -1,60 +1,6 @@
-import { readdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { randomBytes } from 'node:crypto'
 import { test } from 'node:test'
-import { ownerKeys, ownerBindings, ownerClaim } from '../node_modules/@runeditrun/rer/cli/hosted-owner.mjs'
-import { splitSqlStatements } from '../scripts/delivery/base/sql-statements.mjs'
-import spec from '../management/integration/deployment-spec.json' with {type:'json'}
-import deploy from '../deploy.json' with {type:'json'}
-import setup from '../rer-setup.json' with {type:'json'}
-import { createRequire } from 'node:module'
-import { resolve } from 'node:path'
-import { paired, person } from './paired.mjs'
-import config from '../dist/server/wrangler.json' with {type:'json'}
-const require = createRequire(resolve('package.json'))
-const { Request, Response, Miniflare, convertV4MiniflareOptions } = createRequire(require.resolve('wrangler'))('miniflare')
-async function googleWorker(t, edge, instant) {
-  const keys = await ownerKeys(process.cwd(),{},person)
-  const claim = setup.steps.find(s=>s.type==='owner-claim')
-  const bindings = ownerBindings(keys,{claim,native:{},email:person.email})
-  const origin = bindings.RER_OWNER_CLAIM_APP_ORIGIN
-  const files = [config.main,...readdirSync('dist/server/assets').filter(s=>s.endsWith('.js')).map(s=>'assets/'+s)]
-  const google = Object.fromEntries(deploy.secrets.filter(s=>s.binding.startsWith('TRIVET_GOOGLE_'))
-    .map(s=>[s.binding,s.verifyStandIn]))
-  const modules = files.map(path=>({type:'ESModule',path:resolve('dist/server',path)}))
-  // Fix the isolate's calendar for boundary tests. Keep Date.now() on the same
-  // real clock as the signer and D1 for policy and access expiry.
-  if (instant) modules.unshift({type:'ESModule',path:resolve('dist/server/calendar.js'),contents:`
-    globalThis.Date = class extends Date {
-      constructor(...args) { super(...(args.length ? args : [${Date.parse(instant)}])) }
-    }
-    export {default} from './${config.main}'
-  `})
-  const worker = new Miniflare(convertV4MiniflareOptions({
-    upstream:origin, modulesRoot:resolve('dist/server'),
-    modules,
-    compatibilityDate:config.compatibility_date,compatibilityFlags:config.compatibility_flags,
-    d1Databases:['DB'], bindings:{...bindings,AUTH_ORIGIN:origin,SESSION_SECRET:crypto.randomUUID(),
-      INSTALLATION_KEY:randomBytes(32).toString('hex'),TRIVET_AD_NETWORK:'google',...google},
-    outboundService:edge,
-  }))
-  t.after(()=>worker.dispose())
-  const db = await worker.getD1Database('DB')
-  for (const {sql} of spec.migrations) await db.batch(splitSqlStatements(sql).map(s=>db.prepare(s)))
-  const {claimToken} = await ownerClaim({claim,hosted:{origin},keys,email:person.email})
-  const send = async req => worker.dispatchFetch(req.url,{
-    method:req.method,headers:{...Object.fromEntries(req.headers),host:new URL(origin).host},
-    body:await req.text(),redirect:'manual',duplex:'half',
-  })
-  const claimed = await send(new Request(origin+claim.path,{method:'POST',
-    headers:{origin,'cf-connecting-ip':'192.0.2.4',host:new URL(origin).host,'content-type':'application/json'},
-    body:JSON.stringify({token:claimToken,displayName:'Lee',returnTo:'/app'})}))
-  assert.equal(claimed.status,303)
-  const {call,policy,bind,rpc} = paired(send,origin,keys)
-  await bind()
-  await policy()
-  return {call,policy,rpc}
-}
+import { campaignWorker as googleWorker, Response } from './campaign-worker.mjs'
 
 test('Google Ads spend through the built Worker', async t => {
   const account = '1234567890', args = {account, month:'2024-02'}
@@ -75,10 +21,16 @@ test('Google Ads spend through the built Worker', async t => {
     const {query,pageToken} = body
     if (mode === 'redirect') return Response.redirect('https://other.invalid/')
     if (mode === 'denied') return Response.json({error:'synthetic-access'}, {status:403})
-    if (mode === 'comparison') {
+    if (mode === 'comparison' || mode === 'large') {
       const client = {id:account, currencyCode:'USD', timeZone:'UTC'}
       if (query.includes('FROM customer')) return Response.json({totalResultsCount:'1',
         results:[query.includes('metrics.') ? {customer:client,metrics:{costMicros:'12000008'}} : {customer:client}]})
+      if (mode === 'large') {
+        const results = Array.from({length:1001},(_,i)=>({
+          ...row(String(71+i),'PAUSED',i ? '0' : '12000008'),customer:client,
+        }))
+        return Response.json({totalResultsCount:'1001',results})
+      }
       const campaign = pageToken ? row('10071','REMOVED','5') : row('71','PAUSED','12000003')
       campaign.customer = client
       if (pageToken) {
@@ -122,7 +74,7 @@ test('Google Ads spend through the built Worker', async t => {
   assert.equal(result.campaigns.length,10001)
   assert.equal(result.comparison,undefined)
   assert.ok(result.comparisonReasons.includes('unsafe_micros'))
-  assert.ok(result.comparisonReasons.includes('review_campaign_limit'))
+  assert.ok(!result.comparisonReasons.includes('review_campaign_limit'))
   assert.deepEqual([result.campaigns[0],result.campaigns.at(-1)],[
     {id:'71',status:'PAUSED',costMicros:'9007199254740993'},
     {id:'10071',status:'REMOVED',costMicros:'5'},
@@ -205,6 +157,14 @@ B,E,Q,,,1234567890,2024-02-02,2024-02-03,2024-02-04,2024-02-05,7,7,USD`}
   assert.equal((await read(args)).code,'agents_paused')
   await policy()
   assert.equal(requests.length,4)
+  mode = 'large'
+  const large = await read(args)
+  assert.deepEqual(large.comparisonReasons,[])
+  const calls = large.campaigns.map(({id})=>({campaign:id,choice:'Pause'}))
+  const data = {...input,...large.comparison,review:{...review,calls}}
+  assert.equal((await preview(data)).report.review.calls.length,1001)
+  assert.equal((await preview({...data,review:{...review,calls:calls.slice(1)}})).code,'invalid_arguments')
+
   for (const [scenario,reason,count] of [
     ['no_control','missing_rows',2], ['redirect','provider_error',1], ['truncated','missing_rows',3],
     ['failure','provider_error',4], ['foreign','customer_mismatch',4], ['missing','invalid_integer',4],
@@ -403,6 +363,11 @@ test('Provisional spend uses only elapsed account days and rereads the Google ed
     if (mode==='empty') return Response.json({totalResultsCount:'0',results:[]})
     if (mode==='control_failure' && client && pageToken) return Response.json({}, {status:503})
     const all = client ? controls : rows
+    if (mode==='short' && !client) {
+      const i = Number(pageToken ?? 0)
+      return Response.json({results:all.slice(i,i+1),totalResultsCount:String(all.length),
+        nextPageToken:i+1 < all.length ? String(i+1) : undefined})
+    }
     const more = !pageToken && all.length > 1
     return Response.json({results:more ? all.slice(0,1) : pageToken ? all.slice(1) : all,
       totalResultsCount:mode==='limit' ? '20001' : String(all.length), nextPageToken:more ? 'private-page' : undefined})
@@ -477,6 +442,10 @@ test('Provisional spend uses only elapsed account days and rereads the Google ed
     ['complete',true,'0','0','0'])
   assert.equal(zero.comparison,undefined)
   assert.equal(zero.campaigns[0].days.length,27)
+  mode='short'
+  const short = await read()
+  assert.deepEqual([short.status,short.campaignPages,short.spendRevision,short.comparison],
+    ['complete',27,zero.spendRevision,undefined])
   rows[1].segments.date='2026-02-28'
   for (const [scenario,reason,count] of [['today','invalid_day',5],['limit','row_limit',2],
     ['control_failure','provider_error',3],['failure','provider_error',5],['denied','access_denied',5],['pause','authority_changed',5],['revoke','authority_changed',4]]) {

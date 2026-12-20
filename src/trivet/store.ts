@@ -12,16 +12,27 @@ export function reconcile(input: Submission): Report {
   const outcomes = fromSource('evidenceCsv',() => evidence(input, spend))
   if (!outcomes.matches.length && outcomes.findings.length) throw new SourceError('evidenceCsv',outcomes.findings[0])
   const report = compare(period, spend, outcomes)
+  checkSize(report,input)
+  return report
+}
+
+export function checkSize(report: Report, input: Submission) {
   if (new TextEncoder().encode(JSON.stringify([report,input])).byteLength > 1800000)
     throw Error('The comparison is too large. Limit both exports to the selected account and month.')
-  return report
 }
 
 export type Summary = Pick<Decision, 'id' | 'actor' | 'recorded'> & { month: string; account: string }
 
 export async function recent(db: D1Database): Promise<Summary[]> {
-  const rows = await db.prepare('SELECT id,account,month,actor,recorded FROM trivet_decisions ORDER BY recorded DESC, rowid DESC LIMIT 50').all<Summary>()
-  return rows.results
+  return (await decisionPage(db)).decisions
+}
+
+export async function decisionPage(db: D1Database, cursor?: string) {
+  const rows = await db.prepare(`SELECT id,account,month,actor,recorded FROM trivet_decisions
+    WHERE ? IS NULL OR (recorded,rowid) < (SELECT recorded,rowid FROM trivet_decisions WHERE id=?)
+    ORDER BY recorded DESC, rowid DESC LIMIT 51`).bind(cursor ?? null,cursor ?? null).all<Summary>()
+  const decisions = rows.results.slice(0,50)
+  return {decisions,nextCursor:rows.results.length > 50 ? decisions.at(-1)!.id : null}
 }
 
 export async function load(db: D1Database, id: string) {

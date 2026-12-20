@@ -40,7 +40,7 @@ export const campaignSchema = {
     key: {type: 'string', pattern: '^[a-z0-9][a-z0-9-]{0,63}$', description: 'utm_campaign value; spend and visits join on it.'},
     name: {type: 'string', minLength: 1, maxLength: 120}, currency: {type: 'string', pattern: '^[A-Z]{3}$'},
     dailyBudgetMicros: micros,
-    capMicros: {...micros, description: 'Hard lifetime cap in millionths. The network stops delivery here; raising it needs the owner’s money approval under company policy.'},
+    capMicros: {...micros, description: 'Hard lifetime cap in millionths. The network stops delivery here; raising it is new money under company policy.'},
     startDate: {type: 'string', format: 'date'}, endDate: {type: 'string', format: 'date'},
     audience: audienceSchema, creative: creativeSchema,
   },

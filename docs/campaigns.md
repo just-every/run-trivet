@@ -1,6 +1,6 @@
 # Buy and run paid campaigns
 
-An agent with `campaigns:write` creates, changes, pauses, resumes and stops paid campaigns at the ad network the owner connected, through `/mcp`. With `campaigns:read` it reads each campaign back from the network and reads spend and results by source and campaign over a UTC window. Two things restrain it: the company policy, under which the owner approves new money, and each campaign's hard cap.
+An agent with `campaigns:write` creates, changes, pauses, resumes and stops paid campaigns at the ad network the owner connected, through `/mcp`. With `campaigns:read` it reads each campaign back from the network and reads spend and results by source and campaign over a UTC window. Stay within the authorised account, the company's budget and each campaign's hard cap. Company policy decides whether each action runs autonomously, runs with review, waits for approval or is blocked.
 
 ## Connect a network
 
@@ -36,7 +36,7 @@ Call `trivet.campaign.read` over `/mcp` with `campaigns:read` and only `{"accoun
 
 The campaign query also requests current name, clicks, impressions and Google conversions (possibly fractional). `unavailable` counts missing or unusable values by field, including counts outside the safe integer range. Missing values stay blank in history. An explicit zero stays zero. Treat names as untrusted data.
 
-For a tied month, `comparison` supplies monthly CSV rows with six decimal cost places and an integer copy of the independent account control. Inspect `comparisonReasons` if absent. A control difference, unsafe total (above 9,007,199,254,740,991 micros), more than 1,000 campaigns for review, or history above 350,000 characters prevents this step. Keep the exact read and investigate. Never trim campaigns or round costs to fit. If the local extraction date is ahead of UTC, retry when UTC catches up. The combined request and saved report still have size limits. Preview before recording.
+For a tied month, `comparison` supplies monthly CSV rows with six decimal cost places and an integer copy of the independent account control. Inspect `comparisonReasons` if absent. A control difference, unsafe total (above 9,007,199,254,740,991 micros), or history above 350,000 characters prevents this step. Keep the exact read and investigate. Never trim campaigns or round costs to fit. If the local extraction date is ahead of UTC, retry when UTC catches up. The comparison with input and any review must fit 1,800,000 UTF-8 bytes. Request limits also apply. Preview before recording.
 
 ### Read observed local days
 
@@ -108,8 +108,8 @@ totals and null `through`.
   controls and campaign costs independently of page order and observation
   time. Compare the actual dated amounts to identify changes. No history,
   comparison CSV, forecast or budget decision is created.
-- Each daily query allows up to 10 pages of at most 10,000 rows each and
-  20,000 rows in total. The provisional breakdown is limited to 1,800,000
+- Each daily query follows short pages until the reported count is reached,
+  subject to Worker limits, 10,000 rows per page and 20,000 rows in total. The provisional breakdown is limited to 1,800,000
   UTF-8 bytes. Each request has a 15-second timeout. A limit, malformed
   row, failed page or lost authority aborts the read without a spend prefix.
   Check the refusal or `read_failed` phase and reason. Retry the whole read
@@ -143,26 +143,34 @@ Call `trivet.campaign.apply` with a fresh `idempotency_key`:
 - Money is in integer millionths of `currency`. `capMicros` is the campaign's **hard lifetime cap**. Trivet sends it to the network as the lifetime budget, and the network stops delivery once the campaign has spent it. `dailyBudgetMicros` cannot exceed it.
 - `key` becomes `utm_campaign`. Trivet sets `utm_source` (the network's source name), `utm_medium=paid` and `utm_campaign` on the destination. A visit from the ad carries the same keys the spend rows use.
 - `launch: true` starts delivery as soon as the call runs. Otherwise the campaign is created paused.
-- The call is classed `money`, measured as the cap in minor units, with the network as a known counterparty. It is also classed `external` because the ad is public. If company policy holds money, the answer is `approval_required` with the approval link, and nothing reaches the network. Once the owner approves, send the same call with the same key to collect the result.
+- The call is classed `money`, measured as the cap in minor units, with the network as a known counterparty. It is also classed `external` because the ad is public. If company policy holds money, the answer is `approval_required` with the approval link, and nothing reaches the network. Once the designated approver approves, send the same call with the same key to collect the result.
 - The answer has `state`. `applied` comes with the campaign as the network now holds it. `unknown` means the network gave no usable answer: read the campaign before changing anything. The network's own refusal comes back as `network_refused`, with its words, its `network_code` and the `field` when it names one.
 
 ## Change, pause, resume and stop
 
-- `{"op":"change","id","revision","set":{...}}` changes `name`, `dailyBudgetMicros`, `capMicros`, `endDate`, `audience` or `creative`. Send the campaign's current `revision`; a stale one gets `revision_conflict`. A higher cap is new money and goes to the owner under policy. A new audience, creative or name is classed `external`. A lower budget is `standard`. A cap below what the campaign has already spent is refused with `cap_below_spend`.
-- `pause` and `stop` are `standard` and never wait for anyone. `stop` is final.
-- `resume` is classed `live`. It is refused with `cap_reached` once the campaign has spent its cap: raise the cap first.
+- `{"op":"change","id","revision","set":{...}}` changes `name`, `dailyBudgetMicros`, `capMicros`, `endDate`, `audience` or `creative`. Send the campaign's current `revision`; a stale one gets `revision_conflict`. A higher cap is new money. Policy evaluates the increase in minor units rounded up. If the broker cap fell independently, reconcile to the lower cap first. A new audience, creative or name is classed `external`. A lower budget is `standard`. A cap below what the campaign has already spent is refused with `cap_below_spend`.
+- `pause` and `stop` are `standard` and follow policy. `stop` is final.
+- `resume` is classed `live`. At `cap_reached` keep delivery paused unless the company authorises a cap increase. Read back the confirmed cap before requesting a resume.
 
 ## Read back
 
 `trivet.campaign.read`:
 
 - With no arguments it lists Trivet's campaigns, says whether a network is connected and, if not, what it needs.
-- With `{id}` it reads the campaign from the network. It returns the network's status (`active`, `paused`, `stopped`, `in_review` or `rejected`), its review note, its version and the spend to date. It also shows `capReached`, any `drift` from what Trivet last set, and `resolved`, the write a lost answer had left pending. If a create never reached the network, the answer is `not_created`.
+- With `{id}` it reads the campaign from the network. It returns the network's status (`active`, `paused`, `stopped`, `in_review` or `rejected`), its review note, its version and the spend to date. It also shows `capReached`, any `drift` from what Trivet last set, and `resolved`, the write a lost answer had left pending. If a create reply was lost, use `{"createKey":"spring-create"}` with the original agent and key to locate the local ID. Read `{id}` to look up that request at the broker. An empty, ambiguous or malformed lookup leaves the create unresolved. Keep the original key, investigate with the broker and never issue a duplicate buy to resolve uncertainty.
 - With `{from, to}` (UTC dates, `to` exclusive, and an optional `id`) it returns the window. Each row in `rows` gives `source`, `campaign`, `currency`, `spendMicros`, `spend`, `impressions`, `clicks`, `conversions` and the Trivet campaign ids. It also returns `daily`, per-currency `totals`, `as_of` and `coverage` (`counted`, `final_through`). Use `spend` for display. The Cost column in `historyCsv` preserves integer millionths as decimal currency units, including fractions of a cent.
   - `complete`: every day in the window is final. A 0 is a real zero.
   - `partial` with `reasons`: `window_open` (the window reaches past `as_of`), `provisional` (days the network has not finalised) or `campaign_unconfirmed`.
   - `no_source`: `network_not_connected` (with `needs`), `no_campaigns` or `no_campaign_in_window`.
-  - `read_failed`: there is no usable figure. Retry an unavailable read. For `spend_out_of_range`, narrow the selection so totals fit in safe integer micros.
+  - `read_failed`: there is no usable figure. Retry an unavailable read. For `invalid_spend_row`, investigate duplicate campaign days or rows outside the requested campaigns or window. For `spend_out_of_range`, narrow the selection so totals fit in safe integer micros.
+
+### Campaign pages
+
+List and multi-campaign window calls accept `pageSize` from 1 to 500 (default 500). Start with `{"from":"2027-03-01","to":"2027-03-02","pageSize":100}`. Repeat unchanged with each returned `nextCursor` as `cursor` until null. Newer campaigns arrive first. Restart the traversal for a fresh inventory. Use `id` alone with the dates for a single campaign. Google account reads have separate provider pagination.
+
+When results span pages, each spend subtotal covers just its page, including the last one. Expect `partial` with `campaign_page` and no comparison CSV. Preserve all other reasons. Check coverage, keep currency totals separate, and count each ID once across the traversal. Retry a failed page with the same arguments. Stop on unresolved gaps. Pages observe the broker at different times. For a closed comparison use a complete independently controlled export if the selection spans pages.
+
+A broker connection must stay bound to the same account. Trivet checks the stored network and host before using campaign IDs. A host alone cannot detect a change of account behind that host. On `network_mismatch`, restore the original connection before reconciling. If authority changes during preflight, `authority_changed` prevents dispatch. A request already sent may still land. Read back under current authority before taking further action.
 
 ## Move a fixed budget between campaigns
 

@@ -2,12 +2,12 @@ import { googleMonth } from './google.ts'
 import { defineTool, ToolRefusal, type ToolContext, type ClassAndFacts } from '../../modules/agent-door/index.ts'
 import { canonical } from '../../modules/agent-door/policy/document.ts'
 import type { Bindings } from '../../auth.server'
-import { permit } from '../authority.ts'
+import { campaignAuthority, permit } from '../authority.ts'
 import { NetworkFailure, type AdNetwork, type CampaignSpec, type DesiredStatus, type NetworkCampaign } from './network.ts'
 import { adNetwork } from './providers.ts'
 import { campaignSchema, changeSchema, changed, decimal, FieldError, minorUnits, newCampaign } from './spec.ts'
 import { spendWindow } from './spend.ts'
-import { beginChange, failChange, deleteCampaign, hash, insertCampaign, listCampaigns, loadCampaign, markPending, observe, view, type Campaign } from './store.ts'
+import { beginChange, failChange, deleteCampaign, hash, insertCampaign, listCampaigns, loadCampaign, markPending, observe, view, type Campaign, type PendingChange } from './store.ts'
 
 const ops = ['create', 'change', 'pause', 'resume', 'stop'] as const
 type Op = typeof ops[number]
@@ -51,6 +51,9 @@ async function intent(env: Bindings, args: Record<string, unknown>, ctx: ToolCon
     catch (error) { argument(error, 'campaign.') }
   }
   const row = await campaign(ctx, args.id)
+  if (row.network !== network.name || row.source !== network.source)
+    throw new ToolRefusal('network_mismatch','This campaign belongs to a different network connection.')
+  if (row.pending === 'stop' && op !== 'stop') throw new ToolRefusal('campaign_unconfirmed','Read the pending Stop back before another action.')
   if (row.status === 'stopped' && op !== 'stop') throw new ToolRefusal('campaign_stopped', 'This campaign is stopped for good; nothing was sent.', {next: 'Create a new campaign.'})
   if (op !== 'change') return {op, network, row}
   if (!args.set) throw new ToolRefusal('invalid_arguments', 'change needs set.', {field: 'set'})
@@ -89,12 +92,30 @@ function summary(i: Intent) {
       ? {amount: {value: Number(decimal(i.op === 'create' ? spec.capMicros : spec.capMicros - i.row.spec.capMicros, spec.currency)), currency: spec.currency}} : {})}
 }
 
+function confirms(change: PendingChange, found: NetworkCampaign) {
+  return Boolean(change.expectedVersion && found.version && found.version !== change.expectedVersion) &&
+    (Object.keys(change.set) as (keyof CampaignSpec)[]).every(field => canonical(found[field]) === canonical(change.set[field]))
+}
+
 /** Run one network write, recording the answer. An unusable answer leaves the outcome pending. */
-async function write(ctx: ToolContext, row: Pick<Campaign, 'id' | 'observed'>, op: string, send: () => Promise<NetworkCampaign>,
-  intended: {spec?: CampaignSpec; status?: DesiredStatus; patchId?: string}) {
+async function write(ctx: ToolContext, admitted: string, row: Pick<Campaign, 'id' | 'observed' | 'networkId'>, op: string, send: () => Promise<NetworkCampaign>,
+  intended: {spec?: CampaignSpec; status?: DesiredStatus; patchId?: string; change?: PendingChange}) {
   const at = new Date(ctx.now()).toISOString()
   try {
+    // Preflight and local reservation can outlive admission. Release only
+    // reservations known to be unsent.
+    if (await campaignAuthority(ctx) !== admitted) {
+      if (intended.patchId) await failChange(ctx.db,row.id,intended.patchId,true)
+      if (op === 'create') await deleteCampaign(ctx.db,row.id)
+      throw new ToolRefusal('authority_changed','Authority changed before dispatch. Nothing was sent. Read back before retrying.')
+    }
     const observed = await send()
+    if (row.networkId && observed.id !== row.networkId)
+      throw new NetworkFailure('unavailable','The network answered for a different campaign.')
+    if (intended.change && (observed.currency !== intended.spec?.currency || !confirms(intended.change, observed)))
+      throw new NetworkFailure('unavailable','The answer did not confirm the requested change.')
+    if (intended.status && observed.status !== intended.status && !(intended.status === 'active' && observed.status === 'in_review'))
+      throw new NetworkFailure('unavailable','The answer did not confirm the requested status.')
     await observe(ctx.db, row.id, observed, at, intended)
     return {state: 'applied', providerWrites: 1, campaign: view((await loadCampaign(ctx.db, row.id))!)}
   } catch (error) {
@@ -115,21 +136,23 @@ async function write(ctx: ToolContext, row: Pick<Campaign, 'id' | 'observed'>, o
 
 async function apply(i: Intent, ctx: ToolContext) {
   if (!ctx.idempotencyKey) throw new ToolRefusal('idempotency_key_required', 'A campaign write needs an idempotency_key.')
+  const admitted = await campaignAuthority(ctx)
+  if (!admitted) throw new ToolRefusal('authority_changed','Campaign authority is no longer current.')
   const requestId = await hash('trivet.campaign.apply', ctx.person.id, ctx.agent.id, ctx.idempotencyKey)
   if (i.op === 'create') {
     const existing = await loadCampaign(ctx.db, requestId)
     if (existing?.networkId) return {state: 'applied', providerWrites: 0, campaign: view(existing)}
-    if (!existing) await insertCampaign(ctx, {id: requestId, network: i.network.name, source: i.network.source, key: i.key, spec: i.spec,
+    const inserted = await insertCampaign(ctx, {id: requestId, network: i.network.name, source: i.network.source, key: i.key, spec: i.spec,
       status: i.launch ? 'active' : 'paused'})
-    // The network answers a repeated requestId with the campaign it already made.
-    return write(ctx, {id: requestId, observed: null}, 'create', () => i.network.create(requestId, i.spec, i.launch ? 'active' : 'paused'), {})
+    if (!inserted) throw new ToolRefusal('campaign_unconfirmed','This create already exists. Read it before another request.',{id:requestId})
+    return write(ctx, admitted, {id: requestId, observed: null, networkId: null}, 'create', () => i.network.create(requestId, i.spec, i.launch ? 'active' : 'paused'), {})
   }
   const {row, network} = i
   if (!row.networkId) throw new ToolRefusal('campaign_unconfirmed', 'The network has not confirmed this campaign yet; nothing was sent.',
     {next: 'Read the campaign with trivet.campaign.read {id} to reconcile it first.'})
   if (i.op === 'change') {
     const current = await network.read(row.networkId).catch(error => { throw unavailable(error) })
-    if (current.id !== row.networkId) throw new ToolRefusal('network_unavailable', 'The network returned a different campaign.')
+    if (current.id !== row.networkId || current.currency !== row.spec.currency) throw new ToolRefusal('network_unavailable', 'The network returned a different campaign.')
     let base = row, next = i.next
     if (row.observed?.patchId) {
       const confirmed = readback(row, current)
@@ -143,21 +166,31 @@ async function apply(i: Intent, ctx: ToolContext) {
       try { next = changed(base.spec, i.set, network.source, row.key).next }
       catch (error) { argument(error, 'set.') }
     }
-    if (next.capMicros < current.spentMicros) throw new ToolRefusal('cap_below_spend',
-      `The campaign has spent ${next.currency} ${decimal(current.spentMicros, next.currency)}, more than the new cap; nothing was sent.`, {field: 'set.capMicros'})
-    if (!await beginChange(ctx.db, base, requestId, {expectedVersion: current.version, set: i.set}))
+    if (i.set.capMicros !== undefined && next.capMicros - current.capMicros > Math.max(0, i.next.capMicros - row.spec.capMicros))
+      throw new ToolRefusal('revision_conflict','The network cap is lower. Reconcile to that lower limit before requesting an increase.')
+    const spent = Math.max(current.spentMicros,row.observed?.spentMicros ?? 0)
+    if (next.capMicros < spent) throw new ToolRefusal('cap_below_spend',
+      `The campaign has spent ${next.currency} ${decimal(spent, next.currency)}, more than the new cap; nothing was sent.`, {field: 'set.capMicros'})
+    const change = {expectedVersion: current.version, set: i.set}
+    if (!await beginChange(ctx.db, base, requestId, change))
       throw new ToolRefusal('revision_conflict', 'The campaign changed. Read it again before retrying.')
-    return write(ctx, row, 'change', () => network.update(row.networkId!, requestId, current.version, i.set),
-      {spec: next, patchId: requestId})
+    return write(ctx, admitted, row, 'change', () => network.update(row.networkId!, requestId, current.version, i.set),
+      {spec: next, patchId: requestId, change})
   }
   if (i.op === 'resume') {
     const current = await network.read(row.networkId).catch(error => { throw unavailable(error) })
-    if (current.spentMicros >= row.spec.capMicros) throw new ToolRefusal('cap_reached',
-      `The campaign has spent its hard cap of ${row.spec.currency} ${decimal(row.spec.capMicros, row.spec.currency)}; nothing was sent.`,
-      {next: 'Raise capMicros with op change (the owner approves new money under company policy), then resume.'})
+    const latest = await loadCampaign(ctx.db,row.id)
+    if (!latest || latest.revision !== row.revision || latest.pending !== row.pending ||
+        current.id !== row.networkId || current.currency !== row.spec.currency || current.capMicros > row.spec.capMicros ||
+        current.status === 'stopped' || current.spentMicros < (row.observed?.spentMicros ?? 0))
+      throw new ToolRefusal('campaign_unconfirmed','Read back and reconcile campaign state before resuming.')
+    const cap = Math.min(current.capMicros,row.spec.capMicros)
+    if (current.spentMicros >= cap) throw new ToolRefusal('cap_reached',
+      `The campaign has spent its hard cap of ${row.spec.currency} ${decimal(cap, row.spec.currency)}; nothing was sent.`,
+      {next: 'Keep paused unless authorised to raise capMicros under company policy. Verify the change before resuming.'})
   }
   const status = statuses[i.op]
-  return write(ctx, row, i.op, () => network.setStatus(row.networkId!, requestId, status), {status})
+  return write(ctx, admitted, row, i.op, () => network.setStatus(row.networkId!, requestId, status), {status})
 }
 
 function unavailable(error: unknown) {
@@ -182,11 +215,7 @@ function readback(row: Campaign, found: NetworkCampaign) {
   const op = row.pending
   if (op === 'change') {
     const change = row.observed?.pendingChange
-    if (!change?.expectedVersion || !found.version || found.version === change.expectedVersion || found.currency !== row.spec.currency)
-      return {pending: op}
-    for (const field of Object.keys(change.set) as (keyof CampaignSpec)[]) {
-      if (canonical(found[field]) !== canonical(change.set[field])) return {pending: op}
-    }
+    if (!change || found.currency !== row.spec.currency || !confirms(change,found)) return {pending: op}
     // Commit only the requested fields. Independent network edits remain drift.
     return {spec: {...row.spec, ...change.set}, revision: row.revision + 1}
   }
@@ -200,13 +229,14 @@ function readback(row: Campaign, found: NetworkCampaign) {
 
 async function reconcile(network: AdNetwork, row: Campaign, ctx: ToolContext) {
   if (network.missing.length) return {read: 'no_source', reasons: ['network_not_connected'], needs: network.missing, campaign: view(row)}
+  if (row.network !== network.name || row.source !== network.source)
+    return {read:'read_failed',detail:'This campaign belongs to a different network connection.',campaign:view(row)}
   try {
     const found = row.networkId ? await network.read(row.networkId) : await network.find(row.id)
     if (!found) {
-      await deleteCampaign(ctx.db, row.id)
-      return {read: 'complete', campaign: null, state: 'not_created', detail: 'The network holds no campaign for this create; nothing was bought. Create it again with a new idempotency_key.'}
+      return {read:'read_failed', campaign:view(row), detail:'No match yet. Keep the original create key and reconcile with the broker before retrying.'}
     }
-    if (row.networkId && found.id !== row.networkId) throw new NetworkFailure('unavailable', 'The network returned a different campaign.')
+    if ((row.networkId && found.id !== row.networkId) || found.currency !== row.spec.currency) throw new NetworkFailure('unavailable', 'The network returned a different campaign.')
     const intent = readback(row, found)
     const saved = await observe(ctx.db, row.id, found, new Date(ctx.now()).toISOString(), intent, row)
     return {read: 'complete', resolved: saved && !intent.pending ? row.pending : null, campaign: view((await loadCampaign(ctx.db, row.id))!)}
@@ -221,7 +251,7 @@ export function campaignTools(env: Bindings) {
     name: 'trivet.campaign.apply', title: 'Buy, change, pause or stop a paid campaign',
     description: 'Create a campaign at the connected ad network with budget, hard lifetime cap, audience and creative (op create; launch true starts delivery), '
       + 'change it (op change with id, revision and set), or pause, resume or stop it (op with id). Money in millionths. New money (create, or a higher capMicros) '
-      + 'goes to the owner under company policy; pause and stop never wait. Needs an idempotency_key. docs/campaigns.md.',
+      + 'is classed money. Company policy governs every action, including standard pause and stop. Needs an idempotency_key. docs/campaigns.md.',
     scope: 'campaigns:write', readOnly: false, classes: ['money', 'external', 'live', 'standard'], clauses,
     inputSchema: {type: 'object', additionalProperties: false, required: ['op'], properties: {
       op: {type: 'string', enum: [...ops]}, campaign: campaignSchema, launch: {type: 'boolean'},
@@ -245,12 +275,12 @@ export function campaignTools(env: Bindings) {
     name: 'trivet.campaign.read', title: 'Read campaigns and their spend',
     description: 'For provisional Google Ads spend use only account and currentMonth=true. Read finished account-local days through yesterday, daily controls, campaign totals, gaps and spendRevision. No decision source or forecast. '
       + 'account (10 digits) and month (YYYY-MM), optionally daily=true for observed local dates and daily controls: reconcile direct Google Ads spend in a closed account month, with exact decimal-string micros. Spread comparison into trivet.decision.compare with evidenceCsv, asOf, windowDays and qualification. Check unavailable fields and comparisonReasons. '
-      + 'No arguments: list Trivet campaigns. id: read one back from the ad network (status, review, spend to date, drift from what Trivet set). '
+      + 'No arguments: list Trivet campaigns. For list and window reads pass nextCursor as cursor until null. Optional pageSize up to 500. campaign_page totals cover that page only. createKey alone: locate this agent’s local create by its original idempotency key. id: read one back from the ad network (status, review, spend to date, drift from what Trivet set). '
       + 'from and to (UTC dates, to exclusive): spend, impressions, clicks and conversions by utm source and campaign, by day, with as_of, coverage and '
       + 'status complete, partial (reasons), no_source or read_failed. A 0 under complete is a real zero.',
     scope: 'campaigns:read', readOnly: true, classes: ['sensitive'], clauses: [...clauses, 'ADS-HISTORY-001'],
     inputSchema: {type: 'object', additionalProperties: false, properties: {
-      id, from: date, to: date, account: {type: 'string', pattern: '^[0-9]{10}$'},
+      id, createKey: {type:'string',minLength:1,maxLength:200}, cursor: id, pageSize: {type:'integer',minimum:1,maximum:500}, from: date, to: date, account: {type: 'string', pattern: '^[0-9]{10}$'},
       currentMonth: {type: 'boolean', const:true}, daily: {type: 'boolean'},
       month: {type: 'string', pattern: '^[1-9][0-9]{3}-(0[1-9]|1[0-2])$'},
     }},
@@ -269,12 +299,33 @@ export function campaignTools(env: Bindings) {
         return {result: await googleMonth(env, ctx, args.account, {month:args.month,daily:args.daily === true})}
       }
       const window = windowOf(args)
-      if (args.id !== undefined) await campaign(ctx, args.id)
+      const admitted = await campaignAuthority(ctx)
+      if (!admitted) throw new ToolRefusal('authority_changed','Campaign authority is no longer current.')
+      async function checked<T>(result: T) {
+        if (await campaignAuthority(ctx) !== admitted) throw new ToolRefusal('authority_changed','Authority changed during the campaign read.')
+        return {result}
+      }
+      if (typeof args.createKey === 'string') {
+        if (Object.keys(args).length !== 1) throw new ToolRefusal('invalid_arguments','Supply createKey alone.')
+        const id = await hash('trivet.campaign.apply',ctx.person.id,ctx.agent.id,args.createKey)
+        const row = await loadCampaign(ctx.db,id)
+        return checked(row ? {found:true,campaign:view(row)} : {found:false})
+      }
+      if (args.id && (args.cursor || args.pageSize)) throw new ToolRefusal('invalid_arguments','Pagination is for multi-campaign reads only.')
+      if (args.cursor && !await loadCampaign(ctx.db,String(args.cursor)))
+        throw new ToolRefusal('invalid_arguments','Unknown campaign cursor. Start again without cursor.')
       const network = adNetwork(env)
-      if (window) return {result: await spendWindow(network, await listCampaigns(ctx.db, args.id as string | undefined), window.from, window.to)}
-      if (args.id !== undefined) return {result: await reconcile(network, (await loadCampaign(ctx.db, args.id as string))!, ctx)}
-      return {result: {campaigns: (await listCampaigns(ctx.db)).map(view), network: network.name, connected: !network.missing.length,
-        ...(network.missing.length ? {needs: network.missing} : {})}}
+      if (args.id) {
+        const row = await campaign(ctx,args.id)
+        return checked(window ? await spendWindow(network,[row],window.from,window.to) : await reconcile(network,row,ctx))
+      }
+      const {campaigns,nextCursor} = await listCampaigns(ctx.db,args.cursor as string | undefined,Number(args.pageSize ?? 500))
+      if (window) {
+        const page = await spendWindow(network,campaigns,window.from,window.to,Boolean(args.cursor || nextCursor))
+        return checked({...page,nextCursor})
+      }
+      return checked({campaigns: campaigns.map(view), nextCursor, network: network.name, connected: !network.missing.length,
+        ...(network.missing.length ? {needs: network.missing} : {})})
     },
   })
   return [apply_, read]

@@ -2,7 +2,6 @@ import { accountId } from './account.ts'
 import type { Submission } from './model.ts'
 
 export const csvLimit = 350000
-export const reviewLimit = 1000
 
 function date(value: string) {
   return /^\d{4}-\d\d-\d\d$/.test(value) && Number.isFinite(Date.parse(value)) &&
