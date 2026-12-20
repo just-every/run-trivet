@@ -17,7 +17,7 @@ import { paired, person } from './paired.mjs'
 
 // The only fake is the ad network, served over loopback HTTP as a real broker would be.
 async function serve() {
-  const patches = [], snapshots = []
+  const patches = [], snapshots = [], statusReplies = []
   const server = createServer(async (req,res) => {
     const chunks = []
     for await (const chunk of req) chunks.push(chunk)
@@ -31,11 +31,12 @@ async function serve() {
       return res.end(JSON.stringify({campaign:snapshots.shift()}))
     }
     const answer = await network.fetch(new Request('http://'+req.headers.host+req.url,{method:req.method,headers:req.headers,body}))
+    if (req.url.endsWith('/status') && statusReplies.length) await statusReplies.shift()()
     res.writeHead(answer.status,Object.fromEntries(answer.headers))
     res.end(Buffer.from(await answer.arrayBuffer()))
   })
   await new Promise(done => server.listen(0,'127.0.0.1',done))
-  return {server,patches,snapshots}
+  return {server,patches,snapshots,statusReplies}
 }
 
 const campaign = {
@@ -48,7 +49,7 @@ const moneyHeld = {schema:'rer-agent-policy/1',catalogue:CATALOGUE,spend:{none:t
 
 test('an agent buys, changes, reads back and stops paid campaigns under the owner’s approval and hard cap',async t=>{
   const path = await mkdtemp(join(tmpdir(),'trivet-adbuy-'))
-  const {server,patches,snapshots} = await serve()
+  const {server,patches,snapshots,statusReplies} = await serve()
   const keys = await ownerKeys(process.cwd(),{},person)
   const claim = setup.steps.find(s=>s.type==='owner-claim')
   const bindings = ownerBindings(keys,{claim,native:{},email:person.email})
@@ -220,6 +221,34 @@ test('an agent buys, changes, reads back and stops paid campaigns under the owne
     const other = (await read({id:second.id})).campaign
     assert.deepEqual([other.revision,other.headroomMicros,c.capMicros+other.capMicros],[2,154358024,400000000])
     assert.deepEqual(patches.slice(count),[['/campaigns/'+first.networkId,'1',down.set],['/campaigns/'+second.networkId,'1',up.set]])
+  })
+
+  await t.test('a delayed pause acknowledgement cannot reopen a change confirmed during the pause',async()=>{
+    await policy()
+    const {id,networkId} = (await apply({op:'create',launch:true,campaign:{...campaign,key:'overlap'}})).campaign
+    network.deliver(networkId,'2027-03-01',{spendMicros:37123456})
+    const down = {op:'change',id,revision:1,set:{capMicros:211000000},idempotency_key:'overlap-down'}
+    const count = patches.length
+    network.failNext('change')
+    const lost = await apply(down)
+    assert.equal(lost.state,'unknown')
+    const sent = Promise.withResolvers(), release = Promise.withResolvers()
+    statusReplies.push(()=>{ sent.resolve(); return release.promise })
+    const pausing = apply({op:'pause',id})
+    try {
+      assert.equal(await Promise.race([sent.promise,pausing]),undefined,'pause did not reach the network')
+      const confirmed = await read({id})
+      assert.deepEqual([confirmed.resolved,confirmed.campaign.revision],['change',2])
+    } finally { release.resolve() }
+    const {campaign:paused} = await pausing
+    assert.deepEqual([paused.status,paused.revision,paused.pending,paused.pendingChange,paused.headroomMicros],
+      ['paused',3,null,null,173876544])
+    await proxy.dispose()
+    proxy = await openStore()
+    const reopened = await read({id})
+    assert.deepEqual([reopened.resolved,reopened.campaign.revision,reopened.campaign.headroomMicros],[null,3,173876544])
+    assert.deepEqual(await apply(down),lost)
+    assert.equal(patches.length,count+1)
   })
 
   // Pause and stop never wait for anyone, even under a policy that holds everything else.

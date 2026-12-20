@@ -94,7 +94,7 @@ async function write(ctx: ToolContext, row: Pick<Campaign, 'id' | 'observed'>, o
   const at = new Date(ctx.now()).toISOString()
   try {
     const observed = await send()
-    await observe(ctx.db, row.id, observed, at, {...intended, pendingChange: row.observed?.pendingChange})
+    await observe(ctx.db, row.id, observed, at, intended)
     return {state: 'applied', providerWrites: 1, campaign: view((await loadCampaign(ctx.db, row.id))!)}
   } catch (error) {
     if (!(error instanceof NetworkFailure)) throw error
@@ -140,7 +140,7 @@ async function apply(i: Intent, ctx: ToolContext) {
       {next: 'Raise capMicros with op change (the owner approves new money under company policy), then resume.'})
   }
   const status = statuses[i.op]
-  return write(ctx, row, i.op, () => network.setStatus(row.networkId!, requestId, status), {status, revision})
+  return write(ctx, row, i.op, () => network.setStatus(row.networkId!, requestId, status), {status})
 }
 
 function unavailable(error: unknown) {

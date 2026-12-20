@@ -54,11 +54,21 @@ export async function deleteCampaign(db: D1Database, id: string) {
 
 /** Record what the network now holds. With a spec or status, Trivet's own intent moves too. */
 export async function observe(db: D1Database, id: string, observed: NetworkCampaign, at: string,
-  intent: { spec?: CampaignSpec; status?: DesiredStatus; revision?: number; pending?: string; pendingChange?: PendingChange } = {},
+  intent: { spec?: CampaignSpec; status?: DesiredStatus; revision?: number; pending?: string } = {},
   beforeRead?: Campaign) {
-  // A pause or stop can land while the outcome of a change is still unknown.
+  if (intent.status && !beforeRead) {
+    // A read may have confirmed a change while the status acknowledgement was in flight.
+    // Advance the stored revision and carry forward only evidence still pending at commit.
+    const result = await db.prepare(`UPDATE trivet_campaigns SET status=?, revision=revision+1,
+      observed=json_set(?, '$.pendingChange', json_extract(observed, '$.pendingChange')),
+      pending=CASE WHEN json_extract(observed, '$.pendingChange') IS NOT NULL THEN 'change' END,
+      observed_at=?, updated=? WHERE id=?`)
+      .bind(intent.status, JSON.stringify(observed), at, at, id).run()
+    return result.meta.changes > 0
+  }
+
   const previous = beforeRead?.observed
-  const pendingChange = intent.spec ? undefined : intent.pendingChange ?? previous?.pendingChange
+  const pendingChange = intent.spec ? undefined : previous?.pendingChange
   const pending = intent.pending ?? (pendingChange ? 'change' : null)
   const snapshot = {
     ...observed, pendingChange,
