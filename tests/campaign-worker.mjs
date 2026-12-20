@@ -70,7 +70,7 @@ export async function campaignWorker(t, edge, instant, broker = false) {
     headers:{origin,'cf-connecting-ip':'192.0.2.4',host:new URL(origin).host,'content-type':'application/json'},
     body:JSON.stringify({token:claimToken,displayName:'Lee',returnTo:'/app'})}))
   assert.equal(claimed.status,303)
-  const {call,policy,bind,rpc} = paired(send,origin,keys)
+  const {call,policy,bind,rpc,credential} = paired(send,origin,keys)
   await bind()
   await policy()
   const cookie = claimed.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ')
@@ -85,5 +85,5 @@ export async function campaignWorker(t, edge, instant, broker = false) {
     const record = await store.issue({operatorId:id,expectedVersion:version,kind:'native',session,now:Date.now()})
     return client(sessions.completed(session,record,'/agents').cookie.split(';')[0])
   }
-  return {call,policy,rpc,restart,owner:client(cookie),database,operator,unsigned:client('')}
+  return {call,policy,rpc,credential,restart,owner:client(cookie),database,operator,unsigned:client('')}
 }

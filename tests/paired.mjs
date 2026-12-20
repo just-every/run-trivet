@@ -29,19 +29,24 @@ export function paired(request, origin, keys) {
     assert.equal((await post('/api/rer/agent-policy',{policy})).status,200)
     Object.assign(context,{seq:payload.seq,revision:payload.revision})
   }
-  async function rpc(scope,method,params={}) {
-    const token = await accessToken(context,{scope})
-    const response = await post('/mcp',{jsonrpc:'2.0',id:1,method,params},{authorization:'Bearer '+token})
+  // Keep the same signed credential across requests, role changes and Worker restarts.
+  async function credential(scope,sponsor=person,agentId=context.agentId) {
+    const token = await accessToken({...context,person:sponsor,agentId},{scope})
+    return (method,params={}) => post('/mcp',{jsonrpc:'2.0',id:1,method,params},{authorization:'Bearer '+token})
+  }
+  async function rpc(client,method,params={}) {
+    const send = typeof client==='string' ? await credential(client) : client
+    const response = await send(method,params)
     const {result,error} = await response.json()
     return error ? {code:error.data?.code,status:response.status} : result
   }
-  async function call(scope,name,args) {
-    const response = await rpc(scope,'tools/call',{name:'trivet.'+name,arguments:args})
+  async function call(client,name,args) {
+    const response = await rpc(client,'tools/call',{name:'trivet.'+name,arguments:args})
     const refusal = response._meta?.['com.runeditrun/error']
     if (response.structuredContent || !refusal) return response.structuredContent ?? response
     let words = {}
     try { words = JSON.parse(response.content[0].text) } catch {}
     return {...words,...refusal}
   }
-  return {bind,policy,rpc,call}
+  return {bind,policy,rpc,call,credential}
 }

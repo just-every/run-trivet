@@ -93,7 +93,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "959c95e14b75f5343d28aa768b65b179c65e7e03b1c04716c91451d03637e453",
+      "sha256": "b28f320eaad243111d0a44c90c909e03218e8cb585beade1a7c9628b5817f79d",
       "executable": false
     },
     "BASELINE.md": {
@@ -117,7 +117,7 @@
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "921a0d4b84e1b8a453934434bd895e97c57347a9f1e47752ab2cacc5c3cfdbe3",
+      "sha256": "fa60d8625ee90544e01a046d0eb113531329dcbc7bd7fad8808bf255f1057277",
       "executable": false
     },
     "docs/budget.md": {
@@ -929,7 +929,7 @@
       "executable": false
     },
     "src/modules/agent-door/index.ts": {
-      "sha256": "902e3b13a07248c273fe7d638f35d255a5922ff9d1828a55472498728864fa49",
+      "sha256": "c0c066e90d9cdda5ba3c82bba2787908912a85151004dcd3f101daa16552ea81",
       "executable": false
     },
     "src/modules/agent-door/installer-grants.ts": {
@@ -1045,15 +1045,19 @@
       "executable": false
     },
     "src/modules/agent-door/subscriptions.ts": {
-      "sha256": "04233deb7029138372ae4d22e8b47312fa2d09954e70a8fea61e3d42fdd5f0cf",
+      "sha256": "acb368419eeb1b1a99595b177c38de0a30ad76c5a257768b75506adea700aaef",
       "executable": false
     },
     "src/modules/agent-door/target.ts": {
       "sha256": "95457282848ec7389cfe8dcf4ede852658b20326568c3d5585db096bead3ca37",
       "executable": false
     },
+    "src/modules/agent-door/tool-list.ts": {
+      "sha256": "4ac6ceb88a562ff4b66683ed1a8af80e5fefe1f5887684766c267c3309fb7b4b",
+      "executable": false
+    },
     "src/modules/agent-door/transport.ts": {
-      "sha256": "2045f3d4dcfa926b50496caf89a2fb854f8d45e840f518db5676565d21c79f0c",
+      "sha256": "6b3824c81047f7932039103cb6dcce9674a42c98f00a732d8bc5298cdbf84bbd",
       "executable": false
     },
     "src/modules/agent-door/types.ts": {
@@ -2225,11 +2229,11 @@
       "executable": false
     },
     "src/trivet/agent.ts": {
-      "sha256": "d37899849e8812f5ab7f927c46271184ac2688039f01e39c18699399e2ed1b50",
+      "sha256": "0334e1dbe1d3bb30d5fd15563b06248015f5298a7f9dec545c42f4bb65a3637d",
       "executable": false
     },
     "src/trivet/authority.ts": {
-      "sha256": "4df78d4a3ca641e561a070298d9f606693fef8d83e26f95dd4d892640c153970",
+      "sha256": "5297ed8efaa2159b15d26295c8ee648c2d96623e50630e702c2a8d8ea7715930",
       "executable": false
     },
     "src/trivet/budget.ts": {
@@ -2552,6 +2556,10 @@
       "sha256": "90066155c03d5376e41bce313feb1c26d695f984e3843645faafe807a659e7c7",
       "executable": false
     },
+    "tests/agent-discovery.test.mjs": {
+      "sha256": "a9045db6de880511ec4874356fb0db612042ac89143db896bf12eedf860a3653",
+      "executable": false
+    },
     "tests/agent-queues.test.mjs": {
       "sha256": "0ab555c6012ff2785298afea65f390127337c0a1c4b4fad8e6cb9fba2c95e4dc",
       "executable": false
@@ -2565,7 +2573,7 @@
       "executable": false
     },
     "tests/campaign-worker.mjs": {
-      "sha256": "f010d4a9ea075827ad449f1e91f6e932238c4186e446271d7da5d87535198e47",
+      "sha256": "2324a04a20d3872c06d57e2a9c8e7cb29c4fd36d7cf6ad0a4915a11f5469f60f",
       "executable": false
     },
     "tests/campaign-worker.test.mjs": {
@@ -2617,7 +2625,7 @@
       "executable": false
     },
     "tests/paired.mjs": {
-      "sha256": "7ee95cc1aee2dcb1eb40b2d3293c5165b17dcf5274c6eb8cf70650a2db9babce",
+      "sha256": "cf5c100fdb01537488aad16d4d36345280a4564154a7c0a250a259eb0eb306e0",
       "executable": false
     },
     "tests/recovery.test.mjs": {
