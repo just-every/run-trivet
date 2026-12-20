@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.10 · 2026-12-20
+
+Agents can read the unspent amount under a confirmed campaign cap. After a lost change acknowledgement, Trivet waits for a new network version that matches the requested fields. A delayed pause reply keeps the confirmed cap and headroom intact. Each increase still needs its own authorization.
+
+No new migration is required. Reconcile outstanding changes against network records before returning to v0.1.9. Keep campaign history, grants and spend records. The older release cannot reconcile pending cap changes. Keep the same stores, migrations and migration ledger.
+
 ## 0.1.9 · 2026-12-20
 
 When a pause, resume or stop loses its acknowledgement, Trivet keeps the original network version across stale reads and restarts. A matching status at a changed version advances the campaign revision once. Reading the campaign does not repeat the write.

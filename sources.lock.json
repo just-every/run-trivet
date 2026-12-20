@@ -101,7 +101,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "ef1a478ffe5bb0bf874e32f31539876647cd5d116693a563689e93788bfed3db",
+      "sha256": "de76a85f160497dca00265e409280dcdfc12b2ad5c120131f3761f791eafe8e8",
       "executable": false
     },
     "CONTRACT.md": {
@@ -125,7 +125,7 @@
       "executable": false
     },
     "docs/campaigns.md": {
-      "sha256": "023e096cb58d20317aa95f8653207d952230d62c682434c319b0ed1af6b70f13",
+      "sha256": "04a0407493160cc35dd2cdc519f6a34f77da1356009c5abcdc1e88a1f4140874",
       "executable": false
     },
     "docs/change.md": {
@@ -317,7 +317,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "a1c9a06ef9d40ddcab819834abf4761964779f1ec03a64b1c4206dba9b4d0fb6",
+      "sha256": "3fd9fa382e07596a171c9d2bd273f7c9ffdb3d2faff4ea491ea757d8c5b3cf4e",
       "executable": false
     },
     "packaging.json": {
@@ -461,7 +461,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "6e4123e5d9cdf77049366e7f67bb16a36094dde5608aad2e1027122dcbc83d9b",
+      "sha256": "1eb6ee166ece2f6a24d70f642ca90d673c0561a1963791b9bef9b14e59687db8",
       "executable": false
     },
     "rer-project.json": {
@@ -645,7 +645,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "84cebafa82070865d3b7af0c4b79d4827c8c57bf49ccd9d2497b96c4326fff91",
+      "sha256": "40ccbd848dcf49013aaa9baf654cf3af0596a60b3a0268243d9a19ef6fab6f44",
       "executable": false
     },
     "src/auth.server.ts": {
@@ -2205,11 +2205,11 @@
       "executable": false
     },
     "src/trivet/adbuy/store.ts": {
-      "sha256": "ee3ec950dddb7b2ab3f92ff4a7376a26c43cc0bea0f72a816a5a601541ce729d",
+      "sha256": "22f3c60061997519ea455788bf9edebc594668a7c2bab8ec9266462aa07891fb",
       "executable": false
     },
     "src/trivet/adbuy/tools.ts": {
-      "sha256": "1c7fed22e42142a0fcc88dc4a2f667a49d6a46b6df98ff41043256d5b0637cfc",
+      "sha256": "cee309d1a92c112ec4f3ad409438e63c75e8a24a4ff7269888045f124d5578a9",
       "executable": false
     },
     "src/trivet/agent.ts": {
@@ -2537,7 +2537,7 @@
       "executable": false
     },
     "tests/adbuy-door.test.mjs": {
-      "sha256": "8633c05b32a7b8b681b9220e1d753f1cb66ec869038ba83dfbe41f2c19ed5f42",
+      "sha256": "9efa8f7904e2690fdfa7c92135be9f9fdbb132d129edf61a87d9a82aa0f3604e",
       "executable": false
     },
     "tests/budget-door.test.mjs": {

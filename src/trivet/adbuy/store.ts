@@ -1,12 +1,22 @@
 import type { ToolContext } from '../../modules/agent-door/index.ts'
 import type { CampaignSpec, DesiredStatus, NetworkCampaign } from './network.ts'
 
+export interface PendingChange {
+  expectedVersion: string
+  set: Partial<CampaignSpec>
+}
+
+interface PendingEvidence {
+  beforeStatusVersion?: string
+  pendingChange?: PendingChange
+}
+
 export interface Campaign {
   id: string; network: string; networkId: string | null; source: string; key: string
   spec: CampaignSpec; status: DesiredStatus; revision: number
   /** The write whose outcome the network has not confirmed yet. */
   pending: string | null
-  observed: (NetworkCampaign & { beforeStatusVersion?: string }) | null; observedAt: string | null
+  observed: (NetworkCampaign & PendingEvidence) | null; observedAt: string | null
   created: string; updated: string; actor: string
 }
 type Row = Omit<Campaign, 'spec' | 'observed' | 'key'> & { utm: string; spec: string; observed: string | null }
@@ -44,25 +54,41 @@ export async function deleteCampaign(db: D1Database, id: string) {
 
 /** Record what the network now holds. With a spec or status, Trivet's own intent moves too. */
 export async function observe(db: D1Database, id: string, observed: NetworkCampaign, at: string,
-  intent: { spec?: CampaignSpec; status?: DesiredStatus; revision?: number; pending?: string } = {}, beforeRead?: Campaign) {
-  // A read in flight must not resolve the same write twice or overwrite a newer intent.
+  intent: { spec?: CampaignSpec; status?: DesiredStatus; revision?: number; pending?: string } = {},
+  beforeRead?: Campaign) {
+  if (intent.status && !beforeRead) {
+    // A read may have confirmed a change while the status acknowledgement was in flight.
+    // Advance the stored revision and carry forward only evidence still pending at commit.
+    const result = await db.prepare(`UPDATE trivet_campaigns SET status=?, revision=revision+1,
+      observed=json_set(?, '$.pendingChange', json_extract(observed, '$.pendingChange')),
+      pending=CASE WHEN json_extract(observed, '$.pendingChange') IS NOT NULL THEN 'change' END,
+      observed_at=?, updated=? WHERE id=?`)
+      .bind(intent.status, JSON.stringify(observed), at, at, id).run()
+    return result.meta.changes > 0
+  }
+
   const previous = beforeRead?.observed
-  const snapshot = intent.pending && previous
-    ? {...observed, beforeStatusVersion: previous.beforeStatusVersion ?? previous.version}
-    : observed
+  const pendingChange = intent.spec ? undefined : previous?.pendingChange
+  const pending = intent.pending ?? (pendingChange ? 'change' : null)
+  const snapshot = {
+    ...observed, pendingChange,
+    ...(intent.pending && intent.pending !== 'change' && previous
+      ? {beforeStatusVersion: previous.beforeStatusVersion ?? previous.version} : {}),
+  }
+  // A read in flight must not resolve the same write twice or overwrite a newer intent.
   const result = await db.prepare(`UPDATE trivet_campaigns SET network_id=?, observed=?, observed_at=?, pending=?,
     spec=coalesce(?,spec), status=coalesce(?,status), revision=coalesce(?,revision), updated=? WHERE id=?
     ${beforeRead ? 'AND revision=? AND pending IS ?' : ''}`)
-    .bind(observed.id, JSON.stringify(snapshot), at, intent.pending ?? null, intent.spec ? JSON.stringify(intent.spec) : null,
+    .bind(observed.id, JSON.stringify(snapshot), at, pending, intent.spec ? JSON.stringify(intent.spec) : null,
       intent.status ?? null, intent.revision ?? null, at, id, ...(beforeRead ? [beforeRead.revision, beforeRead.pending] : [])).run()
   return result.meta.changes > 0
 }
 
-export async function markPending(db: D1Database, id: string, op: string, at: string, beforeStatusVersion?: string) {
+export async function markPending(db: D1Database, id: string, op: string, at: string, evidence: PendingEvidence) {
   // A concurrent read may already have seen the write while its acknowledgement was in flight.
   await db.prepare(`UPDATE trivet_campaigns SET pending=?, updated=?,
-    observed=CASE WHEN ? IS NULL THEN observed ELSE json_set(observed,'$.beforeStatusVersion',?) END WHERE id=?`)
-    .bind(op, at, beforeStatusVersion ?? null, beforeStatusVersion ?? null, id).run()
+    observed=json_patch(observed,?) WHERE id=?`)
+    .bind(op, at, JSON.stringify(evidence), id).run()
 }
 
 /** What an agent reads: Trivet's intent, the network's last answer and where they differ. */
@@ -78,6 +104,9 @@ export function view(c: Campaign) {
     startDate: c.spec.startDate, endDate: c.spec.endDate, audience: c.spec.audience, creative: c.spec.creative,
     network_state: o && { status: o.status, review: o.review, version: o.version, spentMicros: o.spentMicros,
       dailyBudgetMicros: o.dailyBudgetMicros, capMicros: o.capMicros, as_of: c.observedAt },
+    pendingChange: o?.pendingChange ?? null,
+    headroomMicros: o?.version && !c.pending && o.currency === c.spec.currency && o.capMicros === c.spec.capMicros
+      ? Math.max(0, o.capMicros - o.spentMicros) : null,
     capReached: o ? o.spentMicros >= c.spec.capMicros : null,
     drift, created: c.created, updated: c.updated, actor: c.actor,
   }

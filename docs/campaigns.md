@@ -47,6 +47,12 @@ Call `trivet.campaign.apply` with a fresh `idempotency_key`:
   - `no_source`: `network_not_connected` (with `needs`), `no_campaigns` or `no_campaign_in_window`.
   - `read_failed`: there is no usable figure. Retry an unavailable read. For `spend_out_of_range`, narrow the selection so totals fit in safe integer micros.
 
+## Move a fixed budget between campaigns
+
+1. Read both IDs and check their currency, revisions and lifetime spend. `capMicros` is Trivet's committed limit for a confirmed campaign. `network_state.spentMicros` is spend through `network_state.as_of`. `headroomMicros` is the unspent part of that cap, floored at zero. It is null while a write is pending or the observed version, currency or cap cannot confirm the limit.
+2. Request the reduction first. If the answer is `unknown`, `pendingChange.set` holds the requested fields and `pendingChange.expectedVersion` is the network version used for the write. Read the ID until a different version matches every requested field. Check the new cap and revision. A stale or mismatched answer leaves the request open and blocks another change. An exact retry returns the original receipt, which can still say `unknown`.
+3. Only the confirmed reduction frees money for the second campaign. Request its increase separately under the existing money policy. Read both IDs again and check their caps against the fixed total. The two writes are independent. Trivet does not transfer money automatically or enforce a combined cap.
+
 ## Reconcile a network month
 
 1. List the campaigns and retain each Trivet ID, `networkId`, source and campaign key. Read each ID to check the lifetime cap and spend to date. Use a separate window read for actual period spend. Only campaigns Trivet created are counted.
