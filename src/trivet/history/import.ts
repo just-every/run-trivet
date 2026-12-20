@@ -87,7 +87,7 @@ export function reconcileHistory(input: Submission, table: string[][]): HistoryS
     if (monthSelected ? monthSelected.costIncomplete : days.some(day => day.costIncomplete)) incompleteSelectedCost = true
     const latest = [...rows].sort(newer).reverse().find(row => row.name)
     campaigns.push({
-      campaign, name: latest?.name ?? campaign, grain, missingDays: missingDates,
+      campaign, name: latest?.name ?? '', grain, missingDays: missingDates,
       rows: rows.filter(row => monthSelected ? row.day === null : row.day !== null).map(row => row.row).sort((a, b) => a - b),
       ...selected,
     })

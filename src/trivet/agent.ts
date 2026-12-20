@@ -7,14 +7,14 @@ import branding from '../branding.json'
 import { createAgentDoor, operatorAuthPeople, ToolRefusal, defineTool } from '../modules/agent-door/index.ts'
 import type { Trust, ToolContext, JsonSchemaObject, ToolDefinition } from '../modules/agent-door/index.ts'
 import { operatorAuth, type Bindings } from '../auth.server'
-import { submission } from './period.ts'
+import { csvLimit, reviewLimit, submission } from './period.ts'
 import { load, recent, reconcile } from './store.ts'
 import { parseCsv } from './csv.ts'
 import { choices } from './model.ts'
 import { applyReview, type ReviewInput } from './decision/review.ts'
 
 const text = {type:'string', minLength:1, maxLength:300}
-const csv = {...text, maxLength:350000}
+const csv = {...text, maxLength:csvLimit}
 const properties = {
   account:text, month:text, currency:text, timeZone:text, extracted:text, asOf:text, qualification:text,
   controlMicros:{type:'integer',minimum:0}, windowDays:{type:'integer',minimum:1,maximum:3650},
@@ -25,7 +25,7 @@ const review = {
   type:'object',additionalProperties:false,required:['calls','reasons','revisit'],
   description:'Your decision: one call per compared campaign (Pause keeps a paused campaign paused), reasons and a revisit date on or after asOf.',
   properties:{
-    calls:{type:'array',minItems:1,maxItems:1000,items:{type:'object',additionalProperties:false,required:['campaign','choice'],
+    calls:{type:'array',minItems:1,maxItems:reviewLimit,items:{type:'object',additionalProperties:false,required:['campaign','choice'],
       properties:{campaign:text,choice:{type:'string',enum:[...choices]}}}},
     reasons:{type:'string',minLength:1,maxLength:3000}, revisit:{type:'string',format:'date'},
   },
@@ -45,7 +45,7 @@ function monthly(record: boolean) {
   return defineTool({
     name:record?'trivet.decision.record':'trivet.decision.compare',
     title:record?'Record monthly decision':'Compare spend and sales',
-    description:'Reconcile closed-month spend and sales by interaction date. Use integer millionths for the account control, decimal amounts in both CSVs. Add review to state your call per campaign. No provider changes. '+(record?'Save a dated decision.':'Preview only.'),
+    description:'Reconcile closed-month spend and sales by interaction date. Use integer millionths for the account control, decimal amounts in both CSVs. Use the comparison fields from trivet.campaign.read or supply a campaign export and independent control. Add review to state your call per campaign. No provider changes. '+(record?'Save a dated decision.':'Preview only.'),
     scope:record?'decisions:write':'decisions:read', readOnly:!record, classes:['sensitive'], clauses,
     inputSchema, outputSchema:{type:'object'}, untrusted:true,
     classify(args,ctx) {
@@ -143,7 +143,7 @@ export function agentDoor(env: Bindings, extra: ToolDefinition[] = []) {
   const people = operatorAuthPeople({db, session:request => operatorAuth(env).getSession(request)})
   return createAgentDoor({
     seed:'trivet',name:branding.name,specialist:'paid advertising',db,origin:env.AUTH_ORIGIN,trust:trust(env),people,
-    instructions:'Check authorised records and distinguish unknown ad use from confirmed inactivity. Before history exists, use trivet.operations.plan with planning:read to propose a budget, including zero new spend. Save privately with trivet.budget.save and verify by ID with trivet.budget.read. Buy ads with trivet.campaign.apply (campaigns:write): create a campaign with a hard cap, audience and creative at the connected ad network, change, pause, resume or stop it; new money waits for the owner under company policy. Read campaigns back and spend by utm source and campaign over a [from,to) UTC window with trivet.campaign.read (campaigns:read). For direct Google Ads spend use the same read with account and month alone. Sales comparisons need separate exports and a control total. Honour Pause and report exact refusals. Guide: docs/campaigns.md.',
+    instructions:'Check authorised records and distinguish unknown ad use from confirmed inactivity. Before history exists, use trivet.operations.plan with planning:read to propose a budget, including zero new spend. Save privately with trivet.budget.save and verify by ID with trivet.budget.read. Buy ads with trivet.campaign.apply (campaigns:write): create a campaign with a hard cap, audience and creative at the connected ad network, change, pause, resume or stop it; new money waits for the owner under company policy. Read campaigns back and spend by utm source and campaign over a [from,to) UTC window with trivet.campaign.read (campaigns:read). For direct Google Ads spend use the same read with account and month alone. Pass the returned comparison fields with first-party sales evidence to trivet.decision.compare. Check comparisonReasons if unavailable. Honour Pause and report exact refusals. Guide: docs/campaigns.md.',
     tools:[snapshot,monthly(false),monthly(true),list,planning,transfer,budgetSave,budgetRead,...campaignTools(env),...extra],
     resources:[budgetResource,{
       uriTemplate:'trivet://decision/{id}',scope:'decisions:read',name:'Monthly decision',classes:['sensitive'],

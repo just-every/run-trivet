@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.12 · 2026-12-20
+
+Managers can combine a reconciled Google Ads month from trivet.campaign.read with sales evidence, record a decision and revisit it after a refund. Check unavailable fields and comparisonReasons before using the comparison. A control difference or unsafe total blocks the handoff. The campaign CSV path remains available. Direct Google reporting remains read-only with private Worker bindings and existing scopes.
+
+No migration is required. Reconcile pending broker writes before switching networks or returning to v0.1.11. Retain private bindings, stores, decisions, grants, retirement records and the migration ledger. Verify campaign caps, spend and Stop status. Use a campaign CSV and independent control for new comparisons on the previous Worker.
+
 ## 0.1.11 · 2026-12-20
 
 A delayed campaign change can no longer replace a newer confirmed cap, spend reading or Stop. Agents can use trivet.campaign.read with account and month to reconcile a closed Google Ads month against the account total in exact micros. Direct Google reporting is read-only and needs private Worker bindings. Campaign management still uses the HTTP broker.

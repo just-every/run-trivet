@@ -94,7 +94,7 @@ export function matchSales({id,report:r}:Decision,row:number) {
 export function byCampaign({id,report}:Decision) {
   return `<h3>Evidence by campaign</h3>${report.campaigns.map((c,i)=>{
     const rows = report.evidence.matches.filter(m=>m.campaign===c.campaign)
-    return `<section class="evidence" id="c${i}" tabindex="-1"><h4>${escape(c.name)} · ${escape(c.campaign)}</h4>
+    return `<section class="evidence" id="c${i}" tabindex="-1"><h4>${c.name ? escape(c.name)+' · ' : ''}${escape(c.campaign)}</h4>
       <p>${c.grain} · Report rows ${c.rows.join(', ')} · Clicks ${c.clicks??'—'} · Impressions ${c.impressions??'—'}</p>
       ${c.missingDays.length?`<p>Missing days · ${escape(ranges(c.missingDays))}</p>`:''}
       ${rows.length?trace(rows,id):'<p>No confirmed matches.</p>'}</section>`

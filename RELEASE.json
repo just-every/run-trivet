@@ -1,7 +1,7 @@
 {
-  "version": "0.1.11",
-  "previousVersion": "0.1.10",
-  "publicReleaseNotes": "A delayed campaign change can no longer replace a newer confirmed cap, spend reading or Stop. Agents can use trivet.campaign.read with account and month to reconcile a closed Google Ads month against the account total in exact micros. Direct Google reporting is read-only and needs private Worker bindings. Campaign management still uses the HTTP broker.",
+  "version": "0.1.12",
+  "previousVersion": "0.1.11",
+  "publicReleaseNotes": "Managers can combine a reconciled Google Ads month from trivet.campaign.read with sales evidence, record a decision and revisit it after a refund. Check unavailable fields and comparisonReasons before using the comparison. A control difference or unsafe total blocks the handoff. The campaign CSV path remains available. Direct Google reporting remains read-only with private Worker bindings and existing scopes.",
   "migrations": [
     "0001_owner.sql",
     "0002_outbox.sql",
@@ -32,5 +32,5 @@
     "0027_campaigns.sql"
   ],
   "breaking": false,
-  "agentUpdateInstructions": "No migration is required. Reconcile pending writes with the broker before switching networks or returning to v0.1.10. Restore the prior network bindings and verify campaign status, caps and spend. Keep campaign history, grants, retirements, stores and the migration ledger."
+  "agentUpdateInstructions": "No migration is required. Reconcile pending broker writes before switching networks or returning to v0.1.11. Retain private bindings, stores, decisions, grants, retirement records and the migration ledger. Verify campaign caps, spend and Stop status. Use a campaign CSV and independent control for new comparisons on the previous Worker."
 }

@@ -243,7 +243,7 @@ export function campaignTools(env: Bindings) {
   })
   const read = defineTool({
     name: 'trivet.campaign.read', title: 'Read campaigns and their spend',
-    description: 'account (10 digits) and month (YYYY-MM) alone: reconcile direct Google Ads spend in a closed account month, with exact decimal-string micros. '
+    description: 'account (10 digits) and month (YYYY-MM) alone: reconcile direct Google Ads spend in a closed account month, with exact decimal-string micros. Spread comparison into trivet.decision.compare with evidenceCsv, asOf, windowDays and qualification. Check unavailable fields and comparisonReasons. '
       + 'No arguments: list Trivet campaigns. id: read one back from the ad network (status, review, spend to date, drift from what Trivet set). '
       + 'from and to (UTC dates, to exclusive): spend, impressions, clicks and conversions by utm source and campaign, by day, with as_of, coverage and '
       + 'status complete, partial (reasons), no_source or read_failed. A 0 under complete is a real zero.',
