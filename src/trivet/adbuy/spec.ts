@@ -53,10 +53,22 @@ export const changeSchema = {
   },
 }
 
-function destination(value: string, source: string, key: string) {
+// These addresses are published and shown to reviewers. Keep credentials
+// out of both, including common signed URL and OAuth parameters.
+export function publicUrl(value: string) {
+  if (!/^https:\/\//i.test(value)) return null
   let url: URL
-  try { url = new URL(value) } catch { return fail('creative.destination', 'creative.destination must be an absolute https address.') }
-  if (url.protocol !== 'https:' || url.username || url.password) fail('creative.destination', 'creative.destination must be an https address without credentials.')
+  try { url = new URL(value) } catch { return null }
+  if (url.protocol !== 'https:' || url.username || url.password) return null
+  const privateField = /^(?:(?:access|refresh|id)[_-]?token|token|api[_-]?key|password|secret|client_secret|signature|sig|x-(?:amz|goog)-signature)$/i
+  for (const params of [url.searchParams, new URLSearchParams(url.hash.slice(1))])
+    for (const name of params.keys()) if (privateField.test(name)) return null
+  return url
+}
+
+function destination(value: string, source: string, key: string) {
+  const url = publicUrl(value)
+  if (!url) return fail('creative.destination', 'creative.destination must be a public https address without credentials.')
   url.searchParams.set('utm_source', source)
   url.searchParams.set('utm_medium', 'paid')
   url.searchParams.set('utm_campaign', key)
@@ -77,7 +89,7 @@ function audience(value: Record<string, unknown>): CampaignSpec['audience'] {
 
 function creative(value: Record<string, unknown>, source: string, key: string): CampaignSpec['creative'] {
   const c = value as unknown as CampaignSpec['creative']
-  if (c.imageUrl !== undefined && !/^https:\/\//.test(c.imageUrl)) fail('creative.imageUrl', 'creative.imageUrl must be an https address.')
+  if (c.imageUrl !== undefined && !publicUrl(c.imageUrl)) fail('creative.imageUrl', 'creative.imageUrl must be a public https address without credentials.')
   return {headline: c.headline.trim(), body: c.body.trim(), destination: destination(c.destination, source, key),
     ...(c.imageUrl === undefined ? {} : {imageUrl: c.imageUrl})}
 }

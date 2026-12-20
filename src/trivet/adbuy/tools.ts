@@ -5,21 +5,16 @@ import type { Bindings } from '../../auth.server'
 import { campaignAuthority, permit } from '../authority.ts'
 import { NetworkFailure, type AdNetwork, type CampaignSpec, type DesiredStatus, type NetworkCampaign } from './network.ts'
 import { adNetwork } from './providers.ts'
-import { campaignSchema, changeSchema, changed, decimal, FieldError, minorUnits, newCampaign } from './spec.ts'
+import { campaignSchema, changeSchema, changed, decimal, FieldError, minorUnits, newCampaign, publicUrl } from './spec.ts'
+import { pendingReduction, statuses, summary, type Intent } from './review.ts'
 import { spendWindow } from './spend.ts'
 import { beginChange, failChange, deleteCampaign, hash, insertCampaign, listCampaigns, loadCampaign, markPending, newer, observationIssue, flagObservation, observe, view, type Campaign, type PendingChange } from './store.ts'
 
 const ops = ['create', 'change', 'pause', 'resume', 'stop'] as const
 type Op = typeof ops[number]
-const statuses = {pause: 'paused', resume: 'active', stop: 'stopped'} as const
 const id = {type: 'string', pattern: '^[a-f0-9]{64}$'}
 const date = {type: 'string', format: 'date'}
 const clauses = ['ADS-CHANGE-001', 'ADS-AGENT-001']
-
-type Intent =
-  | {op: 'create'; network: AdNetwork; key: string; spec: CampaignSpec; launch: boolean}
-  | {op: 'change'; network: AdNetwork; row: Campaign; set: Partial<CampaignSpec>; next: CampaignSpec}
-  | {op: 'pause' | 'resume' | 'stop'; network: AdNetwork; row: Campaign}
 
 function connected(env: Bindings) {
   const network = adNetwork(env)
@@ -59,7 +54,8 @@ async function intent(env: Bindings, args: Record<string, unknown>, ctx: ToolCon
   if (!args.set) throw new ToolRefusal('invalid_arguments', 'change needs set.', {field: 'set'})
   if (args.revision !== row.revision) throw new ToolRefusal('revision_conflict', `The campaign is at revision ${row.revision}; nothing was sent.`,
     {current_revision: row.revision, next: 'Read the campaign with trivet.campaign.read, then resend with its revision.'})
-  if ((row.pending === 'change' || row.observed?.pendingChange) && !row.observed?.patchId) throw new ToolRefusal('campaign_unconfirmed',
+  if (row.observed?.patchId) throw new ToolRefusal('revision_conflict', 'A change is in flight. Read it back before proposing another change.')
+  if (row.pending === 'change' || row.observed?.pendingChange) throw new ToolRefusal('campaign_unconfirmed',
     'A previous change is still unconfirmed; nothing was sent.', {next: 'Read the campaign with trivet.campaign.read {id} to reconcile it first.'})
   try { return {op, network, row, ...changed(row.spec, args.set as Record<string, unknown>, network.source, row.key)} }
   catch (error) { argument(error, 'set.') }
@@ -76,20 +72,6 @@ function classes(i: Intent): ClassAndFacts[] {
   if (i.next.capMicros > i.row.spec.capMicros) found.push(money(i.next.capMicros - i.row.spec.capMicros, i.next.currency))
   if (i.set.name !== undefined || i.set.audience || i.set.creative) found.push(publicFacing)
   return found.length ? found : [{class: 'standard', facts: {measure: 1}}]
-}
-
-function summary(i: Intent) {
-  const spec = i.op === 'create' ? i.spec : i.op === 'change' ? i.next : i.row.spec
-  const money = (micros: number) => spec.currency + ' ' + decimal(micros, spec.currency)
-  const items = i.op === 'create'
-    ? [`Hard cap ${money(spec.capMicros)}, daily budget ${money(spec.dailyBudgetMicros)}`, `Audience ${spec.audience.locations.join(', ')}`,
-      `Ad: ${spec.creative.headline}`, `Lands on ${spec.creative.destination}`, i.launch ? 'Starts delivery once approved' : 'Created paused']
-    : i.op === 'change' ? Object.keys(i.set).map(field => field === 'capMicros' ? `Hard cap ${money(i.row.spec.capMicros)} → ${money(spec.capMicros)}`
-      : field === 'dailyBudgetMicros' ? `Daily budget ${money(i.row.spec.dailyBudgetMicros)} → ${money(spec.dailyBudgetMicros)}` : `Change ${field}`)
-    : [`${i.op[0].toUpperCase() + i.op.slice(1)} at ${i.network.name}`]
-  return {target: {name: spec.name}, payee: i.network.name, items,
-    ...(i.op === 'create' || (i.op === 'change' && i.next.capMicros > i.row.spec.capMicros)
-      ? {amount: {value: Number(decimal(i.op === 'create' ? spec.capMicros : spec.capMicros - i.row.spec.capMicros, spec.currency)), currency: spec.currency}} : {})}
 }
 
 function confirms(change: PendingChange, found: NetworkCampaign) {
@@ -159,10 +141,14 @@ async function write(ctx: ToolContext, admitted: string, row: Pick<Campaign, 'id
   }
 }
 
-async function apply(i: Intent, ctx: ToolContext) {
+function checkSettings(current: NetworkCampaign, expected: CampaignSpec) {
+  if ((Object.keys(expected) as (keyof CampaignSpec)[]).some(field => canonical(current[field]) !== canonical(expected[field])))
+    throw new ToolRefusal('campaign_unconfirmed', 'Broker settings differ from the proposal. Read the campaign and reconcile drift before proceeding.')
+}
+
+async function apply(i: Intent, ctx: ToolContext, admitted: string) {
   if (!ctx.idempotencyKey) throw new ToolRefusal('idempotency_key_required', 'A campaign write needs an idempotency_key.')
-  const admitted = await campaignAuthority(ctx)
-  if (!admitted) throw new ToolRefusal('authority_changed','Campaign authority is no longer current.')
+  if (await campaignAuthority(ctx) !== admitted) throw new ToolRefusal('authority_changed','Campaign authority is no longer current.')
   const requestId = await hash('trivet.campaign.apply', ctx.person.id, ctx.agent.id, ctx.idempotencyKey)
   if (i.op === 'create') {
     const existing = await loadCampaign(ctx.db, requestId)
@@ -183,33 +169,30 @@ async function apply(i: Intent, ctx: ToolContext) {
       await flagObservation(ctx.db, row, issue)
       throw new ToolRefusal('campaign_unconfirmed', 'Reconcile the broker observation before dispatch.', {reason: issue})
     }
-    const overlapping = i.op === 'change' && row.pending === 'change' && row.observed?.patchId
-    const confirmed = overlapping ? readback(row, current) : {pending: row.pending}
-    const base = await observe(ctx.db, row, current, new Date(ctx.now()).toISOString(), confirmed)
-    // A live-authorised resume may overlap a reduction already evidenced at
-    // the broker. Leave its reservation for explicit readback.
-    const matched = i.op === 'resume' && base?.pending === 'change' && base.observed?.pendingChange &&
-      confirms(base.observed.pendingChange, current)
+    const base = await observe(ctx.db, row, current, new Date(ctx.now()).toISOString(), {pending: row.pending})
+    const reduction = i.op === 'resume' && pendingReduction(row)
+    const matched = reduction && row.observed?.pendingChange && confirms(row.observed.pendingChange, current)
     if (!base || current.status === 'stopped' || (base.pending && !matched))
       throw new ToolRefusal('campaign_unconfirmed','Read back and reconcile campaign state before another change or resume.')
+    if (current.status !== row.status && !(row.status === 'active' && current.status === 'in_review'))
+      throw new ToolRefusal('campaign_unconfirmed', 'Reconcile broker delivery status before changing or resuming this campaign.')
     if (i.op !== 'change') {
       if (current.capMicros > base.spec.capMicros)
         throw new ToolRefusal('campaign_unconfirmed','Reconcile the higher network cap before resuming.')
       if (current.spentMicros >= current.capMicros) throw new ToolRefusal('cap_reached',
         `The campaign has spent its hard cap of ${base.spec.currency} ${decimal(current.capMicros, base.spec.currency)}; nothing was sent.`,
         {next: 'Keep paused unless authorised to raise capMicros under company policy. Verify the change before resuming.'})
+      checkSettings(current, reduction ? {...row.spec, capMicros: reduction} : row.spec)
       return write(ctx, admitted, base, 'resume', () => network.setStatus(row.networkId!, requestId, 'active'), {status:'active'})
     }
-    // Neither an overlapping reduction nor a lower broker cap can enlarge
-    // the amount authorised when this request was classified.
+    // A lower broker cap cannot enlarge the amount authorised by policy.
     const authorised = Math.max(0, i.next.capMicros - row.spec.capMicros)
     if (i.set.capMicros !== undefined && i.set.capMicros - Math.min(base.spec.capMicros,current.capMicros) > authorised)
       throw new ToolRefusal('revision_conflict','Reconcile the lower limit before requesting an increase.')
-    let next = i.next
-    if (overlapping) {
-      try { next = changed(base.spec, i.set, network.source, row.key).next }
-      catch (error) { argument(error, 'set.') }
-    }
+    // PATCH replaces just the named fields. Everything it leaves in place
+    // must agree with the reviewed result, including delivery intent.
+    const next = i.next
+    checkSettings({...current, ...i.set}, next)
     if (next.capMicros < current.spentMicros) throw new ToolRefusal('cap_below_spend',
       `The campaign has spent ${next.currency} ${decimal(current.spentMicros, next.currency)}, more than the new cap; nothing was sent.`, {field: 'set.capMicros'})
     const change = {expectedVersion: current.version, set: i.set}
@@ -286,11 +269,16 @@ async function reconcile(network: AdNetwork, row: Campaign, ctx: ToolContext, ad
 }
 
 export function campaignTools(env: Bindings) {
+  // The door passes the same arguments object from summary to run in each
+  // admission (including the fresh approval check). Keep that exact snapshot
+  // for the conditional store update, never rebuild it from a later revision.
+  const reviewed = new WeakMap<Record<string, unknown>, {proposal: Intent; admitted: string}>()
   const apply_ = defineTool({
     name: 'trivet.campaign.apply', title: 'Buy, change, pause or stop a paid campaign',
     description: 'Create a campaign at the connected ad network with budget, hard lifetime cap, audience and creative (op create; launch true starts delivery), '
       + 'change it (op change with id, revision and set), or pause, resume or stop it (op with id). Money in millionths. New money (create, or a higher capMicros) '
-      + 'is classed money. Company policy governs every action, including standard pause and stop. Needs an idempotency_key. docs/campaigns.md.',
+      + 'is classed money. Company policy governs every action, including standard pause and stop. Needs an idempotency_key. Use public HTTPS URLs only. '
+      + 'Inspect the normalized ad on the approval page. After an uncertain create, read by createKey then ID. docs/campaigns.md.',
     scope: 'campaigns:write', readOnly: false, classes: ['money', 'external', 'live', 'standard'], clauses,
     inputSchema: {type: 'object', additionalProperties: false, required: ['op'], properties: {
       op: {type: 'string', enum: [...ops]}, campaign: campaignSchema, launch: {type: 'boolean'},
@@ -299,16 +287,38 @@ export function campaignTools(env: Bindings) {
     outputSchema: {type: 'object'}, untrusted: true,
     async classify(args, ctx, completed) {
       // A completed call only collects its receipt, even after a later Stop or revision.
-      if (completed && args.op !== 'create') {
+      if (completed) {
         permit(ctx.person)
         connected(env)
-        await campaign(ctx, args.id)
+        if (args.op !== 'create') await campaign(ctx, args.id)
         return [...completed]
       }
-      return classes(await intent(env, args, ctx))
+      try { return classes(await intent(env, args, ctx)) }
+      catch (error) {
+        if (ctx.approvers.length && error instanceof ToolRefusal && error.code === 'revision_conflict')
+          throw new ToolRefusal('approval_evidence_changed', 'The reviewed campaign changed before approval.')
+        throw error
+      }
     },
-    async summary(args, ctx) { return summary(await intent(env, args, ctx)) },
-    async run(args, ctx) { return {result: await apply(await intent(env, args, ctx), ctx)} },
+    async summary(args, ctx) {
+      const proposal = await intent(env, args, ctx)
+      if (proposal.op === 'change' || proposal.op === 'resume') {
+        const {creative} = proposal.op === 'change' ? proposal.next : proposal.row.spec
+        if (!publicUrl(creative.destination) || (creative.imageUrl !== undefined && !publicUrl(creative.imageUrl)))
+          throw new ToolRefusal('invalid_arguments', 'Replace the creative with public https URLs before proceeding.')
+      }
+      const admitted = await campaignAuthority(ctx)
+      if (!admitted) throw new ToolRefusal('authority_changed', 'Campaign authority is no longer current.')
+      reviewed.set(args, {proposal, admitted})
+      return summary(proposal)
+    },
+    async run(args, ctx) {
+      permit(ctx.person)
+      const snapshot = reviewed.get(args)
+      if (!snapshot) throw new ToolRefusal('approval_evidence_changed', 'Campaign review evidence is unavailable.')
+      reviewed.delete(args)
+      return {result: await apply(snapshot.proposal, ctx, snapshot.admitted)}
+    },
   })
   const read = defineTool({
     name: 'trivet.campaign.read', title: 'Read campaigns and their spend',

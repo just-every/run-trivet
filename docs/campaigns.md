@@ -138,10 +138,10 @@ After the pinned build, run `node --test tests/google-spend.test.mjs` against th
 
 ## Buy
 
-Call `trivet.campaign.apply` with a fresh `idempotency_key`:
+Pass a fresh `idempotency_key` with each new `trivet.campaign.apply` proposal.
 
 ~~~json
-{"op":"create","launch":false,"campaign":{
+{"op":"create","idempotency_key":"spring-create","launch":false,"campaign":{
   "key":"spring-search","name":"Spring service visits","currency":"USD",
   "dailyBudgetMicros":20000000,"capMicros":300000000,"startDate":"2027-03-01","endDate":"2027-03-31",
   "audience":{"locations":["US"],"ageMin":25,"keywords":["boiler service"]},
@@ -151,8 +151,28 @@ Call `trivet.campaign.apply` with a fresh `idempotency_key`:
 - Money is in integer millionths of `currency`. `capMicros` is the campaign's **hard lifetime cap**. Trivet sends it to the network as the lifetime budget, and the network stops delivery once the campaign has spent it. `dailyBudgetMicros` cannot exceed it.
 - `key` becomes `utm_campaign`. Trivet sets `utm_source` (the network's source name), `utm_medium=paid` and `utm_campaign` on the destination. A visit from the ad carries the same keys the spend rows use.
 - `launch: true` starts delivery as soon as the call runs. Otherwise the campaign is created paused.
-- The call is classed `money`, measured as the cap in minor units, with the network as a known counterparty. It is also classed `external` because the ad is public. If company policy holds money, the answer is `approval_required` with the approval link, and nothing reaches the network. Once the designated approver approves, send the same call with the same key to collect the result.
+- The call is classed `money`, measured as the cap in minor units, with the network as a known counterparty. It is also classed `external` because the ad is public. If company policy holds money, the answer is `approval_required` with the approval link, and nothing reaches the network. The final approval attempts execution. Follow the checks below.
 - The answer has `state`. `applied` comes with the campaign as the network now holds it. `unknown` means the network gave no usable answer: read the campaign before changing anything. The network's own refusal comes back as `network_refused`, with its words, its `network_code` and the `field` when it names one.
+
+### Inspect a purchase or change
+
+On `approval_required`, leave the request with its designated approver. In **Agents**, open the private link for that ID. Compare the operation, broker host, campaign tag, IDs and revision with the intended account and campaign. Inspect the full headline, body, image address and landing URL including tracking and fragment. Check delivery, dates, locations, ages, languages, keywords, interests, daily budget and lifetime cap. The page shows normalized broker inputs. It does not fetch the image, verify a page or predict how a network will render the ad.
+
+- Read quoted text as data. JSON escapes show quotes, backslashes and newlines. Extra spaces and invisible formatting can appear as `\u0020` and other Unicode escapes. Keep personal data, credentials and signed URLs out of all fields. Both URLs must be public HTTPS. Trivet refuses user information and common credential parameters. It cannot detect arbitrary private text. Earlier private addresses may be withheld on replacement.
+- For `change`, compare current Trivet intent with each proposed replacement. Sending `creative` or `audience` replaces that entire object. Omitted subfields can disappear. For example, read `{"id":"<id>"}`, then use `{"op":"change","id":"<id>","revision":1,"set":{"creative":{"headline":"Spring visits","body":"Choose your time.","destination":"https://example.com/book"}},"idempotency_key":"spring-copy-2"}` only at revision 1. This removes any prior image. Text limits are 90 characters for headline, 500 for body and 2,000 per supplied URL before tagging.
+- Read exact amounts in micros. **Amount** is rounded for display and omitted if a positive increase would round to zero. The policy details and review heading show the minor-unit count next to the currency code. A USD 25.000001 cap is 25,000,001 micros and counts as 2,501 US cents under policy. A one-micro increase counts as one cent. Check the actual company ceiling separately. A denied reduction frees nothing.
+- Use the current page's revision and summary digest for that request alone. A mismatched submission leaves it pending. On refusal or changed evidence, check the saved outcome, original key and broker before any fresh proposal. An overlapping change requires explicit readback. Resume and edits check retained settings against broker preflight. Resolve drift first. A PATCH checks the version, but the broker status endpoint has no version condition. Prevent concurrent edits during resume and check again after every write.
+
+An approval runs the tool on the final decision. Autonomous policy can run without a person. A review follows execution. Keep the current MCP decision separate from any original approval receipt and the operation result. **Approved and done** means the call completed, even when its result says `unknown`. Collect a known completed call only with its identical arguments and key under current authority. Policy or today's limit can block collection. For a missing or uncertain answer, read `{"createKey":"spring-create"}` and then `{"id":"<returned id>"}` under the original identity. Check `resolved`, pending work, drift, delivery, lifetime spend and cap. Never replay a purchase to discover its outcome.
+
+### Upgrade, reverse and return with v0.1.18
+
+1. Keep historical approvals and reviews as recorded. Old summaries can omit the body. A pending campaign request from the other version can still appear actionable. Its summary fails the execution check. Decline incomplete requests, retain their evidence and reconcile before making any newly authorised proposal with a new key.
+2. To return to v0.1.17, stop scheduling and follow [broker recovery steps 1–3](#recover-an-interruption-or-return-to-v0114). Verify paused or stopped delivery at the broker. Global Pause alone leaves ads running. Preserve the full commitment and defer reversal on unresolved effects, unknown spend or unexplained drift.
+3. Drain calls and workers without replay. Set global Pause and verify refusal. Restore the retained Worker and assets together at the same origin. Keep stores, private bindings, grants and expiries, policies and enforcement, Stop, revocations, retirements, queues, histories, bodies, keys, cursors, migrations and ledgers intact. Never rewind data. Leave spending and approvals suspended on the old build. A v0.1.17 hold could become executable there again.
+4. Check Pause, withdrawals, Stop, holds, saved decisions and broker evidence on both switches. Restore v0.1.18 together on those stores, refresh discovery and restart [both queues](agents.md#find-older-agent-work). Preserve the [review cursor and replacement rules](agents.md#reversing-v0117) on any further reversal. Recheck authority, delivery and outstanding commitments independently before resuming. Completed effects stand.
+
+For the [synthetic journey](../tests/campaign-review.test.mjs), build v0.1.17 at `8120c85358dd731ac924ce9361cc63334f637d60` and retain its `dist/server` outside the checkout. Build the candidate, then run `TRIVET_PARENT_17=/path/to/retained/server node --test tests/campaign-review.test.mjs tests/campaign-reversal.mjs`. The compatibility probe uses both builds against disposable stores and a synthetic broker.
 
 ## Change, pause, resume and stop
 

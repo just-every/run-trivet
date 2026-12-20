@@ -133,6 +133,7 @@ test('an agent buys, changes, reads back and stops paid campaigns under the owne
     assert.deepEqual(approval.summary.amount,{value,currency:'USD'})
     const approved = await owner('/agents/api/approvals/'+approvalId+'/approve',{method:'POST',body:JSON.stringify({revision:approval.revision,summary_sha256:approval.summary_sha256})})
     assert.equal(approved.status,200)
+    return (await approved.json()).approval
   }
   await approve(held.approval.id,50)
   const launched = await call('campaigns:write','campaign.apply',launchArgs)
@@ -371,13 +372,14 @@ test('an agent buys, changes, reads back and stops paid campaigns under the owne
     await t.test(`two approved increases survive Stop and a delayed first reply (lost: ${lost})`,async()=>{
       await policy()
       const key = 'ordered-'+lost
-      const {id,networkId} = (await apply({op:'create',launch:true,campaign:{...campaign,key}})).campaign
+      const {id,networkId} = (await apply({op:'create',launch:true,campaign:{...campaign,key},idempotency_key:key})).campaign
       const count = patches.length, statusCount = statuses.length
       await policy(false,moneyHeld)
       const first = {op:'change',id,revision:1,set:{capMicros:400000000,dailyBudgetMicros:30000000},idempotency_key:key+'-first'}
-      const second = {op:'change',id,revision:1,set:{capMicros:350000000},idempotency_key:key+'-second'}
+      const outdated = {op:'change',id,revision:1,set:{capMicros:350000000},idempotency_key:key+'-outdated'}
+      const second = {op:'change',id,revision:2,set:{capMicros:450000000},idempotency_key:key+'-second'}
       const stop = {op:'stop',id,idempotency_key:key+'-stop'}
-      const a = await apply(first), b = await apply(second)
+      const a = await apply(first), b = await apply(outdated)
       assert.deepEqual([a.code,b.code,patches.length],['approval_required','approval_required',count])
       const gate = holdReply(replies.PATCH)
       if (lost==='first') network.failNext('change')
@@ -388,8 +390,18 @@ test('an agent buys, changes, reads back and stops paid campaigns under the owne
         stale = network.campaign(networkId)
         assert.equal(stale.capMicros,400000000)
         network.deliver(networkId,'2027-03-01',{spendMicros:39123456})
+        // The first PATCH landed. The old +50 approval cannot silently
+        // become a reduction or accept a different daily budget.
+        const refused = await approve(b.approval.id,50)
+        assert.deepEqual([refused.state,refused.code,patches.length],['refused','approval_evidence_changed',count+1])
+        const pending = (await read({createKey:key})).campaign
+        assert.deepEqual([pending.pending,pending.headroomMicros,pending.revision],['change',null,1])
+        const fresh = await read({id})
+        assert.deepEqual([fresh.resolved,fresh.campaign.revision],['change',2])
+        const replacement = await apply(second)
+        assert.equal(replacement.code,'approval_required')
         if (lost==='second') network.failNext('change')
-        await approve(b.approval.id,50)
+        assert.equal((await approve(replacement.approval.id,50)).state,'executed')
         newer = await apply(second)
         assert.equal(newer.state,lost==='second'?'unknown':'applied')
         stopped = await apply(stop)
@@ -400,9 +412,9 @@ test('an agent buys, changes, reads back and stops paid campaigns under the owne
       assert.equal(late.state,lost==='first'?'unknown':'applied')
       assert.deepEqual(late.campaign,c)
       assert.deepEqual([c.status,c.network_state.status,c.network_state.capMicros,c.network_state.spentMicros,c.dailyBudgetMicros],
-        ['stopped','stopped',350000000,39123456,30000000])
+        ['stopped','stopped',450000000,39123456,30000000])
       assert.deepEqual([c.revision,c.capMicros,c.pendingChange,c.headroomMicros],lost==='second'
-        ? [3,400000000,{expectedVersion:'2',set:second.set},null] : [4,350000000,null,310876544])
+        ? [3,400000000,{expectedVersion:'2',set:second.set},null] : [4,450000000,null,410876544])
       await proxy.dispose()
       proxy = await openStore()
       assert.deepEqual((await read({})).campaigns.find(row=>row.id===id),c)
@@ -416,7 +428,7 @@ test('an agent buys, changes, reads back and stops paid campaigns under the owne
       const {resolved,campaign:fresh} = await read({id})
       assert.equal(resolved,lost==='second'?'change':null)
       assert.deepEqual([fresh.status,fresh.revision,fresh.capMicros,fresh.dailyBudgetMicros,fresh.headroomMicros,fresh.pending,fresh.drift],
-        ['stopped',4,350000000,30000000,310876544,null,[]])
+        ['stopped',4,450000000,30000000,410876544,null,[]])
       assert.deepEqual(await apply(first),late)
       assert.deepEqual(await apply(second),newer)
       assert.deepEqual(await apply(stop),stopped)
@@ -454,7 +466,7 @@ test('an agent buys, changes, reads back and stops paid campaigns under the owne
 
   await t.test('an overlapping reduction cannot turn a standard edit into unapproved new money',async()=>{
     await policy()
-    const {id,networkId} = (await apply({op:'create',launch:true,campaign:{...campaign,key:'overlap-money'}})).campaign
+    const {id,networkId} = (await apply({op:'create',launch:true,campaign:{...campaign,key:'overlap-money'},idempotency_key:'overlap-money'})).campaign
     const count = patches.length
     await policy(false,moneyHeld)
     const gate = holdReply(replies.PATCH)
@@ -463,6 +475,8 @@ test('an agent buys, changes, reads back and stops paid campaigns under the owne
       await gate.reached(reducing)
       const edit = {op:'change',id,revision:1,set:{capMicros:250000000}}
       assert.equal((await apply(edit)).code,'revision_conflict')
+      assert.equal((await read({createKey:'overlap-money'})).campaign.headroomMicros,null)
+      assert.equal((await read({id})).resolved,'change')
       assert.equal((await apply({...edit,revision:2})).code,'approval_required')
     } finally { gate.release() }
     const {campaign:c} = await reducing

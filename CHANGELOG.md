@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.18 · 2026-12-20
+
+Review the full ad before a campaign purchase, change or resume. Check the body, image URL, tagged destination, targeting, dates, delivery and exact budgets. Changes show current and proposed values. Reconcile an in-flight change before proposing another.
+
+No migration or new grant is needed. Decline incomplete older requests and verify the original key and broker state before proposing fresh work. To return to v0.1.17, suspend scheduling, verify paused delivery at the broker, reconcile all writes, drain work and pause agents. Restore Worker and assets together on unchanged stores and bindings. Keep spending suspended and leave approvals untouched. Follow docs/campaigns.md for return checks.
+
 ## 0.1.17 · 2026-12-20
 
 Use trivet.decision.list with cursor reviews and asOf to find due, upcoming and missing reviews. Read a decisionId to see saved calls and evidence changes by campaign ID. Only an explicit review.supersedes link on a new reviewed record replaces a decision. Independent records remain visible. No ads or budgets change.

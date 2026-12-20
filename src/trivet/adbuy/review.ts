@@ -1,0 +1,92 @@
+import type { AdNetwork, CampaignSpec } from './network.ts'
+import { decimal, historyCost, minorUnits, publicUrl } from './spec.ts'
+import type { Campaign } from './store.ts'
+
+export type Intent =
+  | {op: 'create'; network: AdNetwork; key: string; spec: CampaignSpec; launch: boolean}
+  | {op: 'change'; network: AdNetwork; row: Campaign; set: Partial<CampaignSpec>; next: CampaignSpec}
+  | {op: 'pause' | 'resume' | 'stop'; network: AdNetwork; row: Campaign}
+
+export const statuses = {pause: 'paused', resume: 'active', stop: 'stopped'} as const
+
+// The person door escapes HTML, but normal HTML collapses whitespace. Quote
+// each value independently and make controls, bidi overrides and extra spaces
+// visible. Literal backslashes are escaped first, so this is reversible.
+function quote(value: string) {
+  return JSON.stringify(value).replace(/(?<= ) |(?! )[\p{Cc}\p{Cf}\p{Z}]/gu, character =>
+    character.split('').map(unit => '\\u' + unit.charCodeAt(0).toString(16).padStart(4, '0')).join(''))
+}
+
+const money = (micros: number, currency: string) => `${currency} ${historyCost(micros, currency)} (${micros} micros)`
+const list = (values?: string[]) => values ? '[' + values.map(quote).join(', ') + ']' : 'not set'
+
+// A previous edition accepted private image URLs. A corrective replacement
+// can show that a value is being removed without disclosing it.
+const address = (value: string) => publicUrl(value) ? quote(value) : 'private or invalid URL withheld'
+
+function fields({name, creative, audience, startDate, endDate, currency, dailyBudgetMicros, capMicros}: CampaignSpec) {
+  return {
+    'Campaign name': quote(name),
+    Headline: quote(creative.headline),
+    Body: quote(creative.body),
+    'Tagged destination': address(creative.destination),
+    'Image URL': creative.imageUrl === undefined ? 'none' : address(creative.imageUrl),
+    'Daily budget': money(dailyBudgetMicros, currency),
+    'Hard lifetime cap': money(capMicros, currency),
+    'Start date': startDate ?? 'not set',
+    'End date': endDate ?? 'not set',
+    Locations: list(audience.locations),
+    'Minimum age': audience.ageMin ?? 'not set',
+    'Maximum age': audience.ageMax ?? 'not set',
+    Languages: list(audience.languages),
+    Keywords: list(audience.keywords),
+    Interests: list(audience.interests),
+  }
+}
+
+// Only a confirmed, strictly lower cap alone may overlap a resume. Show it
+// explicitly while leaving the commitment pending for independent readback.
+export function pendingReduction(row: Campaign) {
+  const set = row.observed?.pendingChange?.set
+  return row.pending === 'change' && set?.capMicros && set.capMicros < row.spec.capMicros &&
+    Object.keys(set).length === 1 ? set.capMicros : undefined
+}
+
+/** Bind only normalized intent and public routing identifiers. Never include
+ * the request envelope, broker configuration, responses or review notes. */
+export function summary(i: Intent) {
+  const row = i.op === 'create' ? undefined : i.row
+  const spec = i.op === 'create' ? i.spec : i.op === 'change' ? i.next : i.row.spec
+  const status = i.op === 'create' ? (i.launch ? 'active' : 'paused') : i.op === 'change' ? i.row.status : statuses[i.op]
+  const items = [
+    'Check the broker after execution. A completed tool call can still have an unknown delivery outcome.',
+    `Network ${i.network.name} · Broker host ${quote(i.network.source)} · Campaign tag ${quote(i.op === 'create' ? i.key : i.row.key)}`,
+    ...(row ? [`Campaign revision ${row.revision} · Broker ID ${row.networkId ? quote(row.networkId) : 'unconfirmed'}`,
+      `Current delivery intent · ${row.status}`, `Pending operation · ${row.pending ?? 'none'}`] : []),
+    `Requested delivery · ${status}${i.op === 'change' ? ' (unchanged)' : ''}`,
+  ]
+  const target = {name: `${i.op[0].toUpperCase() + i.op.slice(1)} campaign ${quote(spec.name)}`, ...(row ? {id: row.id} : {})}
+  if (i.op === 'pause' || i.op === 'stop') return {target, items}
+
+  const increase = i.op === 'create' ? spec.capMicros : i.op === 'change' ? spec.capMicros - i.row.spec.capMicros : 0
+  // The door formats amount to currency precision. Never headline a real
+  // increase as zero, even if only one micro is being committed.
+  const rounded = increase > 0 ? Number(decimal(increase, spec.currency)) : 0
+  if (increase > 0) {
+    const measure = minorUnits(increase, spec.currency).toLocaleString('en')
+    items.push(`Exact ${row ? 'cap increase' : 'commitment'} · ${money(increase, spec.currency)}.${rounded ? ' Amount above is rounded.' : ''}`,
+      `The policy figure of ${measure} ${spec.currency} counts minor units, rounded up.`)
+  }
+  if (i.op === 'change') items.push('Fields sent · ' + Object.keys(i.set).sort().join(', '))
+  const cap = i.op === 'resume' && pendingReduction(i.row)
+  if (cap) items.push('Resume only at the lower broker cap. Reserve the full commitment until readback.')
+  const before = row && fields(row.spec)
+  const after = fields(cap ? {...spec, capMicros: cap} : spec)
+  for (const label of Object.keys(after) as (keyof typeof after)[]) {
+    if (before && before[label] !== after[label]) {
+      items.push(`${label} (current) · ${before[label]}`, `${label} (proposed) · ${after[label]}`)
+    } else items.push(`${label}${before ? ' (unchanged)' : ''} · ${after[label]}`)
+  }
+  return {target, items, ...(increase > 0 ? {payee: i.network.name} : {}),
+    ...(rounded ? {amount: {value: rounded, currency: spec.currency}} : {})}
+}
