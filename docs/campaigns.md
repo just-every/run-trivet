@@ -9,7 +9,39 @@ The owner sets these as deployment secrets (`--env-file`, never Git):
 - `TRIVET_AD_NETWORK`: `google`, `meta`, `microsoft` or `http`.
 - `TRIVET_AD_NETWORK_URL` and `TRIVET_AD_NETWORK_TOKEN`, for `http` only. These are the https address of a network or broker that speaks [the network interface](#the-network-interface) and the bearer token it issued for one ad account.
 
-This version has no direct Google, Meta or Microsoft transport. Those three answer `network_not_connected` and list the account, token, consent and IDs the owner needs, so an agent asks for exactly that. Until a direct adapter lands, reach those networks through an HTTP broker. A modelled network, such as a lab's, speaks the same interface.
+Only HTTP supports campaign management. Direct Google reporting is separate. The no-argument campaign list's `connected` flag describes management. Meta and Microsoft still need an HTTP network.
+
+## Read a Google Ads month
+
+An owner can connect **one client account** for reporting. This gives existing authorised `campaigns:read` agents access to account-wide spend, including campaigns created outside Trivet. Review those grants first. Choose the Google mode on an installation that does not need the HTTP network at the same time. Leave HTTP installations unchanged to keep buying and reading managed campaigns.
+
+For an owner-run installation using `deploy.json`, set these Worker bindings privately via a mode-0600 `--env-file`. Managed packaging does not declare these optional bindings. Never put values in tool arguments, chat, browser code, reports, logs or Git.
+
+| Binding | Owner supplies |
+| --- | --- |
+| `TRIVET_AD_NETWORK` | `google` |
+| `TRIVET_GOOGLE_CUSTOMER_ID` | Ten digits without hyphens for the client whose spend is authorised |
+| `TRIVET_GOOGLE_LOGIN_CUSTOMER_ID` | Only for access through a manager, its ten-digit ID without hyphens |
+| `TRIVET_GOOGLE_DEVELOPER_TOKEN` | Google Ads API developer token approved for reporting against the target account |
+| `TRIVET_GOOGLE_ACCESS_TOKEN` | Current OAuth 2.0 access token from an owner-controlled Google Ads API project with https://www.googleapis.com/auth/adwords consent and access to that client. Use a Google Ads user with read-only account access. |
+
+The owner handles Google sign-in, consent and renewal outside Trivet. Rotate the access token before expiry. Trivet accepts no refresh token or client secret. Revoke the grant at Google and remove the bindings to disconnect. Withdraw the agent's grant or use Pause to stop its access. An in-flight request may already have reached Google. Trivet rechecks authority before continuing and before returning a comparison.
+
+Call `trivet.campaign.read` over `/mcp` with `campaigns:read` and only `{"account":"1234567890","month":"2024-02"}` (example). The account must match the binding. The Worker reads customer currency and time zone, checks that the month has ended locally, then queries customer cost and campaign cost separately for that same `segments.month`. No UTC window or file is needed. Campaign status is current at retrieval. The query includes enabled, paused and removed campaigns across channels. Results are monthly, with a local extraction date and UTC observation time.
+
+- `complete` means the reported campaign rows were retrieved and their sum equals the independent account figure. All micros are decimal strings. `varianceMicros` is `controlMicros` minus `spendMicros`. Keep integer precision.
+- `partial` exposes a nonzero variance. Investigate coverage, timing and provider adjustments before relying on the comparison. The queries are separate observations. A tie does not establish billing finality or prove that Google retained every historical campaign.
+- `no_source` names required bindings. `read_failed` gives the phase, completed campaign pages and reason. Empty, malformed, duplicate, inconsistent or truncated results and transport failures give no spend total. Never infer zero. Correct the cause and retry the whole read. There is no saved cursor. Each request has a 15-second timeout. Worker resource limits still apply.
+- This read makes no ad changes, assigns no cap, traffic tags or sales attribution, and saves no history. Use the export workflow for a saved [sales comparison](agents.md#compare-a-closed-month).
+
+### Google wire and verification
+
+Checked 2026-12-20 UTC against Google's [version schedule](https://developers.google.com/google-ads/api/docs/sunset-dates) (v26 listed as latest, sunset projected November 2027), [REST authentication](https://developers.google.com/google-ads/api/rest/auth) and [JSON mapping](https://developers.google.com/google-ads/api/rest/design/json-mappings).
+
+- [Search](https://developers.google.com/google-ads/api/rest/common/search) uses POST to `https://googleads.googleapis.com/v26/customers/{customerId}/googleAds:search`. [Paging](https://developers.google.com/google-ads/api/docs/reporting/paging) uses fixed pages of up to 10,000 rows. Repeat the same query with `nextPageToken` as `pageToken`. Request [total count](https://developers.google.com/google-ads/api/reference/rpc/v26/SearchSettings) and check the [response](https://developers.google.com/google-ads/api/reference/rpc/v26/SearchGoogleAdsResponse) against distinct campaign IDs.
+- [Customer](https://developers.google.com/google-ads/api/fields/v26/customer) and [campaign](https://developers.google.com/google-ads/api/fields/v26/campaign) fields include `metrics.cost_micros`. [Date ranges](https://developers.google.com/google-ads/api/docs/query/date-ranges) use the first of the month for a monthly filter and document a monthly lookback of up to 11 years. [Zero metrics](https://developers.google.com/google-ads/api/docs/reporting/zero-metrics) can affect row visibility.
+
+After the pinned build, run `node --test tests/google-spend.test.mjs` against the disposable Worker and controlled outbound edge. Live account permissions, data availability and Google acceptance of the combined queries remain unverified. For an upgrade, check the schedule, field compatibility and paging contract before changing the version and rerunning the Worker test. Roll back by removing the Google bindings and restoring the previous build and network settings. No data migration is involved.
 
 ## Buy
 

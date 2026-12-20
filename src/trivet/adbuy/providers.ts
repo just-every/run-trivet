@@ -2,18 +2,11 @@ import type { Bindings } from '../../auth.server'
 import { httpNetwork } from './http.ts'
 import { NetworkFailure, type AdNetwork } from './network.ts'
 
-/**
- * Direct provider adapters are not in this version. Each refuses with what the owner must supply,
- * so an agent can ask for exactly that. Until a direct adapter lands, a network reached through
- * an HTTP broker that speaks docs/campaigns.md works today.
- */
+// These refusals cover campaign management. Google monthly reporting is read-only.
 const direct: Record<string, string[]> = {
   google: [
-    'a Google Ads account with billing set up and its terms accepted',
-    'a Google Ads API developer token with Basic or Standard access',
-    "an OAuth client and the owner's consent to the adwords scope",
-    'the 10-digit customer ID, and the manager account ID if one is used',
-    'a direct Google Ads adapter, which this version of Trivet does not include; meanwhile connect Google Ads through an HTTP broker (TRIVET_AD_NETWORK=http)',
+    'an HTTP network for campaign management (TRIVET_AD_NETWORK=http)',
+    'for reporting only, use trivet.campaign.read with account and month. The owner supplies a developer token, OAuth access token, customer ID and optional manager ID in Worker bindings',
   ],
   meta: [
     'a Meta ad account with a payment method',

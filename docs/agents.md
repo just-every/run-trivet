@@ -21,6 +21,8 @@ After an uncertain save, read with `saveKey` equal to the original key under the
 
 ## Compare a closed month
 
+For spend alone on an owner-connected account, call `trivet.campaign.read` with `campaigns:read` and only `{"account":"1234567890","month":"2024-02"}`. Use the [Google monthly read](campaigns.md#read-a-google-ads-month) to compare all campaign costs with the independent customer figure. Check status and variance before reporting a tie. This path needs no CSV and gives no sales attribution.
+
 For a confirmed Google Ads campaign, compare authorised campaign and sales [exports](exports.md) for a closed month against the provider's independent account total. If evidence is missing, name the specific gap.
 
 Call `trivet.decision.compare` with `decisions:read`. Supply numeric customer ID as a string in `account`, `month` as YYYY-MM, `currency`, IANA `timeZone`, `extracted` and `asOf` as YYYY-MM-DD, integer `windowDays`, versioned `qualification`, integer `controlMicros` in millionths, and the two strings `historyCsv` and `evidenceCsv`. Investigate discrepancies and uncertain matches. Describe what evidence would change the recommendation. Do not modify an ad account as part of a comparison.

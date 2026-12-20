@@ -85,6 +85,30 @@
       "environment": "TRIVET_AD_NETWORK_TOKEN",
       "optional": true,
       "verifyStandIn": "verification-only-ad-token"
+    },
+    {
+      "binding": "TRIVET_GOOGLE_CUSTOMER_ID",
+      "environment": "TRIVET_GOOGLE_CUSTOMER_ID",
+      "optional": true,
+      "verifyStandIn": "1234567890"
+    },
+    {
+      "binding": "TRIVET_GOOGLE_LOGIN_CUSTOMER_ID",
+      "environment": "TRIVET_GOOGLE_LOGIN_CUSTOMER_ID",
+      "optional": true,
+      "verifyStandIn": "1112223333"
+    },
+    {
+      "binding": "TRIVET_GOOGLE_DEVELOPER_TOKEN",
+      "environment": "TRIVET_GOOGLE_DEVELOPER_TOKEN",
+      "optional": true,
+      "verifyStandIn": "synthetic-developer"
+    },
+    {
+      "binding": "TRIVET_GOOGLE_ACCESS_TOKEN",
+      "environment": "TRIVET_GOOGLE_ACCESS_TOKEN",
+      "optional": true,
+      "verifyStandIn": "synthetic-access"
     }
   ]
 }

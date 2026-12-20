@@ -17,6 +17,10 @@ export interface Bindings {
  DB: D1Database
  RER_BUSINESS_TRUST?: string
  /** The ad network campaigns run at (docs/campaigns.md): google, meta, microsoft or http. */
+ TRIVET_GOOGLE_CUSTOMER_ID?: string
+ TRIVET_GOOGLE_LOGIN_CUSTOMER_ID?: string
+ TRIVET_GOOGLE_ACCESS_TOKEN?: string
+ TRIVET_GOOGLE_DEVELOPER_TOKEN?: string
  TRIVET_AD_NETWORK?: string
  TRIVET_AD_NETWORK_URL?: string
  TRIVET_AD_NETWORK_TOKEN?: string

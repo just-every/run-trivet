@@ -24,8 +24,8 @@ export function paired(request, origin, keys) {
     })
     assert.equal((await post('/api/rer/business-settings',{settings})).status,200)
   }
-  async function policy(paused=false,document=autonomousPolicy()) {
-    const {policy,payload} = await policyEnvelope(context,document,{paused})
+  async function policy(paused=false,document=autonomousPolicy(),revoked) {
+    const {policy,payload} = await policyEnvelope(context,document,{paused,revoked})
     assert.equal((await post('/api/rer/agent-policy',{policy})).status,200)
     Object.assign(context,{seq:payload.seq,revision:payload.revision})
   }

@@ -18,6 +18,12 @@ export function grouped<T>(items: T[], key: (item: T) => string): Map<string, T[
   return groups
 }
 
+// Keep the provider's int64 values exact until the caller chooses its output format.
+export function reconcileCosts(control: bigint, costs: bigint[]) {
+  const spend = costs.reduce((a, b) => a + b, 0n)
+  return {spend, variance: control - spend}
+}
+
 export function sum(values: number[], field: Metric): number {
   if (field === 'cost') return costNumber(values.reduce((a, b) => a + BigInt(b), 0n))
   const total = values.reduce((a, b) => a + b, 0)
