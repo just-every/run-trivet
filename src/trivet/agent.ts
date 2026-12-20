@@ -18,7 +18,7 @@ const csv = {...text, maxLength:csvLimit}
 const properties = {
   account:text, month:text, currency:text, timeZone:text, extracted:text, asOf:text, qualification:text,
   controlMicros:{type:'integer',minimum:0}, windowDays:{type:'integer',minimum:1,maximum:3650},
-  historyCsv:{...csv,description:'Google Ads CSV with Campaign ID, Campaign, Cost, Clicks, Impressions and Conversions.'},
+  historyCsv:{...csv,description:'Google Ads CSV with Campaign ID, Campaign, Cost, Clicks, Impressions and Conversions. Include Day for daily rows.'},
   evidenceCsv:{...csv,description:'CRM and billing CSV with Contact ID, Deal ID, Receipt ID, Click ID, Campaign ID, Account ID, Interaction date, Qualified date, Won date, Payment date, Booked, Amount, Currency.'},
 }
 const review = {
@@ -143,7 +143,7 @@ export function agentDoor(env: Bindings, extra: ToolDefinition[] = []) {
   const people = operatorAuthPeople({db, session:request => operatorAuth(env).getSession(request)})
   return createAgentDoor({
     seed:'trivet',name:branding.name,specialist:'paid advertising',db,origin:env.AUTH_ORIGIN,trust:trust(env),people,
-    instructions:'Check authorised records and distinguish unknown ad use from confirmed inactivity. Before history exists, use trivet.operations.plan with planning:read to propose a budget, including zero new spend. Save privately with trivet.budget.save and verify by ID with trivet.budget.read. Buy ads with trivet.campaign.apply (campaigns:write): create a campaign with a hard cap, audience and creative at the connected ad network, change, pause, resume or stop it; new money waits for the owner under company policy. Read campaigns back and spend by utm source and campaign over a [from,to) UTC window with trivet.campaign.read (campaigns:read). For direct Google Ads spend use the same read with account and month alone. Pass the returned comparison fields with first-party sales evidence to trivet.decision.compare. Check comparisonReasons if unavailable. Honour Pause and report exact refusals. Guide: docs/campaigns.md.',
+    instructions:'Check authorised records and distinguish unknown ad use from confirmed inactivity. Before history exists, use trivet.operations.plan with planning:read to propose a budget, including zero new spend. Save privately with trivet.budget.save and verify by ID with trivet.budget.read. Buy ads with trivet.campaign.apply (campaigns:write): create a campaign with a hard cap, audience and creative at the connected ad network, change, pause, resume or stop it; new money waits for the owner under company policy. Read campaigns back and spend by utm source and campaign over a [from,to) UTC window with trivet.campaign.read (campaigns:read). For direct Google Ads spend use the same read with account and month. Add daily=true to reconcile observed local days. Pass the returned comparison fields with first-party sales evidence to trivet.decision.compare. Check comparisonReasons if unavailable. Honour Pause and report exact refusals. Guide: docs/campaigns.md.',
     tools:[snapshot,monthly(false),monthly(true),list,planning,transfer,budgetSave,budgetRead,...campaignTools(env),...extra],
     resources:[budgetResource,{
       uriTemplate:'trivet://decision/{id}',scope:'decisions:read',name:'Monthly decision',classes:['sensitive'],

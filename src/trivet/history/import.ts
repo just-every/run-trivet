@@ -50,7 +50,7 @@ export function reconcileHistory(input: Submission, table: string[][]): HistoryS
       const costs = dailyCosts.get(day) ?? []
       costs.push(metrics.costIncomplete ? null : metrics.cost)
       dailyCosts.set(day, costs)
-      return metrics
+      return {day, ...metrics}
     })
     const daily = totals(days)
     const monthlyRows = byDate.get('')
@@ -89,7 +89,7 @@ export function reconcileHistory(input: Submission, table: string[][]): HistoryS
     campaigns.push({
       campaign, name: latest?.name ?? '', grain, missingDays: missingDates,
       rows: rows.filter(row => monthSelected ? row.day === null : row.day !== null).map(row => row.row).sort((a, b) => a - b),
-      ...selected,
+      ...selected, ...(days.length ? {days} : {}),
     })
   }
 
@@ -116,7 +116,14 @@ export function reconcileHistory(input: Submission, table: string[][]): HistoryS
     }
     findings.push(`Row ${row.row} supplies ${row.total} without a comparable imported control for ${row.day ?? row.month}.`)
   }
+  // Only sum selected daily observations. A mixed-grain source cannot give an account breakdown.
+  const days = campaigns.length && campaigns.every(c => c.grain === 'daily')
+    ? dates.filter(day => dailyCosts.has(day)).map(day => {
+        const costs = dailyCosts.get(day)!
+        return {day, cost: costs.every(c => c !== null) ? sum(costs,'cost') : null}
+      }) : undefined
   return {
+    ...(days ? {days} : {}),
     account: input.account, month: input.month, currency: input.currency, timeZone: input.timeZone,
     extracted: input.extracted, controlMicros: input.controlMicros,
     headers, sourceRows, activeRows: active.map(row => row.row), overlaps,

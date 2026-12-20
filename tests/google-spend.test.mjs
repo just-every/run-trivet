@@ -13,11 +13,41 @@ import { paired, person } from './paired.mjs'
 import config from '../dist/server/wrangler.json' with {type:'json'}
 const require = createRequire(resolve('package.json'))
 const { Request, Response, Miniflare, convertV4MiniflareOptions } = createRequire(require.resolve('wrangler'))('miniflare')
-test('Google Ads spend through the built Worker', async t => {
+async function googleWorker(t, edge) {
   const keys = await ownerKeys(process.cwd(),{},person)
   const claim = setup.steps.find(s=>s.type==='owner-claim')
   const bindings = ownerBindings(keys,{claim,native:{},email:person.email})
   const origin = bindings.RER_OWNER_CLAIM_APP_ORIGIN
+  const files = [config.main,...readdirSync('dist/server/assets').filter(s=>s.endsWith('.js')).map(s=>'assets/'+s)]
+  const google = Object.fromEntries(deploy.secrets.filter(s=>s.binding.startsWith('TRIVET_GOOGLE_'))
+    .map(s=>[s.binding,s.verifyStandIn]))
+  const worker = new Miniflare(convertV4MiniflareOptions({
+    upstream:origin, modulesRoot:resolve('dist/server'),
+    modules:files.map(path=>({type:'ESModule',path:resolve('dist/server',path)})),
+    compatibilityDate:config.compatibility_date,compatibilityFlags:config.compatibility_flags,
+    d1Databases:['DB'], bindings:{...bindings,AUTH_ORIGIN:origin,SESSION_SECRET:crypto.randomUUID(),
+      INSTALLATION_KEY:randomBytes(32).toString('hex'),TRIVET_AD_NETWORK:'google',...google},
+    outboundService:edge,
+  }))
+  t.after(()=>worker.dispose())
+  const db = await worker.getD1Database('DB')
+  for (const {sql} of spec.migrations) await db.batch(splitSqlStatements(sql).map(s=>db.prepare(s)))
+  const {claimToken} = await ownerClaim({claim,hosted:{origin},keys,email:person.email})
+  const send = async req => worker.dispatchFetch(req.url,{
+    method:req.method,headers:{...Object.fromEntries(req.headers),host:new URL(origin).host},
+    body:await req.text(),redirect:'manual',duplex:'half',
+  })
+  const claimed = await send(new Request(origin+claim.path,{method:'POST',
+    headers:{origin,'cf-connecting-ip':'192.0.2.4',host:new URL(origin).host,'content-type':'application/json'},
+    body:JSON.stringify({token:claimToken,displayName:'Lee',returnTo:'/app'})}))
+  assert.equal(claimed.status,303)
+  const {call,policy,bind,rpc} = paired(send,origin,keys)
+  await bind()
+  await policy()
+  return {call,policy,rpc}
+}
+
+test('Google Ads spend through the built Worker', async t => {
   const account = '1234567890', args = {account, month:'2024-02'}
   // Choose a zone whose calendar day differs from UTC at the time of the run.
   const timeZone = new Date().getUTCHours() < 10 ? 'Pacific/Honolulu' : 'Pacific/Kiritimati'
@@ -71,32 +101,7 @@ test('Google Ads spend through the built Worker', async t => {
     if (mode === 'missing') delete last.metrics.costMicros
     return Response.json({totalResultsCount:mode === 'changed' ? '3' : totalResultsCount,results:[last]})
   }
-  const files = [config.main,...readdirSync('dist/server/assets').filter(s=>s.endsWith('.js')).map(s=>'assets/'+s)]
-  const google = Object.fromEntries(deploy.secrets.filter(s=>s.binding.startsWith('TRIVET_GOOGLE_'))
-    .map(s=>[s.binding,s.verifyStandIn]))
-  const worker = new Miniflare(convertV4MiniflareOptions({
-    upstream:origin, modulesRoot:resolve('dist/server'),
-    modules:files.map(path=>({type:'ESModule',path:resolve('dist/server',path)})),
-    compatibilityDate:config.compatibility_date,compatibilityFlags:config.compatibility_flags,
-    d1Databases:['DB'], bindings:{...bindings,AUTH_ORIGIN:origin,SESSION_SECRET:crypto.randomUUID(),
-      INSTALLATION_KEY:randomBytes(32).toString('hex'),TRIVET_AD_NETWORK:'google',...google},
-    outboundService:edge,
-  }))
-  t.after(()=>worker.dispose())
-  const db = await worker.getD1Database('DB')
-  for (const {sql} of spec.migrations) await db.batch(splitSqlStatements(sql).map(s=>db.prepare(s)))
-  const {claimToken} = await ownerClaim({claim,hosted:{origin},keys,email:person.email})
-  const send = async req => worker.dispatchFetch(req.url,{
-    method:req.method,headers:{...Object.fromEntries(req.headers),host:new URL(origin).host},
-    body:await req.text(),redirect:'manual',duplex:'half',
-  })
-  const claimed = await send(new Request(origin+claim.path,{method:'POST',
-    headers:{origin,'cf-connecting-ip':'192.0.2.4',host:new URL(origin).host,'content-type':'application/json'},
-    body:JSON.stringify({token:claimToken,displayName:'Lee',returnTo:'/app'})}))
-  assert.equal(claimed.status,303)
-  const {call,policy,bind,rpc} = paired(send,origin,keys)
-  await bind()
-  await policy()
+  const {call,policy,rpc} = await googleWorker(t,edge)
   const read = args => call('campaigns:read','campaign.read',args)
   assert.equal((await call('decisions:read','campaign.read',args)).code,'insufficient_scope')
   assert.equal((await read({...args,account:'1112223333'})).code,'forbidden')
@@ -207,4 +212,151 @@ B,E,Q,,,1234567890,2024-02-02,2024-02-03,2024-02-04,2024-02-05,7,7,USD`}
   requests.length = 0
   assert.equal((await read(args)).code,'unauthenticated')
   assert.equal(requests.length,0)
+})
+
+async function dailyWorker(t) {
+  const account = '1234567890'
+  const customer = {id:account, currencyCode:'USD', timeZone:'America/Los_Angeles'}
+  const args = {account,month:'2024-02',daily:true}
+  const first = '2024-02-01', last = '2024-02-29'
+  const campaign = (id,costMicros,conversions,date) => ({
+    customer, campaign:{id,name:'West, '+id,status:id==='71'?'PAUSED':'REMOVED',resourceName:`customers/${account}/campaigns/${id}`},
+    metrics:{costMicros,conversions,clicks:'0'}, ...(date ? {segments:{date}} : {}),
+  })
+  const monthly = [campaign('71','12000003',1.5),campaign('72','5')]
+  const rows = [campaign('71','4000001',0.25,first),campaign('71','8000002',1.25,last),campaign('72','5',undefined,last)]
+  const controls = ['4000001','8000007'].map((costMicros,i)=>({customer,segments:{date:i?last:first},metrics:{costMicros}}))
+  const requests = []
+  const fixture = {controls,rows,monthly,requests,args}
+  const {call,policy,rpc} = await googleWorker(t,async req => {
+    assert.equal(req.url,'https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search')
+    const {query,pageToken} = await req.json()
+    requests.push({query,pageToken})
+    const client = query.includes('FROM customer')
+    if (!query.includes('segments.date')) {
+      const results = client ? [query.includes('metrics.') ? {customer,metrics:{costMicros:'12000008'}} : {customer}] : monthly
+      return Response.json({results,totalResultsCount:String(results.length)})
+    }
+    assert.match(query,/segments.date BETWEEN '2024-02-01' AND '2024-02-29'/)
+    assert.match(query,/SELECT .*segments.date.* FROM/)
+    if (!client) assert.match(query,/campaign.status IN \('ENABLED', 'PAUSED', 'REMOVED'\)/)
+    const all = client ? controls : rows
+    if (!client && fixture.pause === Boolean(pageToken)) await policy(true)
+    const more = !pageToken && all.length > 1
+    return Response.json({results:more ? all.slice(0,1) : pageToken ? all.slice(1) : all,
+      totalResultsCount:String(all.length), nextPageToken:more ? 'private-page' : undefined})
+  })
+  return Object.assign(fixture,{call,rpc,policy,read:()=>call('campaigns:read','campaign.read',args)})
+}
+
+test('Sparse local spend survives comparison and two Worker decision snapshots', async t => {
+  const {read,requests,call,rpc} = await dailyWorker(t)
+  const source = await read()
+  assert.equal(source.status,'complete')
+  assert.equal(requests.length,7)
+  for (const index of [3,5]) assert.deepEqual(requests[index+1],{...requests[index],pageToken:'private-page'})
+  assert.doesNotMatch(JSON.stringify(source),/private-page|synthetic-/)
+  assert.deepEqual(source.daily.days.map(d=>[d.day,d.controlMicros,d.spendMicros,d.varianceMicros]),
+    [['2024-02-01','4000001','4000001','0'],['2024-02-29','8000007','8000007','0']])
+  assert.equal(source.daily.missingDays.length,27)
+  assert.equal(source.daily.unavailable.conversions,1)
+  assert.equal(source.comparison.historyCsv.split('\r\n').length,4)
+  const input = {...source.comparison,asOf:source.extracted,windowDays:90,qualification:'Sales accepted v1',
+    evidenceCsv:`Contact ID,Deal ID,Receipt ID,Click ID,Campaign ID,Account ID,Interaction date,Qualified date,Won date,Payment date,Booked,Amount,Currency
+A,D,P,G,71,1234567890,2024-02-01,2024-02-02,2024-02-03,2024-02-04,30,30,USD`}
+  function check(report,net) {
+    assert.equal(report.period.timeZone,'America/Los_Angeles')
+    assert.deepEqual([report.history.spend,report.history.variance],[12000008,0])
+    assert.deepEqual(report.history.days,[{day:'2024-02-01',cost:4000001},{day:'2024-02-29',cost:8000007}])
+    const [west,removed] = report.campaigns
+    assert.deepEqual([west.grain,west.cost,west.conversions,west.net,west.qualified],['daily',12000003,1.5,net,1])
+    assert.deepEqual(west.days.map(d=>[d.day,d.cost,d.conversions]),[['2024-02-01',4000001,0.25],['2024-02-29',8000002,1.25]])
+    assert.deepEqual(west.missingDays,source.daily.missingDays)
+    assert.deepEqual([removed.days.length,removed.missingDays.length,removed.cost,removed.conversions],[1,28,5,null])
+  }
+  const ids = []
+  for (const net of [30000000,10000000]) {
+    check((await call('decisions:read','decision.compare',input)).report,net)
+    const saved = await call('decisions:write','decision.record',{...input,idempotency_key:crypto.randomUUID()})
+    check(saved.report,net)
+    ids.push(saved.id)
+    if (ids.length===1) input.evidenceCsv+='\nA,D,R,G,71,1234567890,2024-02-01,2024-02-02,2024-02-03,2024-03-04,30,-20,USD'
+  }
+  assert.notEqual(ids[0],ids[1])
+  for (const [i,id] of ids.entries()) {
+    const resource = await rpc('decisions:read','resources/read',{uri:'trivet://decision/'+id})
+    check(JSON.parse(resource.contents[0].text).report,i ? 10000000 : 30000000)
+  }
+  assert.equal(requests.length,7)
+})
+
+test('Daily controls and campaign totals independently gate comparison', async t => {
+  const f = await dailyWorker(t)
+  const {args,call,requests,controls,rows,read} = f
+  for (const bad of [{daily:true},{...args,id:'71'},{...args,daily:'yes'}])
+    assert.equal((await call('campaigns:read','campaign.read',bad)).code,'invalid_arguments')
+  assert.equal(requests.length,0)
+  async function blocked(reason,status='partial') {
+    const result = await read()
+    assert.equal(result.status,status)
+    assert.ok(result.reasons.includes(reason),JSON.stringify(result.reasons))
+    assert.equal(result.comparison,undefined)
+    if (status==='read_failed') assert.equal(result.daily,undefined)
+    return result
+  }
+  controls[0].metrics.costMicros='4000002'
+  controls[1].metrics.costMicros='8000006'
+  assert.deepEqual((await blocked('daily_control_difference')).daily.days.map(d=>d.varianceMicros),['1','-1'])
+  controls[0].metrics.costMicros='4000001'
+  controls[1].metrics.costMicros='8000007'
+  rows[1].metrics.costMicros='8000001'
+  rows[2].metrics.costMicros='6'
+  assert.deepEqual((await blocked('campaign_difference')).daily.checks.map(c=>c.varianceMicros),['1','-1'])
+  rows[1].metrics.costMicros='8000002'
+  rows[2].metrics.costMicros='5'
+  rows[1].metrics.conversions=1
+  await blocked('campaign_metric_difference')
+  rows[1].metrics.conversions=1.25
+  controls[0].segments.date='2024-02-02'
+  await blocked('missing_daily_control')
+  controls[0].segments.date='2024-02-29'
+  await blocked('duplicate_daily_control','read_failed')
+  controls[0].segments.date='2024-02-01'
+  rows[1].segments.date='2024-02-30'
+  await blocked('invalid_day','read_failed')
+  rows[1].segments.date='2024-02-01'
+  await blocked('duplicate_daily_campaign','read_failed')
+  rows[1].segments.date='2024-02-29'
+  for (const pause of [false,true]) {
+    requests.length=0
+    f.pause=pause
+    await blocked('authority_changed','read_failed')
+    assert.equal(requests.length,pause ? 7 : 6)
+    await f.policy()
+  }
+})
+
+test('Daily reads keep explicit zeros and exact large micros without offering an unsafe import', async t => {
+  const {rows,controls,monthly,read} = await dailyWorker(t)
+  rows[0].metrics.costMicros=controls[0].metrics.costMicros='0'
+  rows[1].metrics.costMicros='12000003'
+  controls[1].metrics.costMicros='12000008'
+  rows[0].metrics.conversions=1e-7
+  rows[1].metrics.conversions=1.4999999
+  const zero = await read()
+  assert.equal(zero.daily.days[0].spendMicros,'0')
+  assert.match(zero.comparison.historyCsv,/0\.000000,0,"",0\.0000001,/)
+  rows[0].campaign.name='x'.repeat(350000)
+  const large = await read()
+  assert.deepEqual(large.comparisonReasons,['history_csv_limit'])
+  assert.equal(large.comparison,undefined)
+  rows[0].campaign.name='West'
+  rows[1].metrics.costMicros=monthly[0].metrics.costMicros='9007199254740993'
+  controls[1].metrics.costMicros='9007199254740998'
+  const unsafe = await read()
+  assert.equal(unsafe.daily.days[1].spendMicros,'9007199254740998')
+  assert.equal(unsafe.daily.checks[0].varianceMicros,'0')
+  assert.equal(unsafe.daily.varianceMicros,'-9007199242740990')
+  assert.ok(unsafe.comparisonReasons.includes('unsafe_micros'))
+  assert.equal(unsafe.comparison,undefined)
 })
