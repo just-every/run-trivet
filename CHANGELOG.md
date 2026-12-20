@@ -2,9 +2,9 @@
 
 ## 0.1.17 · 2026-12-20
 
-Use trivet.decision.list with asOf to find due, upcoming and missing reviews. Read a decisionId to see saved calls and evidence changes by campaign ID. Only an explicit supersedes link on a new reviewed record replaces a decision. Independent records remain visible. No ads or budgets change.
+Use trivet.decision.list with cursor reviews and asOf to find due, upcoming and missing reviews. Read a decisionId to see saved calls and evidence changes by campaign ID. Only an explicit review.supersedes link on a new reviewed record replaces a decision. Independent records remain visible. No ads or budgets change.
 
-No migration or new grant is needed. Before returning to v0.1.16, stop scheduling, verify paused delivery at the broker, reconcile by original key and ID, drain work and pause agents. Restore Worker and assets together on unchanged stores and bindings. Keep spending suspended. Older tools can ignore review arguments. Recheck discovery and follow docs/agents.md for recovery.
+No migration or new grant is needed. Before returning to v0.1.16, stop scheduling, verify paused delivery at the broker, reconcile by original key and ID, drain work and pause agents. Restore Worker and assets together on unchanged stores and bindings. Keep spending suspended. Keep the reviews cursor. Older Workers refuse it and can ignore unguarded filters. Recheck discovery and follow docs/agents.md for recovery.
 
 ## 0.1.16 · 2026-12-20
 

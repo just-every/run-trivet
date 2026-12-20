@@ -47,30 +47,35 @@ function analyze(args: Record<string,unknown>,ctx: ToolContext) {
   }
   catch (error) { throw invalid(error,'review') }
 }
+// v0.1.16 discards unknown top-level arguments but validates nested review
+// fields and cursor. A replacement must never become an independent save.
+function predecessor(args:Record<string,unknown>) {
+  return (args.review as {supersedes?:string} | undefined)?.supersedes
+}
 function monthly(record: boolean) {
   return defineTool({
     name:record?'trivet.decision.record':'trivet.decision.compare',
     title:record?'Record monthly decision':'Compare spend and sales',
-    description:'Reconcile closed-month spend and sales by interaction date. Use integer millionths for the account control, decimal amounts in both CSVs. Use the comparison fields from trivet.campaign.read or supply a campaign export and independent control. Add review to state your call per campaign. No provider changes. '+(record?'Save a dated decision. Only to replace an existing decision, include its ID as supersedes with a complete review for the same account, month and campaigns.':'Preview only.'),
+    description:'Reconcile closed-month spend and sales by interaction date. Use integer millionths for the account control, decimal amounts in both CSVs. Use the comparison fields from trivet.campaign.read or supply a campaign export and independent control. Add review to state your call per campaign. No provider changes. '+(record?'Save a dated decision. Only to replace an existing decision, include its ID as review.supersedes with a complete review for the same account, month and campaigns.':'Preview only.'),
     scope:record?'decisions:write':'decisions:read', readOnly:!record, classes:['sensitive'], clauses,
-    inputSchema:record ? {...inputSchema,properties:{...properties,review,supersedes:decisionId}} : inputSchema, outputSchema:{type:'object'}, untrusted:true,
+    inputSchema:record ? {...inputSchema,properties:{...properties,review:{...review,properties:{...review.properties,supersedes:decisionId}},supersedes:false}} : inputSchema, outputSchema:{type:'object'}, untrusted:true,
     classify(args,ctx) {
       permit(ctx.person)
-      if (args.supersedes && !args.review) throw new ToolRefusal('invalid_arguments','Supersession requires an explicit review.')
       try { return facts(parseCsv(String(args.evidenceCsv)).length + parseCsv(String(args.historyCsv)).length) }
       catch (error) { throw invalid(error) }
     },
     summary(args,ctx) {
       const {input} = analyze(args,ctx)
-      return {target:{name:'Google Ads '+input.account},items:[input.month, input.currency,'Historical comparison only',...(args.supersedes ? ['Supersedes '+args.supersedes] : [])]}
+      return {target:{name:'Google Ads '+input.account},items:[input.month, input.currency,'Historical comparison only',...(predecessor(args) ? ['Supersedes '+predecessor(args)] : [])]}
     },
     async run(args,ctx) {
       const {input,report} = analyze(args,ctx)
       if (!record) return {result:{report}}
       if (!ctx.idempotencyKey) throw new ToolRefusal('idempotency_key_required','Recording a monthly decision needs an idempotency_key.')
       const id = await agentDecisionId(ctx.person.id,ctx.agent.id,ctx.idempotencyKey)
-      if (typeof args.supersedes==='string') {
-        report.revision = {id,supersedes:args.supersedes}
+      const supersedes = predecessor(args)
+      if (supersedes) {
+        report.revision = {id,supersedes}
         try { checkSize(report,input) } catch (error) { throw invalid(error) }
       }
       try {
@@ -85,41 +90,48 @@ function monthly(record: boolean) {
     },
   })
 }
+function position(cursor:unknown) {
+  if (typeof cursor!=='string' || cursor==='reviews') return undefined
+  return cursor.startsWith('reviews:') ? cursor.slice(8) : cursor
+}
 const list = defineTool({
-  name:'trivet.decision.list', title:'List decisions', description:'List comparisons newest first (50 per page, pass nextCursor as cursor), or supply recordKey alone to check this agent’s record. Use asOf YYYY-MM-DD for current decisions (10 per page, optional status due inclusive, upcoming or missing review). Use decisionId alone for saved calls and changes since its explicit predecessor, or add compareTo for a specific baseline. Money in micros.',
+  name:'trivet.decision.list', title:'List decisions', description:'List comparisons newest first (50 per page, pass nextCursor as cursor), or supply recordKey alone to check this agent’s record. Start review queries with cursor "reviews" (also required for detail). Use asOf YYYY-MM-DD for current decisions (10 per page, optional status due inclusive, upcoming or missing review). Use decisionId for saved calls and changes since its explicit predecessor, or add compareTo for a specific baseline. Money in micros.',
   scope:'decisions:read',readOnly:true,classes:['sensitive'],clauses,
-  inputSchema:{type:'object',properties:{cursor:decisionId,asOf:{type:'string',format:'date'},
+  inputSchema:{type:'object',properties:{cursor:{type:'string',pattern:'^([a-f0-9]{64}|reviews(:[a-f0-9]{64})?)$'},asOf:{type:'string',format:'date'},
     status:{type:'string',enum:['due','upcoming','missing']},decisionId,compareTo:decisionId,
     recordKey:{type:'string',minLength:1,maxLength:200}},additionalProperties:false},
   outputSchema:{type:'object'},untrusted:true,
   async classify(args,ctx) {
     permit(ctx.person)
     if (args.recordKey && Object.keys(args).length!==1) throw new ToolRefusal('invalid_arguments','Supply recordKey alone.')
+    if (Boolean(args.asOf || args.decisionId) !== String(args.cursor).startsWith('reviews'))
+      throw new ToolRefusal('invalid_arguments','Start a dated or detail query with cursor "reviews". Follow only its nextCursor.')
     if (args.decisionId || args.compareTo) {
-      if (!args.decisionId || args.cursor || args.asOf || args.status || args.decisionId===args.compareTo)
-        throw new ToolRefusal('invalid_arguments','Supply decisionId and optionally a different compareTo ID alone.')
+      if (!args.decisionId || args.cursor!=='reviews' || args.asOf || args.status || args.decisionId===args.compareTo)
+        throw new ToolRefusal('invalid_arguments','Supply decisionId and optionally a different compareTo ID with cursor reviews.')
       return facts(await detailMeasure(ctx.db,args.decisionId as string,args.compareTo as string | undefined))
     }
     if (args.status && !args.asOf) throw new ToolRefusal('invalid_arguments','Supply asOf with status.')
     if (typeof args.asOf==='string' && (!/^\d{4}-\d\d-\d\d$/.test(args.asOf) || !Number.isFinite(Date.parse(args.asOf)) ||
         new Date(args.asOf).toISOString().slice(0,10)!==args.asOf))
       throw new ToolRefusal('invalid_arguments','Use a valid YYYY-MM-DD date.')
-    if (args.cursor && !await ctx.db.prepare('SELECT 1 FROM trivet_decisions WHERE id=?').bind(args.cursor).first())
+    const cursor = position(args.cursor)
+    if (cursor && !await ctx.db.prepare('SELECT 1 FROM trivet_decisions WHERE id=?').bind(cursor).first())
       throw new ToolRefusal('invalid_arguments','Unknown decision cursor. Start again without cursor.')
-    if (typeof args.asOf==='string') return facts((await revisitPage(ctx.db,args.asOf,args.status as string | undefined,args.cursor as string | undefined)).decisions.length)
-    return facts(args.recordKey ? 1 : (await decisionPage(ctx.db,args.cursor as string | undefined)).decisions.length)
+    if (typeof args.asOf==='string') return facts((await revisitPage(ctx.db,args.asOf,args.status as string | undefined,cursor)).decisions.length)
+    return facts(args.recordKey ? 1 : (await decisionPage(ctx.db,cursor)).decisions.length)
   },
   async run(args,ctx) {
     permit(ctx.person)
     if (typeof args.decisionId==='string') return {result:await revisitDetail(ctx.db,args.decisionId,args.compareTo as string | undefined)}
-    if (typeof args.asOf==='string') return {result:await revisitPage(ctx.db,args.asOf,args.status as string | undefined,args.cursor as string | undefined)}
+    if (typeof args.asOf==='string') return {result:await revisitPage(ctx.db,args.asOf,args.status as string | undefined,position(args.cursor))}
     if (typeof args.recordKey === 'string') {
       const id = await agentDecisionId(ctx.person.id,ctx.agent.id,args.recordKey)
       const found = await ctx.db.prepare('SELECT id FROM trivet_decisions WHERE id=? AND actor_id=?')
         .bind(id,ctx.person.id).first<{id:string}>()
       return {result:found ? {committed:true,id,url:ctx.origin+'/app?id='+id} : {committed:false}}
     }
-    return {result:await decisionPage(ctx.db,args.cursor as string | undefined)}
+    return {result:await decisionPage(ctx.db,position(args.cursor))}
   },
 })
 const snapshot = defineTool({
@@ -177,7 +189,7 @@ export function agentDoor(env: Bindings, extra: ToolDefinition[] = []) {
   const nativeTools = [snapshot,monthly(false),monthly(true),list,planning,transfer,budgetSave,budgetRead,...campaignTools(env)]
   return createAgentDoor({
     seed:'trivet',name:branding.name,specialist:'paid advertising',db,origin:env.AUTH_ORIGIN,trust:trust(env),people,
-    instructions:'Check authorised records and distinguish unknown ad use from confirmed inactivity. Before history exists, use trivet.operations.plan with planning:read to propose a budget, including zero new spend. Save privately with trivet.budget.save and verify by ID with trivet.budget.read. Buy ads with trivet.campaign.apply (campaigns:write): create a campaign with a hard cap, audience and creative at the connected ad network, change, pause, resume or stop it; follow current company policy for each action, including new money. Read back uncertain outcomes before retrying. Follow nextCursor as cursor for campaign, spend and decision pages. With decisions:read use trivet.decision.list asOf for review dates and decisionId for saved changes. Read campaigns back and spend by utm source and campaign over a [from,to) UTC window with trivet.campaign.read (campaigns:read). For provisional Google Ads spend through yesterday locally use only account and currentMonth=true. Check gaps and spendRevision on reread. For closed Google Ads months use account and month. Add daily=true to reconcile observed local days. Pass the returned comparison fields with first-party sales evidence to trivet.decision.compare. Check comparisonReasons if unavailable. Honour Pause and report exact refusals. Guide: docs/campaigns.md.',
+    instructions:'Check authorised records and distinguish unknown ad use from confirmed inactivity. Before history exists, use trivet.operations.plan with planning:read to propose a budget, including zero new spend. Save privately with trivet.budget.save and verify by ID with trivet.budget.read. Buy ads with trivet.campaign.apply (campaigns:write): create a campaign with a hard cap, audience and creative at the connected ad network, change, pause, resume or stop it; follow current company policy for each action, including new money. Read back uncertain outcomes before retrying. Follow nextCursor as cursor for campaign, spend and decision pages. With decisions:read use trivet.decision.list with cursor "reviews" and asOf for review dates and decisionId for saved changes. Read campaigns back and spend by utm source and campaign over a [from,to) UTC window with trivet.campaign.read (campaigns:read). For provisional Google Ads spend through yesterday locally use only account and currentMonth=true. Check gaps and spendRevision on reread. For closed Google Ads months use account and month. Add daily=true to reconcile observed local days. Pass the returned comparison fields with first-party sales evidence to trivet.decision.compare. Check comparisonReasons if unavailable. Honour Pause and report exact refusals. Guide: docs/campaigns.md.',
     tools:[...nativeTools,...extra],
     filterTools({person},names) {
       return canUseTrivet(person) ? names : names.filter(name=>!nativeTools.some(tool=>tool.name===name))
@@ -196,7 +208,7 @@ export function agentDoor(env: Bindings, extra: ToolDefinition[] = []) {
       },
     }],
     prompts:[{name:'weekly_review',description:'Review late sales and unmatched spend',clauses,messages:() => [
-      {role:'user',content:{type:'text',text:'Use trivet.decision.list with asOf and follow nextCursor. Check due and missing reviews. Read each decisionId and compare saved evidence by campaign ID. Explain uncertainty and unresolved amounts. Do not choose an action or spend.'}},
+      {role:'user',content:{type:'text',text:'Use trivet.decision.list with cursor "reviews" and asOf and follow nextCursor. Verify the echoed date and status. Check due and missing reviews. Read each decisionId with cursor "reviews" and compare saved evidence by campaign ID. Explain uncertainty and unresolved amounts. Do not choose an action or spend.'}},
     ]}],
     installer:{
       keys:env.RER_AGENT_INSTALLER_KEYS ? JSON.parse(env.RER_AGENT_INSTALLER_KEYS) : null,

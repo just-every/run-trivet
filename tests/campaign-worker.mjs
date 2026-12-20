@@ -40,14 +40,16 @@ export async function campaignWorker(t, edge, instant, broker = false) {
   const path = await mkdtemp(resolve(tmpdir(),'trivet-worker-'))
   const SESSION_SECRET = crypto.randomUUID()
   let outbound = 0
+  const installationKey = randomBytes(32).toString('hex')
+  const brokerToken = crypto.randomUUID()
   const options = server => convertV4MiniflareOptions({
     resourcePersistencePath:path,
     upstream:origin, modulesRoot:resolve(server ?? 'dist/server'),
     modules:server ? workerModules(server) : modules,
     compatibilityDate:config.compatibility_date,compatibilityFlags:config.compatibility_flags,
     d1Databases:['DB'], bindings:{...bindings,AUTH_ORIGIN:origin,SESSION_SECRET,
-      INSTALLATION_KEY:randomBytes(32).toString('hex'),...(!edge ? {} : broker ? {
-        TRIVET_AD_NETWORK:'http',TRIVET_AD_NETWORK_URL:'https://broker.invalid',TRIVET_AD_NETWORK_TOKEN:crypto.randomUUID(),
+      INSTALLATION_KEY:installationKey,...(!edge ? {} : broker ? {
+        TRIVET_AD_NETWORK:'http',TRIVET_AD_NETWORK_URL:'https://broker.invalid',TRIVET_AD_NETWORK_TOKEN:brokerToken,
       } : {TRIVET_AD_NETWORK:'google',...google})},
     outboundService:edge ?? (()=>{ outbound++; throw Error('Unexpected outbound request') }),
   })

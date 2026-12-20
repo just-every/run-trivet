@@ -28,7 +28,7 @@ export async function revisitPage(db:D1Database, asOf:string, status?:string, cu
     ...row,uri:uri(row.id),period:JSON.parse(period) as Period,
     calls:calls ? JSON.parse(calls) as NonNullable<Report['review']>['calls'] : [],
   }))
-  return {asOf,decisions,nextCursor:rows.results.length>10 ? decisions.at(-1)!.id : null}
+  return {asOf,status:status ?? null,decisions,nextCursor:rows.results.length>10 ? 'reviews:'+decisions.at(-1)!.id : null}
 }
 
 // Charge the same sensitive measure as reading the underlying decision
@@ -55,9 +55,12 @@ async function snapshot(db:D1Database,id:string) {
   const {period,review,history,evidence,revision} = report
   const data = coverage(period.currency,history,evidence)
   const calls = new Map(review?.calls.map(c=>[c.campaign,c.choice]))
+  // The report's zero defaults are useful for totals, but are not
+  // observations for an unlinked campaign.
   const campaigns = report.campaigns.map(c=>({
     campaign:c.campaign,choice:calls.get(c.campaign) ?? null,grain:c.grain,missingDays:c.grain==='daily' ? c.missingDays : [],
-    spendMicros:c.cost,qualified:c.qualified,matchedNetMicros:c.net,
+    spendMicros:c.cost,qualified:data.attributed.has(c.campaign) ? c.qualified : null,
+    matchedNetMicros:data.attributed.get(c.campaign)?.currency===period.currency ? c.net : null,
   }))
   const unresolved = evidence.unresolved.map(({currency,totals})=>({
     currency,qualified:totals.qualified,netMicros:totals.net,
@@ -86,19 +89,22 @@ function changes(before:Summary,after:Summary) {
   const incompatible = scope.filter(field=>before.period[field]!==after.period[field])
   if (incompatible.length) return {incompatible,campaigns:null,unresolved:null}
   const spend = !before.incompleteSpend && !after.incompleteSpend
-  const observed = before.evidenceRows>0 && after.evidenceRows>0
-  const leads = observed && !before.withheldQualified && !after.withheldQualified
-  const cash = observed && before.completeCash && after.completeCash
+  const observed = [before,after].every(s=>s.unresolved.length || s.campaigns.some(c=>c.qualified!==null))
+  const mature = !before.immature && !after.immature
+  const leads = mature && observed && !before.withheldQualified && !after.withheldQualified
+  const cash = mature && observed && before.completeCash && after.completeCash
   const previous = new Map(before.campaigns.map(c=>[c.campaign,c]))
   const current = new Map(after.campaigns.map(c=>[c.campaign,c]))
   const campaigns = Array.from(new Set([...previous.keys(),...current.keys()]),campaign=>{
     const a = previous.get(campaign), b = current.get(campaign)
     if (!a || !b) return {campaign,status:a ? 'absent_after' : 'absent_before'}
     const sameDates = a.grain===b.grain && (a.grain==='monthly' || a.missingDays.join()===b.missingDays.join())
-    return {campaign,status:'compared',sameDates,
-      spendMicros:spend && sameDates ? difference(b.spendMicros,a.spendMicros) : null,
-      qualified:leads ? b.qualified-a.qualified : null,
-      matchedNetMicros:cash ? difference(b.matchedNetMicros,a.matchedNetMicros) : null}
+    const completeDates = !a.missingDays.length && !b.missingDays.length
+    const comparable = sameDates && completeDates
+    return {campaign,status:comparable ? 'compared' : 'incompatible_coverage',sameDates,completeDates,
+      spendMicros:spend && comparable ? difference(b.spendMicros,a.spendMicros) : null,
+      qualified:comparable && leads ? difference(b.qualified,a.qualified) : null,
+      matchedNetMicros:comparable && cash ? difference(b.matchedNetMicros,a.matchedNetMicros) : null}
   })
   const currencies = new Set([...before.unresolved,...after.unresolved].map(u=>u.currency))
   const unresolved = Array.from(currencies,currency=>{
