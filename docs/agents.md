@@ -19,6 +19,28 @@ A proposed limit on **new** spend can be zero while past spend and ad use remain
 
 After an uncertain save, read with `saveKey` equal to the original key under the same agent and sponsor. If committed, verify the saved contents. Otherwise preserve the key and arguments and investigate any unfinished call. Reusing a key with different arguments conflicts. A draft gives no permission to buy, launch or change advertising.
 
+## Check this month's Google Ads spend
+
+With existing `campaigns:read` access, call `trivet.campaign.read` with only
+`{"account":"1234567890","currentMonth":true}` on the connected Google account.
+Check the [coverage and limits](campaigns.md#read-the-current-month) before
+reporting which campaign IDs incurred cost. Quote currency, time zone, local
+`through` date, UTC `asOf`, campaign totals and the independent control.
+Today is excluded. On day one, `no_complete_days` means try again after local
+midnight. Report missing dates and disagreements even when totals tie.
+
+Keep the response privately and repeat the same call. For the same account,
+month, currency and time zone, compare `spendRevision` and inspect changed
+campaign IDs and dates. Separate newly elapsed days from revisions to prior
+days. In the [Worker example](../tests/google-spend.test.mjs), campaign 71
+falls from 9,007,199,254,740,993 to 9,007,199,254,740,991 micros. Campaign 72
+still contributes five micros. The revised observed sum is 9,007,199,254,740,996
+micros with 25 dates still missing.
+
+These figures are provisional. Google can revise costs. Keep budget choices
+separate and never submit these rows to decision tools. Discard the read to
+undo it. After local month end, request a fresh closed month below.
+
 ## Compare a closed month
 
 On an owner-connected account call `trivet.campaign.read` with `campaigns:read` and only `{"account":"1234567890","month":"2024-02"}`. Check the [Google monthly read](campaigns.md#read-a-google-ads-month) for status, variance, unavailable fields and `comparisonReasons`. When present, copy the contents of `comparison` unchanged into the top level of the decision arguments. It supplies `account`, `month`, `currency`, `timeZone`, `extracted`, `controlMicros` and `historyCsv`. Keep this source privately for revisions. The decision tools accept caller-supplied data and cannot authenticate a copied report.

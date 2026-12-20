@@ -78,6 +78,47 @@ to change a decision. Prior snapshots keep their original grain and figures.
 A code rollback can revert this change without a database migration or binding
 change. Older readers retain the stored source CSV but lack the daily display.
 
+### Read the current month
+
+Call `trivet.campaign.read` with `{"account":"1234567890","currentMonth":true}`.
+Use the same Google bindings and `campaigns:read` grant. Omit `month`, `daily`,
+`id`, `from` and `to`. Supplying the current YYYY-MM as `month` still fails
+the closed-month check. Managed HTTP calls are unchanged.
+
+The Worker fixes the local calendar at metadata retrieval. `extracted` is
+today there, `through` is the last included local date and `asOf` is the UTC
+observation time. For example, at 2026-03-01T01:00Z Los Angeles is on February
+28, so both searches cover February 1–27 inclusive. Kiritimati is on March 1.
+There the Worker reads metadata alone and returns `no_complete_days`, null
+totals and null `through`.
+
+- `coverage` counts elapsed days and days observed in each feed. `missingDays`
+  lists dates absent from both. Inspect `days` for each observed date's
+  independent customer control, campaign sum and signed control minus sum.
+  `campaigns[].days` lists only that ID's observations. Absence is unknown.
+  A reported `"0"` is zero. Check `unavailable` for missing names and metrics.
+- Sum only observed campaign costs. `campaigns[].costMicros`, `spendMicros`
+  and `controlMicros` are exact decimal strings in millionths of the account
+  currency. An empty feed has a null total. A one-sided date makes its
+  variance and the overall variance null. A missing day, one-sided day or
+  unequal daily control gives `partial` with `reasons`, even if differences
+  cancel. `complete` means all elapsed dates have both feeds and tie.
+  Google may suppress rows. Neither status establishes billing finality.
+- Repeat the call to refresh. `spendRevision` tracks elapsed dates, dated
+  controls and campaign costs independently of page order and observation
+  time. Compare the actual dated amounts to identify changes. No history,
+  comparison CSV, forecast or budget decision is created.
+- Each daily query allows up to 10 pages of at most 10,000 rows each and
+  20,000 rows in total. The provisional breakdown is limited to 1,800,000
+  UTF-8 bytes. Each request has a 15-second timeout. A limit, malformed
+  row, failed page or lost authority aborts the read without a spend prefix.
+  Check the refusal or `read_failed` phase and reason. Retry the whole read
+  only when authorised and the cause is resolved.
+
+To undo, discard the result. A code rollback can revert the change without
+migrations, binding changes or edits to saved decisions. For a decision,
+wait for local close and read that month again using `month`.
+
 ### Google wire and verification
 
 Checked 2026-12-20 UTC against Google's [version schedule](https://developers.google.com/google-ads/api/docs/sunset-dates) (v26 listed as latest, sunset projected November 2027), [REST authentication](https://developers.google.com/google-ads/api/rest/auth) and [JSON mapping](https://developers.google.com/google-ads/api/rest/design/json-mappings).

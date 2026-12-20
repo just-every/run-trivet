@@ -117,7 +117,7 @@
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "0989448dfa0b8e64af4568a953b1403b8397ef9cc71cd76f1f9daa72b3c41d83",
+      "sha256": "f4b0a6f958a2f81f4ee9138c9309be43b472293a07bb17f008bd9c19db35a0de",
       "executable": false
     },
     "docs/budget.md": {
@@ -125,7 +125,7 @@
       "executable": false
     },
     "docs/campaigns.md": {
-      "sha256": "e967002ea208957f90c0535d917c3acbe904577b8df83ddb8472fa8cba6c90fc",
+      "sha256": "8e1fc54c45a4b2745409ba325169be52f99b86a849ecca36305991d3f90ebf06",
       "executable": false
     },
     "docs/change.md": {
@@ -2185,11 +2185,11 @@
       "executable": false
     },
     "src/trivet/adbuy/google-daily.ts": {
-      "sha256": "9628a2f3cf67e92b5132c4396e836bdb3a6d55e32e5c689884998095b265b426",
+      "sha256": "5550c68982ee0ade44e501e3131f00fbec6d6156680adbcf1bda23fd40db6588",
       "executable": false
     },
     "src/trivet/adbuy/google.ts": {
-      "sha256": "db16b791a3ab6dc501ec5f20a1b547d374d44997cb9e263ee5fee48aea079cc8",
+      "sha256": "ca6e1e5a63c1cdb1875abc52b4e4510b77dd78b64ffc1c8cf4f1b607ca10285a",
       "executable": false
     },
     "src/trivet/adbuy/http.ts": {
@@ -2217,11 +2217,11 @@
       "executable": false
     },
     "src/trivet/adbuy/tools.ts": {
-      "sha256": "0ba8d1c927ea2275e19b791cf0ae8aa175f0630895614443e7701090d7473010",
+      "sha256": "5e18b3e0f9527f4702d5fae32dd2cf887569afccdc874c21adcf0f47a987064d",
       "executable": false
     },
     "src/trivet/agent.ts": {
-      "sha256": "9f5196dd87793d36a907c4053e7a23a877537e8aa793340e3fd92e9064dd3820",
+      "sha256": "988ca761dacb6ed6a56945d9f0e187bf10f19d09adfa1bb1807f55a7deaaaf99",
       "executable": false
     },
     "src/trivet/authority.ts": {
@@ -2577,7 +2577,7 @@
       "executable": false
     },
     "tests/google-spend.test.mjs": {
-      "sha256": "916e5755cccb6e1c5fb3091c6c7a061a0b77a197cb716772b45c9cee95633e1c",
+      "sha256": "fe7a2096b4882062930bbba9bc4aa8d3fbc00978de8a80f0a0f61336e9174868",
       "executable": false
     },
     "tests/history.test.mjs": {

@@ -1,3 +1,4 @@
+import { hash } from './store.ts'
 import { difference, grouped, reconcileCosts } from '../history/rollup.ts'
 
 export interface Campaign {
@@ -12,9 +13,13 @@ export interface Campaign {
 
 export type Observation = Campaign & {day:string}
 
+function total(rows: Campaign[]) {
+  return rows.reduce((sum,row) => sum + BigInt(row.costMicros), 0n)
+}
+
 // Missing observations must remain distinguishable from an explicit zero.
 function tie(control: string | undefined, rows: Campaign[]) {
-  const spend = rows.length ? rows.reduce((sum,row) => sum + BigInt(row.costMicros), 0n) : null
+  const spend = rows.length ? total(rows) : null
   return {
     controlMicros:control ?? null,
     spendMicros:spend?.toString() ?? null,
@@ -22,8 +27,7 @@ function tie(control: string | undefined, rows: Campaign[]) {
   }
 }
 
-export function dailyBreakdown(calendar: string[], control: string, campaigns: Campaign[],
-  controls: Map<string,string>, rows: Observation[]) {
+function dailyCoverage(calendar:string[], controls:Map<string,string>, rows:Observation[]) {
   const reasons = new Set<string>()
   const byDay = grouped(rows, r => r.day)
   const byCampaign = grouped(rows, r => r.id)
@@ -35,6 +39,34 @@ export function dailyBreakdown(calendar: string[], control: string, campaigns: C
     return {day,...result}
   })
   const missingDays = calendar.filter(day => !controls.has(day) && !byDay.has(day))
+  return {days,missingDays,reasons,byCampaign}
+}
+
+// Each read stands alone. Compare the dated money and coverage independently of
+// retrieval time, provider page boundaries, names and other mutable metadata.
+export async function currentSpend(dates:string[], controls:Map<string,string>, rows:Observation[]) {
+  const {days,missingDays,reasons,byCampaign} = dailyCoverage(dates,controls,rows)
+  if (!dates.length) reasons.add('no_complete_days')
+  if (missingDays.length) reasons.add('missing_days')
+  const campaigns = [...byCampaign].map(([id,observations]) => {
+    const {name,status} = observations[observations.length - 1]
+    return {id,name:name ?? null,status,costMicros:String(total(observations)),
+      days:observations.map(({id,name,status,...day}) => day)}
+  })
+  const control = controls.size ? [...controls.values()].reduce((sum,cost) => sum + BigInt(cost),0n) : undefined
+  const {controlMicros,spendMicros,varianceMicros} = tie(control?.toString(),rows)
+  const spendRevision = await hash(JSON.stringify(dates), JSON.stringify([...controls].sort()),
+    JSON.stringify(rows.map(r => [r.day,r.id,r.costMicros]).sort()))
+  return {status:!dates.length ? 'no_complete_days' : reasons.size ? 'partial' : 'complete',
+    reasons:[...reasons], through:dates.at(-1) ?? null, spendRevision, campaigns, controlMicros, spendMicros,
+    varianceMicros:days.every(d => d.varianceMicros !== null) ? varianceMicros : null,
+    coverage:{elapsedDays:dates.length,controlDays:controls.size,campaignDays:days.filter(d => d.spendMicros !== null).length,
+      missingDays}, days}
+}
+
+export function dailyBreakdown(calendar: string[], control: string, campaigns: Campaign[],
+  controls: Map<string,string>, rows: Observation[]) {
+  const {days,missingDays,reasons,byCampaign} = dailyCoverage(calendar,controls,rows)
   const account = reconcileCosts(BigInt(control), [...controls.values()].map(v => BigInt(v)))
   if (account.variance) reasons.add('daily_month_difference')
 

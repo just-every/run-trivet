@@ -13,7 +13,7 @@ import { paired, person } from './paired.mjs'
 import config from '../dist/server/wrangler.json' with {type:'json'}
 const require = createRequire(resolve('package.json'))
 const { Request, Response, Miniflare, convertV4MiniflareOptions } = createRequire(require.resolve('wrangler'))('miniflare')
-async function googleWorker(t, edge) {
+async function googleWorker(t, edge, instant) {
   const keys = await ownerKeys(process.cwd(),{},person)
   const claim = setup.steps.find(s=>s.type==='owner-claim')
   const bindings = ownerBindings(keys,{claim,native:{},email:person.email})
@@ -21,9 +21,18 @@ async function googleWorker(t, edge) {
   const files = [config.main,...readdirSync('dist/server/assets').filter(s=>s.endsWith('.js')).map(s=>'assets/'+s)]
   const google = Object.fromEntries(deploy.secrets.filter(s=>s.binding.startsWith('TRIVET_GOOGLE_'))
     .map(s=>[s.binding,s.verifyStandIn]))
+  const modules = files.map(path=>({type:'ESModule',path:resolve('dist/server',path)}))
+  // Fix the isolate's calendar for boundary tests. Keep Date.now() on the same
+  // real clock as the signer and D1 for policy and access expiry.
+  if (instant) modules.unshift({type:'ESModule',path:resolve('dist/server/calendar.js'),contents:`
+    globalThis.Date = class extends Date {
+      constructor(...args) { super(...(args.length ? args : [${Date.parse(instant)}])) }
+    }
+    export {default} from './${config.main}'
+  `})
   const worker = new Miniflare(convertV4MiniflareOptions({
     upstream:origin, modulesRoot:resolve('dist/server'),
-    modules:files.map(path=>({type:'ESModule',path:resolve('dist/server',path)})),
+    modules,
     compatibilityDate:config.compatibility_date,compatibilityFlags:config.compatibility_flags,
     d1Databases:['DB'], bindings:{...bindings,AUTH_ORIGIN:origin,SESSION_SECRET:crypto.randomUUID(),
       INSTALLATION_KEY:randomBytes(32).toString('hex'),TRIVET_AD_NETWORK:'google',...google},
@@ -359,4 +368,131 @@ test('Daily reads keep explicit zeros and exact large micros without offering an
   assert.equal(unsafe.daily.varianceMicros,'-9007199242740990')
   assert.ok(unsafe.comparisonReasons.includes('unsafe_micros'))
   assert.equal(unsafe.comparison,undefined)
+})
+
+test('Provisional spend uses only elapsed account days and rereads the Google edge', async t => {
+  const account = '1234567890', args = {account,currentMonth:true}
+  const instant = '2026-03-01T01:00:00.000Z'
+  const customer = {id:account,currencyCode:'USD',timeZone:'America/Los_Angeles'}
+  const first = '2026-02-01', last = '2026-02-27'
+  const observation = (date,costMicros,id) => ({
+    customer,segments:{date},metrics:{costMicros},
+    ...(id ? {campaign:{id,name:'West '+id,status:id==='71'?'ENABLED':'REMOVED',
+      resourceName:`customers/${account}/campaigns/${id}`}} : {}),
+  })
+  const controls = [observation(first,'0'),observation(last,'9007199254740998')]
+  const rows = [observation(first,'0','71'),observation(last,'9007199254740993','71'),observation(last,'5','72')]
+  const requests = []
+  let mode = 'ok'
+  const {call,policy,rpc} = await googleWorker(t,async req => {
+    assert.equal(req.url,'https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search')
+    assert.equal(req.method,'POST')
+    const {query,pageToken} = await req.json()
+    requests.push({query,pageToken})
+    if (!query.includes('metrics.')) return Response.json({results:[{customer}],totalResultsCount:'1'})
+    assert.match(query,/segments.date BETWEEN '2026-02-01' AND '2026-02-27'/)
+    assert.doesNotMatch(query,/segments.month/)
+    const client = query.includes('FROM customer')
+    if (!client) {
+      assert.match(query,/campaign.status IN \('ENABLED', 'PAUSED', 'REMOVED'\)/)
+      if (mode==='pause' && pageToken) await policy(true)
+      if (mode==='revoke' && !pageToken) await policy(false,undefined,{agents:['planner'],consents:[]})
+      if (mode==='failure' && pageToken) return Response.json({error:'private-page'},{status:503})
+      if (mode==='denied' && pageToken) return Response.json({error:'synthetic-access'},{status:403})
+    }
+    if (mode==='empty') return Response.json({totalResultsCount:'0',results:[]})
+    if (mode==='control_failure' && client && pageToken) return Response.json({}, {status:503})
+    const all = client ? controls : rows
+    const more = !pageToken && all.length > 1
+    return Response.json({results:more ? all.slice(0,1) : pageToken ? all.slice(1) : all,
+      totalResultsCount:mode==='limit' ? '20001' : String(all.length), nextPageToken:more ? 'private-page' : undefined})
+  },instant)
+  const read = (input=args) => call('campaigns:read','campaign.read',input)
+  const list = await rpc('campaigns:read','tools/list')
+  assert.equal(list.tools.find(t=>t.name==='trivet.campaign.read').inputSchema.properties.currentMonth.type,'boolean')
+  for (const bad of [{currentMonth:true},{account},{...args,currentMonth:false},{...args,currentMonth:'true'},
+    {...args,month:'2026-02'},{...args,daily:true},{...args,id:'a'.repeat(64)},{...args,from:first,to:last}])
+    assert.equal((await read(bad)).code,'invalid_arguments')
+  assert.equal((await read({...args,account:'1112223333'})).code,'forbidden')
+  assert.equal((await call('decisions:read','campaign.read',args)).code,'insufficient_scope')
+  assert.equal(requests.length,0)
+  const result = await read()
+  assert.equal(result.code,undefined)
+  assert.deepEqual([result.month,result.extracted,result.through,result.asOf,result.provisional,result.status],
+    ['2026-02','2026-02-28',last,instant,true,'partial'])
+  assert.equal(requests.length,5)
+  for (const i of [1,3]) assert.deepEqual(requests[i+1],{...requests[i],pageToken:'private-page'})
+  assert.deepEqual(result.reasons,['missing_days'])
+  assert.deepEqual(result.coverage,{elapsedDays:27,controlDays:2,campaignDays:2,
+    missingDays:Array.from({length:25},(_,i)=>'2026-02-'+String(i+2).padStart(2,'0'))})
+  assert.deepEqual(result.days.map(d=>[d.day,d.controlMicros,d.spendMicros,d.varianceMicros]),
+    [[first,'0','0','0'],[last,'9007199254740998','9007199254740998','0']])
+  assert.deepEqual(result.campaigns.map(c=>[c.id,c.status,c.costMicros,c.days.map(d=>d.costMicros)]),
+    [['71','ENABLED','9007199254740993',['0','9007199254740993']],['72','REMOVED','5',['5']]])
+  assert.deepEqual([result.controlMicros,result.spendMicros,result.varianceMicros],['9007199254740998','9007199254740998','0'])
+  assert.doesNotMatch(JSON.stringify(result),/comparison|historyCsv|forecast|budget|private-page|synthetic-/)
+  assert.deepEqual((await read({account,month:'2026-02'})).reasons,['month_not_closed'])
+  assert.equal((await read()).spendRevision,result.spendRevision)
+  rows[1].metrics.costMicros='9007199254740991'
+  controls[1].metrics.costMicros='9007199254740996'
+  const revised = await read()
+  assert.notEqual(revised.spendRevision,result.spendRevision)
+  assert.equal(revised.spendMicros,'9007199254740996')
+  assert.equal(revised.campaigns[0].costMicros,'9007199254740991')
+  controls[0].metrics.costMicros='1'
+  controls[1].metrics.costMicros='9007199254740995'
+  const difference = await read()
+  assert.equal(difference.varianceMicros,'0')
+  assert.deepEqual(difference.days.map(d=>d.varianceMicros),['1','-1'])
+  assert.ok(difference.reasons.includes('daily_control_difference'))
+  controls[0].segments.date='2026-02-02'
+  const gaps = await read()
+  assert.deepEqual(gaps.days.slice(0,2).map(d=>[d.controlMicros,d.spendMicros,d.varianceMicros]),
+    [[null,'0',null],['1',null,null]])
+  assert.equal(gaps.varianceMicros,null)
+  assert.ok(gaps.reasons.includes('missing_daily_control') && gaps.reasons.includes('missing_daily_campaigns'))
+  controls[0].segments.date=first
+  assert.equal((await call('decisions:read','workspace.snapshot',{})).comparisons,0)
+
+  customer.timeZone='Pacific/Kiritimati'
+  requests.length=0
+  const start = await read()
+  assert.equal(requests.length,1)
+  assert.deepEqual([start.month,start.extracted,start.through,start.status,start.controlMicros,start.spendMicros],
+    ['2026-03','2026-03-01',null,'no_complete_days',null,null])
+  assert.deepEqual(start.campaigns,[])
+  customer.timeZone='America/Los_Angeles'
+  mode='empty'
+  const empty = await read()
+  assert.deepEqual([empty.status,empty.coverage.missingDays.length,empty.controlMicros,empty.spendMicros,empty.varianceMicros],
+    ['partial',27,null,null,null])
+  mode='ok'
+  controls.length=rows.length=0
+  for (const date of [first,...result.coverage.missingDays,last]) {
+    controls.push(observation(date,'0'))
+    rows.push(observation(date,'0','71'))
+  }
+  const zero = await read()
+  assert.deepEqual([zero.status,zero.provisional,zero.controlMicros,zero.spendMicros,zero.varianceMicros],
+    ['complete',true,'0','0','0'])
+  assert.equal(zero.comparison,undefined)
+  assert.equal(zero.campaigns[0].days.length,27)
+  rows[1].segments.date='2026-02-28'
+  for (const [scenario,reason,count] of [['today','invalid_day',5],['limit','row_limit',2],
+    ['control_failure','provider_error',3],['failure','provider_error',5],['denied','access_denied',5],['pause','authority_changed',5],['revoke','authority_changed',4]]) {
+    mode=scenario
+    requests.length=0
+    const failure = await read()
+    assert.equal(requests.length,count,scenario)
+    assert.deepEqual([failure.status,failure.reasons],['read_failed',[reason]])
+    assert.doesNotMatch(JSON.stringify(failure),/private-page|synthetic-|Micros|"campaigns":|spendRevision/)
+    rows[1].segments.date='2026-02-02'
+    if (mode==='pause') {
+      assert.equal((await read()).code,'agents_paused')
+      await policy()
+    }
+  }
+  requests.length=0
+  assert.equal((await read()).code,'unauthenticated')
+  assert.equal(requests.length,0)
 })
