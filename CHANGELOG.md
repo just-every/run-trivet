@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.16 · 2026-12-20
+
+Follow Older approvals and Older reviews independently on the Agents page. Follow the next Link on each API even after an empty page. MCP tool lists and list changes reflect the current sponsor role and effective scopes. Refresh stale lists on reconnect. Calls and approvals still check authority. Includes Vite 8.2.6 and scoped Babel semver 6.3.2 updates.
+
+No migration or new grant is needed. To return to v0.1.15, stop scheduling, pause delivery under current policy and verify it at the broker. Reconcile by original key and ID, drain active work and pause agents. Restore the previous Worker and assets with all stores and bindings intact. Keep spending suspended. Older clients can miss queued work or show unavailable tools. See docs/agents.md for recovery.
+
 ## 0.1.15 · 2026-12-20
 
 Read a managed campaign by ID to check corrected lifetime spend and the lower of the broker and local caps. A newer broker version can confirm a lost reduction even when spend falls. Use headroomMicros only after confirmation with matching caps. Follow nextCursor for campaigns, UTC spend and decisions. Restart changing traversals and check independent totals. Campaign writes recheck authority before dispatch.

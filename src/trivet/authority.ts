@@ -1,8 +1,14 @@
 import { ToolRefusal, type ToolContext } from '../modules/agent-door/index.ts'
 import { SourceError } from './source-error.ts'
 
-export function permit(person: {active:boolean;role:string}) {
-  if (!person.active || !['owner','admin'].includes(person.role)) throw new ToolRefusal('forbidden','Only an active Trivet owner or admin can use this tool, and the person this agent acts for is not one.')
+type Sponsor = {active:boolean;role:string}
+
+export function canUseTrivet(person: Sponsor) {
+  return person.active && ['owner','admin'].includes(person.role)
+}
+
+export function permit(person: Sponsor) {
+  if (!canUseTrivet(person)) throw new ToolRefusal('forbidden','Only an active Trivet owner or admin can use this tool, and the person this agent acts for is not one.')
 }
 
 /** A refused argument carries the validation sentence that says what is wrong, and the field when it is known. */

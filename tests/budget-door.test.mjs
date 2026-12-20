@@ -42,7 +42,12 @@ test('paired planning, private revisions and history keep distinct authority acr
     ? business(env()).handle(req) : agentDoor(env()).handle(req),origin,keys)
   await bind()
   await policy()
-  const tools = (await rpc('planning:read','tools/list')).tools
+  const scopes = [...new Set(surface.tools.map(t=>t.scope))]
+  for (const scope of scopes) {
+    const {tools} = await rpc(scope,'tools/list')
+    assert.deepEqual(tools.map(t=>t.name).sort(),surface.tools.filter(t=>t.scope===scope).map(t=>t.name).sort())
+  }
+  const {tools} = await rpc(scopes.join(' '),'tools/list')
   const declared = surface.tools.map(t=>[t.name,t.scope,t.readOnly,t.classes,t.clauses])
   assert.deepEqual(tools.map(t=>[t.name,t._meta['com.runeditrun/scope'],t.annotations.readOnlyHint,
     t._meta['com.runeditrun/classes'],t._meta['com.runeditrun/clauses']]).sort(),declared.sort())

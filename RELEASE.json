@@ -1,7 +1,7 @@
 {
-  "version": "0.1.15",
-  "previousVersion": "0.1.14",
-  "publicReleaseNotes": "Read a managed campaign by ID to check corrected lifetime spend and the lower of the broker and local caps. A newer broker version can confirm a lost reduction even when spend falls. Use headroomMicros only after confirmation with matching caps. Follow nextCursor for campaigns, UTC spend and decisions. Restart changing traversals and check independent totals. Campaign writes recheck authority before dispatch.",
+  "version": "0.1.16",
+  "previousVersion": "0.1.15",
+  "publicReleaseNotes": "Follow Older approvals and Older reviews independently on the Agents page. Follow the next Link on each API even after an empty page. MCP tool lists and list changes reflect the current sponsor role and effective scopes. Refresh stale lists on reconnect. Calls and approvals still check authority. Includes Vite 8.2.6 and scoped Babel semver 6.3.2 updates.",
   "migrations": [
     "0001_owner.sql",
     "0002_outbox.sql",
@@ -32,5 +32,5 @@
     "0027_campaigns.sql"
   ],
   "breaking": false,
-  "agentUpdateInstructions": "To return to v0.1.14, stop scheduling, pause affected campaigns under current authority and verify paused or stopped delivery at the broker. Reconcile every pending request by original identity, key and ID. Drain in-flight work and pause agents before restoring the previous Worker and assets on unchanged stores and bindings. Keep all records. The old build can show stale spend after corrections. Keep spending paused until independently reconciled. See docs/campaigns.md."
+  "agentUpdateInstructions": "No migration or new grant is needed. To return to v0.1.15, stop scheduling, pause delivery under current policy and verify it at the broker. Reconcile by original key and ID, drain active work and pause agents. Restore the previous Worker and assets with all stores and bindings intact. Keep spending suspended. Older clients can miss queued work or show unavailable tools. See docs/agents.md for recovery."
 }
