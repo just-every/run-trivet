@@ -101,7 +101,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "de76a85f160497dca00265e409280dcdfc12b2ad5c120131f3761f791eafe8e8",
+      "sha256": "781a679d3d715acdcc0d6da97a3c1166db908d195f1c4035a0ebe206504f41a3",
       "executable": false
     },
     "CONTRACT.md": {
@@ -113,11 +113,11 @@
       "executable": false
     },
     "deploy.json": {
-      "sha256": "59334d93063334e509b8db2556bf13dc10908ac610ae3b61b8fd3abf6a873b86",
+      "sha256": "57dd7a73f4ebc1ab4e31a78752d7c641faee432c2a13388287170cdd12eeaab0",
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "8b448a3dae013e3260b3934e6d6d111f1c89bc4319450e4fb906a5229082abef",
+      "sha256": "7369464b613e7fbc06cb3bcacf4cb72e49009c782149823c754b41b262625479",
       "executable": false
     },
     "docs/budget.md": {
@@ -125,7 +125,7 @@
       "executable": false
     },
     "docs/campaigns.md": {
-      "sha256": "04a0407493160cc35dd2cdc519f6a34f77da1356009c5abcdc1e88a1f4140874",
+      "sha256": "29eff90d47ed1f9005bfa7a67ca8d06b887a3bdafdff7c72a3ee711430ca4d74",
       "executable": false
     },
     "docs/change.md": {
@@ -317,7 +317,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "3fd9fa382e07596a171c9d2bd273f7c9ffdb3d2faff4ea491ea757d8c5b3cf4e",
+      "sha256": "ef955fc7ca4c9c9d09c7f3e2c08d15c89b5a706e82d17a8fe4595e5c3d68bd5d",
       "executable": false
     },
     "packaging.json": {
@@ -461,7 +461,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "1eb6ee166ece2f6a24d70f642ca90d673c0561a1963791b9bef9b14e59687db8",
+      "sha256": "8aeb74ac49f728b86cb5399a89ea1acd3f4bc8f4df91f8851e7861df1116e5d0",
       "executable": false
     },
     "rer-project.json": {
@@ -645,11 +645,11 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "40ccbd848dcf49013aaa9baf654cf3af0596a60b3a0268243d9a19ef6fab6f44",
+      "sha256": "40cd7345a705b9ab92a8af31b009811a9131ff35c24a746e00a7020c4aea4bf5",
       "executable": false
     },
     "src/auth.server.ts": {
-      "sha256": "141259bab720d8e8927d51bf9c4bc55069afd2723b909b52c4cf5b989fdb6ec1",
+      "sha256": "c9ea94d40df4f76d5992b4ee151cbf7c9b2873d406c7688082252749a4c82127",
       "executable": false
     },
     "src/base/actor.ts": {
@@ -2184,6 +2184,10 @@
       "sha256": "2397cc0f5d6ae35cfe13d7a599af4c14acce42506bb463ae80a0684601f0eaf8",
       "executable": false
     },
+    "src/trivet/adbuy/google.ts": {
+      "sha256": "6f758c09ed55a1967d4938bcd480f3244132c0bf2d7e16bee450206542816aef",
+      "executable": false
+    },
     "src/trivet/adbuy/http.ts": {
       "sha256": "1740841e74fa0fd7a4a4a35cd12497304cd034f1670524f4869aae50c7aa0196",
       "executable": false
@@ -2193,7 +2197,7 @@
       "executable": false
     },
     "src/trivet/adbuy/providers.ts": {
-      "sha256": "8f609150ea2192ad664dc9a0f1346ea3734663ff66a1993eeb1dbf1a463e6fab",
+      "sha256": "87a9ac597df016a91996345d9ea2c916c1be7851d749b3b9746666915c42ac07",
       "executable": false
     },
     "src/trivet/adbuy/spec.ts": {
@@ -2205,15 +2209,15 @@
       "executable": false
     },
     "src/trivet/adbuy/store.ts": {
-      "sha256": "22f3c60061997519ea455788bf9edebc594668a7c2bab8ec9266462aa07891fb",
+      "sha256": "834c81289514d30d5673d12c23e4c51a0f9f6a8dcc8c25eb186015c8aec285fb",
       "executable": false
     },
     "src/trivet/adbuy/tools.ts": {
-      "sha256": "cee309d1a92c112ec4f3ad409438e63c75e8a24a4ff7269888045f124d5578a9",
+      "sha256": "820f80d3cf65442656350b53adb3f8a15442ae99087d80113734eea5ec8089af",
       "executable": false
     },
     "src/trivet/agent.ts": {
-      "sha256": "0e8638277446a12c5445d31a4b103a853be1e5239bfd4e78afb6dfbdc9f1f4e8",
+      "sha256": "350bd395f7950651f0cc46cae34fd546d902a5e1038e9d72435a6d613a5889df",
       "executable": false
     },
     "src/trivet/authority.ts": {
@@ -2409,7 +2413,7 @@
       "executable": false
     },
     "src/trivet/history/import.ts": {
-      "sha256": "87a29c2b3a02970e8d9955656576f843c31ffa59bd764c416d9053cb40b4e441",
+      "sha256": "0e176e8fd3d46c4fd774006eb12dfdba36f0a9b0cdbee0184a33fc18c994061a",
       "executable": false
     },
     "src/trivet/history/reporting.ts": {
@@ -2417,7 +2421,7 @@
       "executable": false
     },
     "src/trivet/history/rollup.ts": {
-      "sha256": "3a8e5925904e113c3666f8dc968033b5b2bbba1e414d742f055a62f025475494",
+      "sha256": "a4626d7786b8bfacbeb362039d0ed607841b2e755eaad231bc33e6aa2c905402",
       "executable": false
     },
     "src/trivet/history/rows.ts": {
@@ -2537,7 +2541,7 @@
       "executable": false
     },
     "tests/adbuy-door.test.mjs": {
-      "sha256": "9efa8f7904e2690fdfa7c92135be9f9fdbb132d129edf61a87d9a82aa0f3604e",
+      "sha256": "89a4bb1ab7d5c2a6f8d6039709450dfc8804925e89c6aefae21859daff2fc876",
       "executable": false
     },
     "tests/budget-door.test.mjs": {
@@ -2568,6 +2572,10 @@
       "sha256": "f138b1f7cdac51a1ce4a191429544a9e7891096f9d791a08f188badcc4f4f6fd",
       "executable": false
     },
+    "tests/google-spend.test.mjs": {
+      "sha256": "01cf007aef993428c45a8074b4563c7c0774e75c8074473c485e6ca58e60966f",
+      "executable": false
+    },
     "tests/history.test.mjs": {
       "sha256": "91029cc40ff1b3ff53af1ff32651d49cf78e6bbfb990522b4cdcc2d8247d5161",
       "executable": false
@@ -2589,7 +2597,7 @@
       "executable": false
     },
     "tests/paired.mjs": {
-      "sha256": "26668a8517f960215e90ec24549272ca3594c4bdea1b25f32fae7180cbc20db0",
+      "sha256": "7ee95cc1aee2dcb1eb40b2d3293c5165b17dcf5274c6eb8cf70650a2db9babce",
       "executable": false
     },
     "tests/recovery.test.mjs": {

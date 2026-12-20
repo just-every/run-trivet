@@ -1,7 +1,7 @@
 {
-  "version": "0.1.10",
-  "previousVersion": "0.1.9",
-  "publicReleaseNotes": "Agents can read the unspent amount under a confirmed campaign cap. After a lost change acknowledgement, Trivet waits for a new network version that matches the requested fields. A delayed pause reply keeps the confirmed cap and headroom intact. Each increase still needs its own authorization.",
+  "version": "0.1.11",
+  "previousVersion": "0.1.10",
+  "publicReleaseNotes": "A delayed campaign change can no longer replace a newer confirmed cap, spend reading or Stop. Agents can use trivet.campaign.read with account and month to reconcile a closed Google Ads month against the account total in exact micros. Direct Google reporting is read-only and needs private Worker bindings. Campaign management still uses the HTTP broker.",
   "migrations": [
     "0001_owner.sql",
     "0002_outbox.sql",
@@ -32,5 +32,5 @@
     "0027_campaigns.sql"
   ],
   "breaking": false,
-  "agentUpdateInstructions": "No new migration is required. Reconcile outstanding changes against network records before returning to v0.1.9. Keep campaign history, grants and spend records. The older release cannot reconcile pending cap changes. Keep the same stores, migrations and migration ledger."
+  "agentUpdateInstructions": "No migration is required. Reconcile pending writes with the broker before switching networks or returning to v0.1.10. Restore the prior network bindings and verify campaign status, caps and spend. Keep campaign history, grants, retirements, stores and the migration ledger."
 }

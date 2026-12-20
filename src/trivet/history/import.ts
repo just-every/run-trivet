@@ -1,5 +1,5 @@
-import { calendar, metricNames, readRows } from './rows.ts'
-import { difference, grouped, newer, revisions, rollup, sum, totals } from './rollup.ts'
+import { calendar, costNumber, metricNames, readRows } from './rows.ts'
+import { difference, grouped, newer, reconcileCosts, revisions, rollup, sum, totals } from './rollup.ts'
 import type { History, Spend, Submission } from '../model.ts'
 import type { Metrics, SourceRow } from './rows.ts'
 
@@ -96,8 +96,8 @@ export function reconcileHistory(input: Submission, table: string[][]): HistoryS
   const incompleteSpend = incompleteSelectedCost || campaigns.some(campaign => campaign.cost === null) ||
     findings.some(finding => /was excluded|ambiguous/.test(finding) &&
       !/after the as-of date|customer differs|outside the selected month/.test(finding))
-  const spend = sum(campaigns.map(campaign => campaign.cost ?? 0), 'cost')
-  const variance = difference(input.controlMicros, spend, 'cost')
+  const close = reconcileCosts(BigInt(input.controlMicros), campaigns.map(campaign => BigInt(campaign.cost ?? 0)))
+  const spend = costNumber(close.spend), variance = costNumber(close.variance)
   if (!campaigns.length) findings.push('No campaign performance rows were available.')
   if (variance) findings.push(`Account control less imported spend is ${variance} micros for ${input.month}.`)
   for (const row of active.filter(row => row.total)) {
