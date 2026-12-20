@@ -22,10 +22,13 @@ export async function campaignWorker(t, edge, instant, broker = false) {
   const claim = setup.steps.find(s=>s.type==='owner-claim')
   const bindings = ownerBindings(keys,{claim,native:{},email:person.email})
   const origin = bindings.RER_OWNER_CLAIM_APP_ORIGIN
-  const files = [config.main,...readdirSync('dist/server/assets').filter(s=>s.endsWith('.js')).map(s=>'assets/'+s)]
+  function workerModules(server) {
+    const files = [config.main,...readdirSync(resolve(server,'assets')).filter(s=>s.endsWith('.js')).map(s=>'assets/'+s)]
+    return files.map(path=>({type:'ESModule',path:resolve(server,path)}))
+  }
   const google = Object.fromEntries(deploy.secrets.filter(s=>s.binding.startsWith('TRIVET_GOOGLE_'))
     .map(s=>[s.binding,s.verifyStandIn]))
-  const modules = files.map(path=>({type:'ESModule',path:resolve('dist/server',path)}))
+  const modules = workerModules('dist/server')
   // Fix the isolate's calendar for boundary tests. Keep Date.now() on the same
   // real clock as the signer and D1 for policy and access expiry.
   if (instant) modules.unshift({type:'ESModule',path:resolve('dist/server/calendar.js'),contents:`
@@ -37,10 +40,10 @@ export async function campaignWorker(t, edge, instant, broker = false) {
   const path = await mkdtemp(resolve(tmpdir(),'trivet-worker-'))
   const SESSION_SECRET = crypto.randomUUID()
   let outbound = 0
-  const options = convertV4MiniflareOptions({
+  const options = server => convertV4MiniflareOptions({
     resourcePersistencePath:path,
-    upstream:origin, modulesRoot:resolve('dist/server'),
-    modules,
+    upstream:origin, modulesRoot:resolve(server ?? 'dist/server'),
+    modules:server ? workerModules(server) : modules,
     compatibilityDate:config.compatibility_date,compatibilityFlags:config.compatibility_flags,
     d1Databases:['DB'], bindings:{...bindings,AUTH_ORIGIN:origin,SESSION_SECRET,
       INSTALLATION_KEY:randomBytes(32).toString('hex'),...(!edge ? {} : broker ? {
@@ -48,15 +51,15 @@ export async function campaignWorker(t, edge, instant, broker = false) {
       } : {TRIVET_AD_NETWORK:'google',...google})},
     outboundService:edge ?? (()=>{ outbound++; throw Error('Unexpected outbound request') }),
   })
-  let worker = new Miniflare(options)
+  let worker = new Miniflare(options())
   t.after(async()=>{
     await worker.dispose()
     await rm(path,{recursive:true,force:true})
     assert.equal(outbound,0)
   })
-  async function restart() {
+  async function restart(server) {
     await worker.dispose()
-    worker = new Miniflare(options)
+    worker = new Miniflare(options(server))
   }
   const database = () => worker.getD1Database('DB')
   const db = await database()

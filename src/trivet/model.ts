@@ -93,6 +93,8 @@ export const choices = ['Retain','Pause','Bounded experiment','Collect better da
 export type Choice = typeof choices[number]
 
 export interface Report {
+  // Bind the link to its authoring decision. Restoring a snapshot copies its report.
+  revision?: { id:string; supersedes:string }
   // Only explicit reviews have selections. Older snapshots retain their original recommendation.
   review?: { calls: { campaign:string; choice:Choice }[]; reasons:string }
   period: Period

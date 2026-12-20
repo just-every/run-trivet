@@ -67,6 +67,8 @@ test('the same credential follows native authority while each grant keeps its ow
   const uri = 'trivet://decision/'+decision.id
   assert.ok((await call(buyer,'events.list',{})).events.some(event=>event.uri===uri))
   await role('member')
+  for (const args of [{asOf:'2025-09-01'},{decisionId:decision.id}])
+    assert.equal((await call(buyer,'decision.list',args)).code,'forbidden')
   const attempts = {
     'operations.plan':plan,'transfer.ingest':restore,'workspace.snapshot':{},
     'budget.read':{id:draft.id},'budget.save':{proposal,idempotency_key:'member-draft'},

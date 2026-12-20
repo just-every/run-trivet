@@ -14,6 +14,7 @@ function label(actor: Extract<EventActor, {kind: 'person' | 'agent'}>) {
 }
 
 export class RecordConflict extends Error {}
+export class RevisionConflict extends Error {}
 export class RecordPaused extends Error {}
 
 export async function save(db: D1Database, input: Submission, report: Report,
@@ -21,7 +22,8 @@ export async function save(db: D1Database, input: Submission, report: Report,
   const recorded = new Date().toISOString()
   const actorId = actor.kind === 'person' ? actor.person.id : actor.for.id
   const sources = JSON.stringify(input)
-  const snapshot = JSON.stringify(report)
+  const parent = report.revision?.id === id ? report.revision.supersedes : null
+  const snapshot = JSON.stringify(parent ? report : {...report,revision:undefined})
   const uri = 'trivet://decision/' + id
   const eventId = 'trivet-record-' + id
   const event = await retire(db,{id:eventId,type:'decision.recorded',uri,actor,at:recorded,decision:id})
@@ -29,17 +31,27 @@ export async function save(db: D1Database, input: Submission, report: Report,
   // receipt cannot leave a decision without its event or emit another on retry.
   await db.batch([
     db.prepare(`INSERT INTO trivet_decisions(id,recorded,actor,account,month,snapshot,sources,actor_id)
-      SELECT ?,?,?,?,?,?,?,? WHERE ?=0 OR NOT EXISTS(
+      SELECT ?,?,?,?,?,?,?,? WHERE (?=0 OR NOT EXISTS(
         SELECT 1 FROM agent_door_state WHERE id=1 AND
-          (local_paused=1 OR json_extract(envelope,'$.paused')=1))
+          (local_paused=1 OR json_extract(envelope,'$.paused')=1)))
+      AND (? IS NULL OR (
+        EXISTS(SELECT 1 FROM trivet_decisions p WHERE p.id=? AND p.account=? AND p.month=?
+          AND NOT EXISTS(SELECT 1 FROM json_each(p.snapshot,'$.campaigns') old
+            WHERE json_extract(old.value,'$.campaign') NOT IN
+              (SELECT value FROM json_each(?))))
+        AND NOT EXISTS(SELECT 1 FROM trivet_decisions
+          WHERE json_extract(snapshot,'$.revision.id')=id AND json_extract(snapshot,'$.revision.supersedes')=?)
+      ))
       ON CONFLICT(id) DO NOTHING`)
-      .bind(id,recorded,label(actor),input.account,input.month,snapshot,sources,actorId,Number(actor.kind === 'agent')),
+      .bind(id,recorded,label(actor),input.account,input.month,snapshot,sources,actorId,Number(actor.kind === 'agent'),
+        parent,parent,input.account,input.month,parent ? JSON.stringify(report.campaigns.map(c=>c.campaign)) : null,parent),
     db.prepare(`INSERT INTO agent_door_events(id,uri,event) SELECT ?,?,${event.sql}
       WHERE EXISTS(SELECT 1 FROM trivet_decisions WHERE id=? AND sources=? AND actor_id=?)
       ON CONFLICT(id) DO NOTHING`).bind(eventId,uri,event.value,id,sources,actorId),
   ])
   const saved = await db.prepare('SELECT actor_id,snapshot,sources FROM trivet_decisions WHERE id=?').bind(id)
     .first<{actor_id:string;snapshot:string;sources:string}>()
+  if (!saved && parent) throw new RevisionConflict()
   if (!saved && actor.kind === 'agent') throw new RecordPaused()
   if (!saved || saved.actor_id !== actorId || saved.sources !== sources || saved.snapshot !== snapshot) throw new RecordConflict()
   return {id,report:JSON.parse(saved.snapshot) as Report}

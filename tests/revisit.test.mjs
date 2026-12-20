@@ -1,0 +1,150 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { autonomousPolicy } from '../node_modules/@runeditrun/rer/modules/agent-door/conformance/crypto.mjs'
+import { campaignWorker } from './campaign-worker.mjs'
+import { month } from './month.mjs'
+
+const review = {calls:[{campaign:'321',choice:'Retain'},{campaign:'455',choice:'Pause'}],
+  revisit:'2025-09-01',reasons:'Private reasoning'}
+const due = {asOf:review.revisit,status:'due'}
+const corrected = {...month,asOf:'2025-08-31',controlMicros:725000001,
+  historyCsv:month.historyCsv.replace('Payroll integrations,500','Free templates,500.000001'),
+  evidenceCsv:month.evidenceCsv.replace('180,180,USD','180,181,USD')+
+    '\nA1,D1,LATE,G1,321,7123456789,2025-04-02,2025-04-06,2025-04-10,2025-08-30,620,-50.000001,USD'+
+    '\nA7,D6,,G7,321,7123456789,2025-04-24,2025-04-25,,,,,USD'+
+    '\nA8,D7,P7,,,7123456789,2025-04-24,2025-04-25,2025-05-01,2025-05-02,7,7,EUR',
+  review:{...review,calls:[{campaign:'321',choice:'Pause'},review.calls[1]]}}
+
+test('current reviews, independent decisions and precise changes survive restart',async t=>{
+  const {call,credential,policy,restart,rpc} = await campaignWorker(t)
+  const reader = await credential('decisions:read')
+  const list = args=>call(reader,'decision.list',args)
+  const record = (args,idempotency_key=crypto.randomUUID())=>call('decisions:write','decision.record',{...args,idempotency_key})
+  if (process.env.TRIVET_RETAINED_SERVER) await restart(process.env.TRIVET_RETAINED_SERVER)
+  const original = await record({...month,review},'original')
+  const independent = await record({...month,review})
+  const missing = await record(month)
+  await restart()
+  assert.equal((await list({recordKey:'original'})).id,original.id)
+  const unrelated = await credential('decisions:read',undefined,'another-manager')
+  assert.deepEqual(await call(unrelated,'decision.list',{recordKey:'original'}),{committed:false})
+  const update = {...corrected,supersedes:original.id}
+  const revised = await record(update,'revision')
+  assert.ok(revised.id,revised.code)
+  assert.equal((await record(update)).code,'revision_conflict')
+  assert.equal((await record({...month,supersedes:independent.id})).code,'invalid_arguments')
+  assert.equal((await record({...update,supersedes:independent.id,account:'1234567890',
+    evidenceCsv:corrected.evidenceCsv.replaceAll(month.account,'1234567890')})).code,'revision_conflict')
+  const partial = {...month,historyCsv:month.historyCsv.split('\n').slice(0,2).join('\n'),
+    review:{...review,calls:[review.calls[0]]},supersedes:independent.id}
+  assert.equal((await record(partial)).code,'revision_conflict')
+  const page = await list(due)
+  assert.deepEqual(page.decisions.map(d=>d.id),[revised.id,independent.id])
+  assert.deepEqual(page.decisions[0].calls,corrected.review.calls)
+  assert.equal((await list({...due,asOf:'2025-08-31'})).decisions.length,0)
+  assert.equal((await list({...due,asOf:'2025-08-31',status:'upcoming'})).decisions.length,2)
+  const [open] = (await list({...due,status:'missing'})).decisions
+  assert.deepEqual([open.id,open.revisit,open.calls],[missing.id,null,[]])
+  for (const args of [{asOf:'2025-02-29'},{status:'due'},{...due,recordKey:'original'},
+    {compareTo:original.id},{decisionId:'0'.repeat(64)},{decisionId:original.id,compareTo:'0'.repeat(64)},
+    {...due,decisionId:original.id},{...due,cursor:'0'.repeat(64)}])
+    assert.equal((await list(args)).code,'invalid_arguments')
+  const detail = {decisionId:revised.id}
+  const result = await list(detail)
+  const {before,after,changes} = result
+  assert.deepEqual([before.id,before.supersededBy,after.supersedes],[original.id,revised.id,original.id])
+  assert.deepEqual([before.period.asOf,after.period.asOf],[month.asOf,corrected.asOf])
+  assert.deepEqual([before.campaigns[0].choice,after.campaigns[0].choice],['Retain','Pause'])
+  assert.deepEqual(changes.campaigns.map(c=>[c.campaign,c.spendMicros,c.qualified,c.matchedNetMicros]),
+    [['321',1,1,-50000001],['455',0,0,0]])
+  assert.deepEqual(changes.unresolved.map(u=>[u.currency,u.netMicros]),[['USD',1000000],['EUR',7000000]])
+  assert.doesNotMatch(JSON.stringify([result,page]),/LATE|Private reasoning|matches|contact|receipt|Csv|G7/)
+  assert.equal((await list({decisionId:independent.id})).before,null)
+  assert.deepEqual((await list({...detail,compareTo:independent.id})).changes,changes)
+  const other = await record({...month,qualification:'Other definition'})
+  const mismatch = await list({...detail,compareTo:other.id})
+  assert.deepEqual(mismatch.changes,{incompatible:['qualification'],campaigns:null,unresolved:null})
+  const disputed = await record({...month,evidenceCsv:month.evidenceCsv.replace('620,620,USD','620,610,USD')})
+  const uncertain = await list({decisionId:disputed.id,compareTo:original.id})
+  assert.equal(uncertain.after.completeCash,false)
+  assert.equal(uncertain.changes.exceptions,1)
+  assert.equal(uncertain.changes.campaigns[0].matchedNetMicros,null)
+  assert.equal((await call('decisions:write','decision.list',detail)).code,'insufficient_scope')
+  await policy(false,{...autonomousPolicy(),rules:[{id:'deny',class:'*',do:'blocked'}]})
+  assert.equal((await list(detail)).code,'policy_blocked')
+  await policy(true)
+  assert.equal((await list(due)).code,'agents_paused')
+  await restart(process.env.TRIVET_RETAINED_SERVER)
+  assert.equal((await list({})).code,'agents_paused')
+  await policy()
+  assert.equal((await list({recordKey:'original'})).id,original.id)
+  assert.equal((await list({recordKey:'revision'})).id,revised.id)
+  assert.equal((await list({})).decisions.length,6)
+  for (const item of [before,after]) {
+    const res = await rpc(reader,'resources/read',{uri:item.uri})
+    assert.equal(JSON.parse(res.contents[0].text).report.campaigns[0].net,item.campaigns[0].matchedNetMicros)
+  }
+  if (process.env.TRIVET_RETAINED_SERVER) {
+    const tools = (await rpc(reader,'tools/list')).tools
+    const schema = tools.find(t=>t.name==='trivet.decision.list').inputSchema
+    assert.equal(schema.properties.decisionId,undefined)
+    // The older door ignores unfamiliar arguments and returns the archive.
+    assert.deepEqual(await list(detail),await list({}))
+  }
+  await restart()
+  assert.deepEqual(await list(detail),result)
+  assert.deepEqual(await list(due),page)
+  await policy(false,undefined,{agents:['planner'],consents:[]})
+  assert.deepEqual(await list(detail),{code:'unauthenticated',status:401})
+})
+
+test('a current call beyond fifty newer records stays reachable across filtered pages',async t=>{
+  const {call,restart} = await campaignWorker(t)
+  const record = args=>call('decisions:write','decision.record',{...month,...args,idempotency_key:crypto.randomUUID()})
+  const first = await record({review})
+  const ids = [first.id]
+  for (let i=0;i<51;i++) {
+    const row = await record(i<10 ? {review} : {})
+    assert.ok(row.id)
+    if (i<10) ids.push(row.id)
+  }
+  const list = args=>call('decisions:read','decision.list',{...due,...args})
+  const page = await list({})
+  assert.deepEqual(page.decisions.map(d=>d.id),ids.reverse().slice(0,10))
+  await restart()
+  await record({review})
+  const last = await list({cursor:page.nextCursor})
+  assert.deepEqual(last.decisions.map(d=>d.id),[first.id])
+  assert.equal(last.nextCursor,null)
+  const replacement = await record({supersedes:first.id,review:{...review,revisit:'2026-01-01'}})
+  assert.ok(replacement.id)
+  assert.deepEqual((await list({cursor:page.nextCursor})).decisions,[])
+})
+
+test('saved comparisons keep exact signed differences, scope and absent campaigns',async t=>{
+  const {call} = await campaignWorker(t)
+  const record = async input=>{
+    const row = await call('decisions:write','decision.record',{...month,...input,idempotency_key:crypto.randomUUID()})
+    assert.ok(row.id,row.code)
+    return row.id
+  }
+  const line = month.evidenceCsv.split('\n').slice(0,2).join('\n')
+  const positive = await record({evidenceCsv:line.replace('620,620','620,9007199254.740991')})
+  const negative = await record({evidenceCsv:line.replace('620,620','620,-9007199254.740990')})
+  const read = decisionId=>call('decisions:read','decision.list',{decisionId,compareTo:positive})
+  const exact = await read(negative)
+  assert.equal(exact.changes.campaigns[0].matchedNetMicros,'-18014398509481981')
+  const other = await record({currency:'CAD',timeZone:'UTC',windowDays:30})
+  const {changes} = await read(other)
+  assert.deepEqual(changes.incompatible,['timeZone','currency','windowDays'])
+  assert.equal(changes.campaigns,null)
+  const moved = await record({historyCsv:month.historyCsv.replace('455,','456,')})
+  const compared = await read(moved)
+  assert.deepEqual(compared.changes.campaigns.slice(1),[
+    {campaign:'455',status:'absent_after'},{campaign:'456',status:'absent_before'}])
+  const sparse = await record({historyCsv:'Day,Campaign ID,Campaign,Cost,Clicks,Impressions,Conversions\n2025-04-02,321,Payroll integrations,500,130,2600,7'})
+  const daily = await read(sparse)
+  assert.equal(daily.after.campaigns[0].missingDays.length,29)
+  assert.equal(daily.changes.campaigns[0].spendMicros,null)
+  assert.equal(daily.after.varianceMicros,225000000)
+})

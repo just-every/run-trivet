@@ -15,3 +15,5 @@ The new revision records who made the call. Recording it changes no ads and gran
 ## Revisit
 
 On the review date, reopen the saved comparison. Check late qualifications, receipts and refunds. [Revise the sources](revisions.md) when new evidence arrives.
+
+Ask your [paired manager](agents.md#find-calls-to-revisit) which calls are due through a specific date, which comparisons lack a review and what changed between two saved IDs. Keep the IDs when revising sources. A web save leaves previous calls independent. A saved Pause choice does not pause broker delivery.

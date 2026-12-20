@@ -1,0 +1,120 @@
+import type { Report, Period } from '../model.ts'
+import { ToolRefusal } from '../../modules/agent-door/index.ts'
+import { cohortDates } from './reasons.ts'
+import { coverage } from './coverage.ts'
+
+const uri = (id:string) => 'trivet://decision/'+id
+
+// Filter across the archive before paging. A successor on a different page
+// still retires its parent. A restored copy cannot retire the parent again.
+export async function revisitPage(db:D1Database, asOf:string, status?:string, cursor?:string) {
+  const rows = await db.prepare(`WITH heads AS (
+    SELECT id,recorded,rowid AS position,
+      json_extract(snapshot,'$.period') AS period,
+      json_extract(snapshot,'$.review.calls') AS calls,
+      CASE WHEN json_type(snapshot,'$.review.calls')='array' THEN json_extract(snapshot,'$.revisit') END AS revisit,
+      CASE WHEN json_extract(snapshot,'$.revision.id')=id THEN json_extract(snapshot,'$.revision.supersedes') END AS supersedes
+    FROM trivet_decisions
+    WHERE id NOT IN (SELECT json_extract(snapshot,'$.revision.supersedes') FROM trivet_decisions
+      WHERE json_extract(snapshot,'$.revision.id')=id AND json_extract(snapshot,'$.revision.supersedes') IS NOT NULL)
+    AND (? IS NULL OR (recorded,rowid)<(SELECT recorded,rowid FROM trivet_decisions WHERE id=?))
+  ), dated AS (
+    SELECT *, CASE WHEN revisit IS NULL THEN 'missing' WHEN revisit<=? THEN 'due' ELSE 'upcoming' END AS status FROM heads
+  ) SELECT id,recorded,period,calls,revisit,supersedes,status FROM dated WHERE ? IS NULL OR status=?
+    ORDER BY recorded DESC,position DESC LIMIT 11`)
+    .bind(cursor ?? null,cursor ?? null,asOf,status ?? null,status ?? null)
+    .all<{id:string;recorded:string;period:string;calls:string|null;revisit:string|null;supersedes:string|null;status:string}>()
+  const decisions = rows.results.slice(0,10).map(({period,calls,...row})=>({
+    ...row,uri:uri(row.id),period:JSON.parse(period) as Period,
+    calls:calls ? JSON.parse(calls) as NonNullable<Report['review']>['calls'] : [],
+  }))
+  return {asOf,decisions,nextCursor:rows.results.length>10 ? decisions.at(-1)!.id : null}
+}
+
+// Charge the same sensitive measure as reading the underlying decision
+// resources. Only counts and the explicit link are needed before admission.
+export async function detailMeasure(db:D1Database,id:string,compareTo?:string) {
+  const row = await db.prepare(`WITH target AS (
+    SELECT id,coalesce(?,CASE WHEN json_extract(snapshot,'$.revision.id')=id
+      THEN json_extract(snapshot,'$.revision.supersedes') END) AS baseline
+    FROM trivet_decisions WHERE id=?
+  ) SELECT sum(1+json_array_length(d.snapshot,'$.evidence.matches')) AS measure
+    FROM target JOIN trivet_decisions d ON d.id IN (target.id,target.baseline)
+    HAVING count(*)=1+(target.baseline IS NOT NULL)`).bind(compareTo ?? null,id).first<{measure:number}>()
+  if (!row) throw new ToolRefusal('invalid_arguments','Unknown decision ID.')
+  return row.measure
+}
+
+async function snapshot(db:D1Database,id:string) {
+  const row = await db.prepare(`SELECT recorded,snapshot,
+    (SELECT id FROM trivet_decisions WHERE json_extract(snapshot,'$.revision.id')=id
+      AND json_extract(snapshot,'$.revision.supersedes')=?) AS supersededBy
+    FROM trivet_decisions WHERE id=?`).bind(id,id).first<{recorded:string;snapshot:string;supersededBy:string|null}>()
+  if (!row) throw new ToolRefusal('invalid_arguments','Unknown decision ID.')
+  const report = JSON.parse(row.snapshot) as Report
+  const {period,review,history,evidence,revision} = report
+  const data = coverage(period.currency,history,evidence)
+  const calls = new Map(review?.calls.map(c=>[c.campaign,c.choice]))
+  const campaigns = report.campaigns.map(c=>({
+    campaign:c.campaign,choice:calls.get(c.campaign) ?? null,grain:c.grain,missingDays:c.grain==='daily' ? c.missingDays : [],
+    spendMicros:c.cost,qualified:c.qualified,matchedNetMicros:c.net,
+  }))
+  const unresolved = evidence.unresolved.map(({currency,totals})=>({
+    currency,qualified:totals.qualified,netMicros:totals.net,
+  }))
+  const {completeOn,immature} = cohortDates(period)
+  return {
+    id,uri:uri(id),recorded:row.recorded,supersedes:revision?.id===id ? revision.supersedes : null,
+    supersededBy:row.supersededBy,period,revisit:review ? report.revisit : null,campaigns,unresolved,
+    varianceMicros:history.variance,incompleteSpend:!!history.incompleteSpend,
+    withheldQualified:evidence.withheldQualified?.length ?? 0,completeCash:data.completeCash,
+    exceptions:evidence.exceptions?.length ?? 0,findings:evidence.findings.length,
+    completeOn,immature,evidenceRows:new Set(evidence.matches.map(m=>m.row)).size,
+  }
+}
+
+// Both operands can be safe integer micros while their difference is not.
+function difference(now:number|null,then:number|null) {
+  if (now===null || then===null) return null
+  const change = BigInt(now)-BigInt(then)
+  return Number.isSafeInteger(Number(change)) ? Number(change) : change.toString()
+}
+
+type Summary = Awaited<ReturnType<typeof snapshot>>
+function changes(before:Summary,after:Summary) {
+  const scope = ['account','month','timeZone','currency','qualification','windowDays'] as const
+  const incompatible = scope.filter(field=>before.period[field]!==after.period[field])
+  if (incompatible.length) return {incompatible,campaigns:null,unresolved:null}
+  const spend = !before.incompleteSpend && !after.incompleteSpend
+  const observed = before.evidenceRows>0 && after.evidenceRows>0
+  const leads = observed && !before.withheldQualified && !after.withheldQualified
+  const cash = observed && before.completeCash && after.completeCash
+  const previous = new Map(before.campaigns.map(c=>[c.campaign,c]))
+  const current = new Map(after.campaigns.map(c=>[c.campaign,c]))
+  const campaigns = Array.from(new Set([...previous.keys(),...current.keys()]),campaign=>{
+    const a = previous.get(campaign), b = current.get(campaign)
+    if (!a || !b) return {campaign,status:a ? 'absent_after' : 'absent_before'}
+    const sameDates = a.grain===b.grain && (a.grain==='monthly' || a.missingDays.join()===b.missingDays.join())
+    return {campaign,status:'compared',sameDates,
+      spendMicros:spend && sameDates ? difference(b.spendMicros,a.spendMicros) : null,
+      qualified:leads ? b.qualified-a.qualified : null,
+      matchedNetMicros:cash ? difference(b.matchedNetMicros,a.matchedNetMicros) : null}
+  })
+  const currencies = new Set([...before.unresolved,...after.unresolved].map(u=>u.currency))
+  const unresolved = Array.from(currencies,currency=>{
+    const a = before.unresolved.find(u=>u.currency===currency)
+    const b = after.unresolved.find(u=>u.currency===currency)
+    return {currency,qualified:leads ? (b?.qualified ?? 0)-(a?.qualified ?? 0) : null,
+      netMicros:cash ? difference(b?.netMicros ?? 0,a?.netMicros ?? 0) : null}
+  })
+  return {incompatible,campaigns,unresolved,
+    withheldQualified:after.withheldQualified-before.withheldQualified,
+    exceptions:after.exceptions-before.exceptions,findings:after.findings-before.findings}
+}
+
+export async function revisitDetail(db:D1Database,id:string,compareTo?:string) {
+  const after = await snapshot(db,id)
+  const baseline = compareTo ?? after.supersedes
+  const before = baseline ? await snapshot(db,baseline) : null
+  return {after,before,changes:before ? changes(before,after) : null}
+}
