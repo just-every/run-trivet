@@ -6,7 +6,7 @@ export interface Campaign {
   spec: CampaignSpec; status: DesiredStatus; revision: number
   /** The write whose outcome the network has not confirmed yet. */
   pending: string | null
-  observed: NetworkCampaign | null; observedAt: string | null
+  observed: (NetworkCampaign & { beforeStatusVersion?: string }) | null; observedAt: string | null
   created: string; updated: string; actor: string
 }
 type Row = Omit<Campaign, 'spec' | 'observed' | 'key'> & { utm: string; spec: string; observed: string | null }
@@ -46,16 +46,23 @@ export async function deleteCampaign(db: D1Database, id: string) {
 export async function observe(db: D1Database, id: string, observed: NetworkCampaign, at: string,
   intent: { spec?: CampaignSpec; status?: DesiredStatus; revision?: number; pending?: string } = {}, beforeRead?: Campaign) {
   // A read in flight must not resolve the same write twice or overwrite a newer intent.
+  const previous = beforeRead?.observed
+  const snapshot = intent.pending && previous
+    ? {...observed, beforeStatusVersion: previous.beforeStatusVersion ?? previous.version}
+    : observed
   const result = await db.prepare(`UPDATE trivet_campaigns SET network_id=?, observed=?, observed_at=?, pending=?,
     spec=coalesce(?,spec), status=coalesce(?,status), revision=coalesce(?,revision), updated=? WHERE id=?
     ${beforeRead ? 'AND revision=? AND pending IS ?' : ''}`)
-    .bind(observed.id, JSON.stringify(observed), at, intent.pending ?? null, intent.spec ? JSON.stringify(intent.spec) : null,
+    .bind(observed.id, JSON.stringify(snapshot), at, intent.pending ?? null, intent.spec ? JSON.stringify(intent.spec) : null,
       intent.status ?? null, intent.revision ?? null, at, id, ...(beforeRead ? [beforeRead.revision, beforeRead.pending] : [])).run()
   return result.meta.changes > 0
 }
 
-export async function markPending(db: D1Database, id: string, op: string, at: string) {
-  await db.prepare(`UPDATE trivet_campaigns SET pending=?, updated=? WHERE id=?`).bind(op, at, id).run()
+export async function markPending(db: D1Database, id: string, op: string, at: string, beforeStatusVersion?: string) {
+  // A concurrent read may already have seen the write while its acknowledgement was in flight.
+  await db.prepare(`UPDATE trivet_campaigns SET pending=?, updated=?,
+    observed=CASE WHEN ? IS NULL THEN observed ELSE json_set(observed,'$.beforeStatusVersion',?) END WHERE id=?`)
+    .bind(op, at, beforeStatusVersion ?? null, beforeStatusVersion ?? null, id).run()
 }
 
 /** What an agent reads: Trivet's intent, the network's last answer and where they differ. */

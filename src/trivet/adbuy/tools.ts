@@ -86,7 +86,7 @@ function summary(i: Intent) {
 }
 
 /** Run one network write, recording the answer. An unusable answer leaves the outcome pending. */
-async function write(ctx: ToolContext, row: Pick<Campaign, 'id'>, op: string, send: () => Promise<NetworkCampaign>,
+async function write(ctx: ToolContext, row: Pick<Campaign, 'id' | 'observed'>, op: string, send: () => Promise<NetworkCampaign>,
   intended: {spec?: CampaignSpec; status?: DesiredStatus; revision?: number}) {
   const at = new Date(ctx.now()).toISOString()
   try {
@@ -96,7 +96,7 @@ async function write(ctx: ToolContext, row: Pick<Campaign, 'id'>, op: string, se
   } catch (error) {
     if (!(error instanceof NetworkFailure)) throw error
     if (error.kind === 'unavailable') {
-      await markPending(ctx.db, row.id, op, at)
+      await markPending(ctx.db, row.id, op, at, intended.status && row.observed?.version)
       return {state: 'unknown', providerWrites: 1, detail: error.message, campaign: view((await loadCampaign(ctx.db, row.id))!),
         next: 'Read the campaign with trivet.campaign.read {id} before any other change; the read reconciles it with the network.'}
     }
@@ -115,7 +115,7 @@ async function apply(i: Intent, ctx: ToolContext) {
     if (!existing) await insertCampaign(ctx, {id: requestId, network: i.network.name, source: i.network.source, key: i.key, spec: i.spec,
       status: i.launch ? 'active' : 'paused'})
     // The network answers a repeated requestId with the campaign it already made.
-    return write(ctx, {id: requestId}, 'create', () => i.network.create(requestId, i.spec, i.launch ? 'active' : 'paused'), {})
+    return write(ctx, {id: requestId, observed: null}, 'create', () => i.network.create(requestId, i.spec, i.launch ? 'active' : 'paused'), {})
   }
   const {row, network} = i
   if (!row.networkId) throw new ToolRefusal('campaign_unconfirmed', 'The network has not confirmed this campaign yet; nothing was sent.',
@@ -160,7 +160,8 @@ function readback(row: Campaign, found: NetworkCampaign) {
   if (op !== 'pause' && op !== 'resume' && op !== 'stop') return {}
   const status = statuses[op]
   // Versions are opaque. An unchanged version or a different status leaves the write open.
-  if (found.status !== status || !row.observed || !found.version || found.version === row.observed.version) return {pending: op}
+  const baseline = row.observed?.beforeStatusVersion ?? row.observed?.version
+  if (found.status !== status || baseline === undefined || !found.version || found.version === baseline) return {pending: op}
   return {status, revision: row.revision + 1}
 }
 
