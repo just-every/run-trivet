@@ -215,6 +215,10 @@ test('an agent buys, changes, reads back and stops paid campaigns under the owne
     assert.equal((await apply({...down,idempotency_key:'another-change'})).code,'campaign_unconfirmed')
     await stillPending({...after,capMicros:after.capMicros+1})
     await stillPending({...after,version:before.version})
+    await stillPending(after) // The broker has now reported two caps at version 2.
+    assert.equal((await read({id})).campaign.uncertainty,'version_conflict')
+    network.revise(first.networkId,down.set)
+    assert.equal(network.campaign(first.networkId).version,'3')
     const {resolved,campaign:c} = await read({id})
     assert.deepEqual([resolved,c.pending,c.pendingChange,c.revision,c.capMicros,c.network_state.spentMicros,c.headroomMicros,c.drift],
       ['change',null,null,2,232876544,39123456,193753088,[]])
@@ -405,7 +409,9 @@ test('an agent buys, changes, reads back and stops paid campaigns under the owne
       for (const snapshot of [stale,{...stale,spentMicros:39123456},{...network.campaign(networkId),spentMicros:0}]) {
         snapshots.push(snapshot)
         const result = await read({id})
-        assert.deepEqual([result.resolved,result.campaign],[null,c])
+        const reason = snapshot.version===c.network_state.version ? 'spend_regression' : 'stale_version'
+        assert.deepEqual([result.read,result.reasons,result.resolved],['read_failed',[reason],null])
+        assert.deepEqual(result.campaign,{...c,uncertainty:reason,capReached:null,headroomMicros:null,effectiveHeadroomMicros:null})
       }
       const {resolved,campaign:fresh} = await read({id})
       assert.equal(resolved,lost==='second'?'change':null)
@@ -470,7 +476,13 @@ test('an agent buys, changes, reads back and stops paid campaigns under the owne
     await apply({op:'pause',id})
     snapshots.push(stale)
     const change = {op:'change',id,revision:2,set:{capMicros:250000000}}
+    const count = patches.length
+    assert.equal((await apply(change)).code,'campaign_unconfirmed')
+    assert.equal(patches.length,count)
+    // A real version race between a good preflight and dispatch still releases the reservation.
+    replies.GET.push(()=>network.revise(networkId,{}))
     const refused = await apply(change)
+    assert.equal(patches.length,count+1)
     assert.deepEqual([refused.code,refused.network_code],['network_refused','version_conflict'])
     const c = (await read({})).campaigns.find(row=>row.id===id)
     assert.deepEqual([c.revision,c.pending,c.pendingChange,c.headroomMicros],[2,null,null,300000000])

@@ -164,18 +164,33 @@ Call `trivet.campaign.apply` with a fresh `idempotency_key`:
   - `no_source`: `network_not_connected` (with `needs`), `no_campaigns` or `no_campaign_in_window`.
   - `read_failed`: there is no usable figure. Retry an unavailable read. For `invalid_spend_row`, investigate duplicate campaign days or rows outside the requested campaigns or window. For `spend_out_of_range`, narrow the selection so totals fit in safe integer micros.
 
+### Check a managed campaign
+
+Use `{id}` for a fresh broker observation. The campaign list and `createKey` show retained state. An exact write replay returns the original receipt, even when later reads have settled the write.
+
+- Check `read` first. With `complete`, compare the local `revision`, requested settings and `capMicros` with `network_state.version`, `spentMicros`, `capMicros` and `as_of`. A broker correction can change spend in either direction without revising Trivet's intent. Check `drift` even on a complete read.
+- With `partial`, a current observation still leaves a write open. Inspect `pending` and `pendingChange`. A confirmed status can leave a separate PATCH pending. Preserve the original key and read again. Never replace an unresolved request with a new purchase.
+- With `read_failed`, inspect `reasons` and `campaign.uncertainty`. The displayed observation is retained evidence. A stale version, an unordered change of version or lower spend at the same version cannot settle work. A fresh, consistent read can recover. Two configurations at one version (`version_conflict`) require a strictly newer broker version. If the campaign moved during the read, fetch it again. Investigate a different identity, currency or connection before proceeding.
+- `effectiveCapMicros` is the lower of the local commitment and the last accepted broker cap. When the evidence is current and no write is pending, `capReached` uses that limit and `effectiveHeadroomMicros` is the difference from lifetime spend, floored at zero. Both are null on uncertainty or pending work. `headroomMicros` additionally requires matching caps. No remaining amount grants permission to spend or to resume.
+
+For example, a local USD 100 cap at revision 1 with USD 5 spent at broker version 1 has USD 95 headroom. At version 2 the broker corrects spend to USD 4 and lowers its cap to USD 60. The effective remainder is USD 56. An independent broker edit leaves revision 1, cap drift and null committed headroom. A matching lost PATCH instead settles once to revision 2 with USD 56 headroom. At USD 60 spent the effective limit is reached in either case. Read UTC windows separately. A period total cannot correct a lifetime balance.
+
+After a Worker upgrade, look up the original create key and read the ID to reconcile retained work. No migration or broker write is needed. To undo the code change, restore the previous build with the same storage and bindings. It can read settled rows but lacks these safeguards. Suspend spending decisions until readback is trustworthy again. Rolling back code leaves purchases, corrections and commitments intact. Restoring a higher cap requires a separate authorised change.
+
 ### Campaign pages
 
 List and multi-campaign window calls accept `pageSize` from 1 to 500 (default 500). Start with `{"from":"2027-03-01","to":"2027-03-02","pageSize":100}`. Repeat unchanged with each returned `nextCursor` as `cursor` until null. Newer campaigns arrive first. Restart the traversal for a fresh inventory. Use `id` alone with the dates for a single campaign. Google account reads have separate provider pagination.
 
-When results span pages, each spend subtotal covers just its page, including the last one. Expect `partial` with `campaign_page` and no comparison CSV. Preserve all other reasons. Check coverage, keep currency totals separate, and count each ID once across the traversal. Retry a failed page with the same arguments. Stop on unresolved gaps. Pages observe the broker at different times. For a closed comparison use a complete independently controlled export if the selection spans pages.
+When results span pages, each spend subtotal covers just its page, including the last one. Expect `partial` with `campaign_page` and no comparison CSV. Preserve all other reasons. Check coverage, keep currency totals separate, and count each ID once across the traversal. Pages observe the broker at different times. A cursor establishes position only. A campaign can arrive before the first cursor, or an earlier page can receive a spend correction while you read the next page.
+
+For a reliable total, inventory the IDs and broker IDs before and after the traversal. Check for duplicate or missing IDs even when campaign tags repeat. Compare the same UTC window, currency, finality, dated amounts and coverage in a fresh pass starting without a cursor. Discard mixed passes on any change, failure or unresolved gap. Use a fresh single complete read when the selection fits. For example, if page one changes from 0 to 7 micros while page two returns 123, a fresh complete read gives 130. Two matching passes alone cannot establish an atomic snapshot. For a closed comparison across pages obtain a complete export and an independent control for that exact selection and cutoff. Report uncertainty when unavailable.
 
 A broker connection must stay bound to the same account. Trivet checks the stored network and host before using campaign IDs. A host alone cannot detect a change of account behind that host. On `network_mismatch`, restore the original connection before reconciling. If authority changes during preflight, `authority_changed` prevents dispatch. A request already sent may still land. Read back under current authority before taking further action.
 
 ## Move a fixed budget between campaigns
 
 1. Read both IDs and check their currency, revisions and lifetime spend. `capMicros` is Trivet's committed limit for a confirmed campaign. `network_state.spentMicros` is spend through `network_state.as_of`. `headroomMicros` is the unspent part of that cap, floored at zero. It is null while a write is pending or the observed version, currency or cap cannot confirm the limit.
-2. Request the reduction first. If the answer is `unknown`, `pendingChange.set` holds the requested fields and `pendingChange.expectedVersion` is the network version used for the write. Read the ID until a different version matches every requested field. Check the new cap and revision. A stale or mismatched answer leaves the request open and blocks another change. An exact retry returns the original receipt, which can still say `unknown`.
+2. Request the reduction first. If the answer is `unknown`, `pendingChange.set` holds the requested fields and `pendingChange.expectedVersion` is the network version used for the write. Read the ID until a strictly newer version than the PATCH baseline matches every requested field and agrees with retained evidence. Check the new cap and revision. A stale or mismatched answer leaves the request open and blocks another change. An exact retry returns the original receipt, which can still say `unknown`.
 3. Only the confirmed reduction frees money for the second campaign. Request its increase separately under the existing money policy. Read both IDs again and check their caps against the fixed total. The two writes are independent. Trivet does not transfer money automatically or enforce a combined cap.
 
 ## Reconcile a network month
@@ -200,6 +215,7 @@ An HTTP network or broker answers JSON under its base URL. Every request carries
 
 - `spec` is `{name, currency, dailyBudgetMicros, capMicros, startDate, endDate, audience, creative}`, as in the create call. The destination is already tagged.
 - `campaign` is the spec plus `id`, `status` (`active`, `paused`, `stopped`, `in_review` or `rejected`), `review` (a note or null), `version` and `spentMicros`.
+- For managed changes use a monotonically increasing, per-campaign `version` encoded as a canonical unsigned decimal string (for example `"9"` then `"10"`). Increment it on changes to settings, status, review or a downward spend correction. Spend can accumulate at the same version. Trivet compares counters exactly, even beyond JavaScript safe integers. Different opaque or mixed-format versions have no provable order. Reconcile with the broker before relying on such a connection.
 - The network must:
   - answer a repeated `requestId` with the result it already made, never a second campaign or change;
   - stop delivery once `spentMicros` reaches `capMicros`;
