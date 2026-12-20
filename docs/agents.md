@@ -111,7 +111,9 @@ For a hold, use the [private campaign review](campaigns.md#inspect-a-purchase-or
 
 For a connected campaign, read `{id}`, check the broker, currency, spend, drift and pending work, then read the UTC window. Follow [campaign pages](campaigns.md#read-back) through the last cursor. Compare the evidence with the actual company budget. A decision records reasoning only. To pause delivery separately, call `trivet.campaign.apply` with `op:"pause"`, the ID and a fresh idempotency key, then verify `network_state.status` with a new read. For a budget adjustment send `op:"change"` with the current revision and only the intended fields in `set`. Verify the new revision, cap and remaining spend before reallocating anything.
 
-After a missing reply, [reconcile with reads](campaigns.md#reconcile-a-missing-purchase-reply). Keep the original agent, sponsor and arguments. Use `campaigns:read` and `trivet.campaign.read` with the original `createKey` alone, then the local `id` alone twice. Preserve the full exposure until independently confirmed. Do not buy again, widen policy or replace a withdrawn grant. Follow [v0.1.20 reversal and return](campaigns.md#reverse-and-return-with-v0120) before switching builds.
+Returning without the purchase key? Use `campaigns:read` and `trivet.campaign.read` with `{"cursor":"pending"}`. Follow every `nextCursor` and [investigate by local ID](campaigns.md#find-pending-operations). Discovery reads retained evidence only. Check for a separate pending change even behind Stop.
+
+After a missing reply, [reconcile with reads](campaigns.md#reconcile-a-missing-purchase-reply). Keep the original agent, sponsor and arguments. Use `campaigns:read` and `trivet.campaign.read` with the original `createKey` alone, then the local `id` alone twice. Preserve the full exposure until independently confirmed. Do not buy again, widen policy or replace a withdrawn grant. Follow [v0.1.21 reversal and return](campaigns.md#reverse-and-return-with-v0121) before switching builds.
 
 ### Maintaining the v0.1.20 display
 

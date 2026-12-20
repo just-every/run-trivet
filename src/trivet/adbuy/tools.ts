@@ -9,7 +9,7 @@ import { adNetwork } from './providers.ts'
 import { campaignSchema, changeSchema, changed, decimal, FieldError, minorUnits, newCampaign, publicUrl } from './spec.ts'
 import { pendingReduction, statuses, summary, type Intent } from './review.ts'
 import { spendWindow } from './spend.ts'
-import { beginChange, failChange, deleteCampaign, hash, insertCampaign, listCampaigns, loadCampaign, markPending, newer, observationIssue, flagObservation, observe, view, type Campaign, type PendingChange } from './store.ts'
+import { beginChange, failChange, deleteCampaign, hash, insertCampaign, listCampaigns, pendingCampaigns, loadCampaign, markPending, newer, observationIssue, flagObservation, observe, view, type Campaign, type PendingChange } from './store.ts'
 
 const ops = ['create', 'change', 'pause', 'resume', 'stop'] as const
 type Op = typeof ops[number]
@@ -347,12 +347,14 @@ export function campaignTools(env: Bindings) {
     description: 'For provisional Google Ads spend use only account and currentMonth=true. Read finished account-local days through yesterday, daily controls, campaign totals, gaps and spendRevision. No decision source or forecast. '
       + 'account (10 digits) and month (YYYY-MM), optionally daily=true for observed local dates and daily controls: reconcile direct Google Ads spend in a closed account month, with exact decimal-string micros. Spread comparison into trivet.decision.compare with evidenceCsv, asOf, windowDays and qualification. Check unavailable fields and comparisonReasons. '
       + 'No arguments: list Trivet campaigns. For list and window reads pass nextCursor as cursor until null. Optional pageSize up to 500. campaign_page totals cover that page only. createKey alone: locate this agent’s local create by its original idempotency key. After a lost create read by ID to reconcile, then by ID again. Never buy again to get a receipt. '
+      + 'Start with cursor "pending" and optional pageSize only for retained unresolved writes. Follow nextCursor until null. Check pending and hasPendingChange together. No broker call or proof of delivery, settlement, available funds or safe retry. Read each id separately to reconcile. '
       + 'id alone: compare brokerConfiguration and its differences, version and as_of with saved campaign intent. Configuration cannot prove placement or settlement. Check read, pending, uncertainty, network_state, drift and effectiveCapMicros. Only rely on confirmed headroomMicros. '
       + 'from and to (UTC dates, to exclusive): spend, impressions, clicks and conversions by utm source and campaign, by day, with as_of, coverage and '
       + 'status complete, partial (reasons), no_source or read_failed. A 0 under complete is a real zero.',
     scope: 'campaigns:read', readOnly: true, classes: ['sensitive'], clauses: [...clauses, 'ADS-HISTORY-001'],
     inputSchema: {type: 'object', additionalProperties: false, properties: {
-      id, createKey: {type:'string',minLength:1,maxLength:200}, cursor: id, pageSize: {type:'integer',minimum:1,maximum:500}, from: date, to: date, account: {type: 'string', pattern: '^[0-9]{10}$'},
+      id, createKey: {type:'string',minLength:1,maxLength:200}, cursor: {type:'string',pattern:'^([a-f0-9]{64}|pending(:[a-f0-9]{64})?)$'},
+      pageSize: {type:'integer',minimum:1,maximum:500}, from: date, to: date, account: {type: 'string', pattern: '^[0-9]{10}$'},
       currentMonth: {type: 'boolean', const:true}, daily: {type: 'boolean'},
       month: {type: 'string', pattern: '^[1-9][0-9]{3}-(0[1-9]|1[0-2])$'},
     }},
@@ -360,6 +362,9 @@ export function campaignTools(env: Bindings) {
     classify(_args, ctx) { permit(ctx.person); return [{class: 'sensitive', facts: {kind: 'advertising', measure: 1}}] },
     async run(args, ctx) {
       permit(ctx.person)
+      const pendingCursor = typeof args.cursor === 'string' && args.cursor.startsWith('pending') ? args.cursor : null
+      if (pendingCursor && Object.keys(args).some(key => key !== 'cursor' && key !== 'pageSize'))
+        throw new ToolRefusal('invalid_arguments','Supply the pending cursor with optional pageSize alone.')
       if (args.currentMonth !== undefined) {
         if (args.currentMonth !== true || typeof args.account !== 'string' || Object.keys(args).length !== 2)
           throw new ToolRefusal('invalid_arguments', 'Supply only account and currentMonth=true for provisional Google Ads spend.')
@@ -376,6 +381,11 @@ export function campaignTools(env: Bindings) {
       async function checked<T>(result: T) {
         if (await campaignAuthority(ctx) !== admitted) throw new ToolRefusal('authority_changed','Authority changed during the campaign read.')
         return {result}
+      }
+      if (pendingCursor) {
+        const page = await pendingCampaigns(ctx.db, pendingCursor.split(':')[1], Number(args.pageSize ?? 500))
+        if (!page) throw new ToolRefusal('invalid_arguments','Unknown pending cursor. Restart with cursor "pending".')
+        return checked(page)
       }
       if (typeof args.createKey === 'string') {
         if (Object.keys(args).length !== 1) throw new ToolRefusal('invalid_arguments','Supply createKey alone.')

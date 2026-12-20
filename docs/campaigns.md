@@ -165,6 +165,37 @@ Leave a pending request with its designated approver. In **Agents**, open the pr
 
 **Declined** records a person's decision. Changed evidence can instead invalidate an approval. **Repeated request** can still be pending. **Approved. Tool returned a result** can include an `unknown` result. A review follows execution. None of these labels proves delivery, receipt by the agent or permission to try again. Keep the current MCP decision separate from the original approval and receipt.
 
+### Find pending operations
+
+A returning owner or admin with `campaigns:read` can find unresolved writes across the installation without the original agent or key. Send these `tools/call` parameters to `/mcp`. Discovery contacts no broker and changes no campaign. Usual policy, audit and usage checks apply.
+
+~~~json
+{"name":"trivet.campaign.read","arguments":{"cursor":"pending","pageSize":25}}
+~~~
+
+Expect `selection: "pending"`, `evidence: "retained"`, `campaigns` and `nextCursor`. Pass each non-null `nextCursor` unchanged as `cursor` until null. Only `pageSize` (1–500, default 500) may accompany it. Pages run newest creation first, then newest insertion for ties. Deduplicate by local ID. A resolved row still anchors a page. A live scan can miss arrivals or changes on pages already passed. Restart at `"pending"` after changes or an invalid cursor. A refusal or approval wait leaves the scan incomplete.
+
+- Each row gives the local `id`, intent `revision`, `intentStatus`, local `updated` time and any retained observation `uncertainty`. `pending` names the open create, change, pause, resume or stop. With `hasPendingChange: true`, a PATCH remains open even if `pending` says `stop`. Confirm Stop first, leave it final and read again for the change. A PATCH needs a newer broker version matching every requested field.
+- A create or PATCH can appear before dispatch. Status calls appear only when recorded as unresolved. The store keeps one primary operation and any separate change. It cannot reconstruct superseded calls, unrecorded interruptions or outstanding approvals. Drift or an observation conflict alone does not identify an open write. Even an empty page proves nothing about delivery, settlement, company funds or a safe retry. Reserve the full commitment.
+
+For example, a broker accepted a purchase but returned HTTP 503. Discovery shows `pending: "create"`, revision 1 and paused intent. Substitute that row’s ID below. Make each call separately under current authority.
+
+~~~jsonl
+{"name":"trivet.campaign.read","arguments":{"id":"<id>"}}
+{"name":"trivet.campaign.read","arguments":{"id":"<id>"}}
+{"name":"trivet.campaign.read","arguments":{"cursor":"pending"}}
+~~~
+
+The first ID read can resolve the create by request ID. The second checks the broker campaign directly. Require the [purchase checks below](#reconcile-a-missing-purchase-reply), including fresh matching terms and no remaining pending work. The resolved ID drops out of a fresh scan. If evidence conflicts, keep the outcome open and verify independently. Never repeat the buy.
+
+### Reverse and return with v0.1.21
+
+Follow [recovery steps 1–3](#recover-an-interruption-or-return-to-v0114). Verify paused or stopped delivery and defer reversal on unresolved effects. Drain calls, pause agents and confirm refusal. Restore v0.1.20 Worker and assets together at the same origin. Keep all stores, bindings, policy, enforcement, grants, withdrawals, Stop, queues, histories, keys, bodies, migrations and ledgers intact. Keep spending and approvals suspended. Older Workers refuse both pending cursors and can ignore unfamiliar filters. Use known IDs or page the ordinary list there.
+
+Return v0.1.21 on the same stores. Check Pause, withdrawal, Stop, holds, receipts and delivery on both switches. Refresh tools, restart discovery and reconcile under current authority before resuming. Completed effects stand.
+
+For the [synthetic Worker journey](../tests/campaign-pending.test.mjs), retain the built `dist/server` from `893d084dd01a34d4537671e8307e7c59ceb7f582` outside the checkout. Build the candidate and run `TRIVET_PARENT_20=/path/to/retained/server node --test tests/campaign-pending.test.mjs`.
+
 ### Reconcile a missing purchase reply
 
 A broker can create the campaign and then return HTTP 503. In the example above, all 2,501 cents still count toward policy usage. A daily limit of USD 25.01 can block collection even with the original key and identical arguments. The same `policy_blocked` answer can occur on a first attempt. It describes this call alone. Reserve the full commitment. Keep the dated arguments, approval and original receipt, even if it says `unknown`. Never repeat the purchase, switch keys or widen policy to get an answer.
@@ -212,6 +243,7 @@ For the [synthetic journey](../tests/campaign-review.test.mjs), build v0.1.17 at
 
 `trivet.campaign.read`:
 
+- With `{"cursor":"pending"}` it [lists retained unresolved operations](#find-pending-operations) without a broker call.
 - With no arguments it lists Trivet's campaigns, says whether a network is connected and, if not, what it needs.
 - With `{id}` it reads the campaign from the network. It returns the network's status (`active`, `paused`, `stopped`, `in_review` or `rejected`), its review note, its version and the spend to date. It also shows `capReached`, any `drift` from what Trivet last set, and `resolved`, the write a lost answer had left pending. If a create reply was lost, use `{"createKey":"spring-create"}` with the original agent and key to locate the local ID. Read `{id}` to look up that request at the broker. An empty, ambiguous or malformed lookup leaves the create unresolved. Keep the original key, investigate with the broker and never issue a duplicate buy to resolve uncertainty.
 - With `{from, to}` (UTC dates, `to` exclusive, and an optional `id`) it returns the window. Each row in `rows` gives `source`, `campaign`, `currency`, `spendMicros`, `spend`, `impressions`, `clicks`, `conversions` and the Trivet campaign ids. It also returns `daily`, per-currency `totals`, `as_of` and `coverage` (`counted`, `final_through`). Use `spend` for display. The Cost column in `historyCsv` preserves integer millionths as decimal currency units, including fractions of a cent.

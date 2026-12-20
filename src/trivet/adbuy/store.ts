@@ -47,6 +47,30 @@ export async function listCampaigns(db: D1Database, cursor: string | undefined, 
   return {campaigns,nextCursor:results.length > size ? campaigns.at(-1)!.id : null}
 }
 
+type PendingRow = Pick<Campaign,'id'|'revision'|'pending'|'updated'> & {
+  intentStatus: DesiredStatus; uncertainty: string | null; hasPendingChange: number | null
+}
+
+// A status request can mask a separate PATCH. Keep both on one row, without
+// loading the proposal, the requested fields or the full broker observation.
+export async function pendingCampaigns(db: D1Database, cursor: string | undefined, size: number) {
+  // A resolved campaign still anchors the next page.
+  const anchor = cursor ? await db.prepare('SELECT created,rowid FROM trivet_campaigns WHERE id=?')
+    .bind(cursor).first<{created:string;rowid:number}>() : null
+  if (cursor && !anchor) return null
+  const {results} = await db.prepare(`SELECT id,revision,status AS intentStatus,pending,updated,
+      json_extract(observed,'$.uncertainty') AS uncertainty,
+      json_type(observed,'$.pendingChange')='object' AS hasPendingChange
+    FROM trivet_campaigns
+    WHERE (pending IS NOT NULL OR hasPendingChange)
+      AND (? IS NULL OR (created,rowid) < (?,?))
+    ORDER BY created DESC,rowid DESC LIMIT ?`)
+    .bind(cursor ?? null,anchor?.created ?? null,anchor?.rowid ?? null,size+1)
+    .all<PendingRow>()
+  const campaigns = results.slice(0,size).map(row => ({...row,hasPendingChange:Boolean(row.hasPendingChange)}))
+  return {selection:'pending',evidence:'retained',campaigns,nextCursor:results.length > size ? 'pending:'+campaigns.at(-1)!.id : null}
+}
+
 export async function insertCampaign(ctx: ToolContext, c: Pick<Campaign, 'id' | 'network' | 'source' | 'key' | 'spec' | 'status'>) {
   const at = new Date(ctx.now()).toISOString()
   const result = await ctx.db.prepare(`INSERT INTO trivet_campaigns(id,network,source,utm,spec,status,revision,pending,created,updated,actor,actor_id)

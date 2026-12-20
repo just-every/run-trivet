@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.21 · 2026-12-20
+
+Find pending campaign operations without a purchase key. Page through retained evidence with trivet.campaign.read and cursor "pending", then read each local ID separately to reconcile with the broker.
+
+No migration or new grant is needed. Preserve the full commitment and never repeat a purchase to recover a reply. Before returning to v0.1.20, reconcile outstanding effects, verify paused or stopped delivery, drain calls and pause agents. Restore Worker and assets together on unchanged stores and bindings. The older Worker refuses pending cursors. Follow docs/campaigns.md for return checks.
+
 ## 0.1.20 · 2026-12-20
 
 Campaign approvals and reviews show the USD policy amount alongside the rounded summary and exact cap. Recent activity distinguishes repeated requests from tool results. If a purchase reply is missing, check the original key and read the campaign twice before drawing conclusions.
