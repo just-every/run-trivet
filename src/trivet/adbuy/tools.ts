@@ -1,11 +1,12 @@
 import { defineTool, ToolRefusal, type ToolContext, type ClassAndFacts } from '../../modules/agent-door/index.ts'
+import { canonical } from '../../modules/agent-door/policy/document.ts'
 import type { Bindings } from '../../auth.server'
 import { permit } from '../authority.ts'
 import { NetworkFailure, type AdNetwork, type CampaignSpec, type DesiredStatus, type NetworkCampaign } from './network.ts'
 import { adNetwork } from './providers.ts'
 import { campaignSchema, changeSchema, changed, decimal, FieldError, minorUnits, newCampaign } from './spec.ts'
 import { spendWindow } from './spend.ts'
-import { deleteCampaign, hash, insertCampaign, listCampaigns, loadCampaign, markPending, observe, view, type Campaign } from './store.ts'
+import { deleteCampaign, hash, insertCampaign, listCampaigns, loadCampaign, markPending, observe, view, type Campaign, type PendingChange } from './store.ts'
 
 const ops = ['create', 'change', 'pause', 'resume', 'stop'] as const
 type Op = typeof ops[number]
@@ -54,6 +55,8 @@ async function intent(env: Bindings, args: Record<string, unknown>, ctx: ToolCon
   if (!args.set) throw new ToolRefusal('invalid_arguments', 'change needs set.', {field: 'set'})
   if (args.revision !== row.revision) throw new ToolRefusal('revision_conflict', `The campaign is at revision ${row.revision}; nothing was sent.`,
     {current_revision: row.revision, next: 'Read the campaign with trivet.campaign.read, then resend with its revision.'})
+  if (row.pending === 'change' || row.observed?.pendingChange) throw new ToolRefusal('campaign_unconfirmed',
+    'A previous change is still unconfirmed; nothing was sent.', {next: 'Read the campaign with trivet.campaign.read {id} to reconcile it first.'})
   try { return {op, network, row, ...changed(row.spec, args.set as Record<string, unknown>, network.source, row.key)} }
   catch (error) { argument(error, 'set.') }
 }
@@ -87,16 +90,18 @@ function summary(i: Intent) {
 
 /** Run one network write, recording the answer. An unusable answer leaves the outcome pending. */
 async function write(ctx: ToolContext, row: Pick<Campaign, 'id' | 'observed'>, op: string, send: () => Promise<NetworkCampaign>,
-  intended: {spec?: CampaignSpec; status?: DesiredStatus; revision?: number}) {
+  intended: {spec?: CampaignSpec; status?: DesiredStatus; revision?: number; change?: PendingChange}) {
   const at = new Date(ctx.now()).toISOString()
   try {
     const observed = await send()
-    await observe(ctx.db, row.id, observed, at, intended)
+    await observe(ctx.db, row.id, observed, at, {...intended, pendingChange: row.observed?.pendingChange})
     return {state: 'applied', providerWrites: 1, campaign: view((await loadCampaign(ctx.db, row.id))!)}
   } catch (error) {
     if (!(error instanceof NetworkFailure)) throw error
     if (error.kind === 'unavailable') {
-      await markPending(ctx.db, row.id, op, at, intended.status && row.observed?.version)
+      await markPending(ctx.db, row.id, op, at, {
+        beforeStatusVersion: intended.status && row.observed?.version, pendingChange: intended.change,
+      })
       return {state: 'unknown', providerWrites: 1, detail: error.message, campaign: view((await loadCampaign(ctx.db, row.id))!),
         next: 'Read the campaign with trivet.campaign.read {id} before any other change; the read reconciles it with the network.'}
     }
@@ -125,7 +130,8 @@ async function apply(i: Intent, ctx: ToolContext) {
     const current = await network.read(row.networkId).catch(error => { throw unavailable(error) })
     if (i.next.capMicros < current.spentMicros) throw new ToolRefusal('cap_below_spend',
       `The campaign has spent ${i.next.currency} ${decimal(current.spentMicros, i.next.currency)}, more than the new cap; nothing was sent.`, {field: 'set.capMicros'})
-    return write(ctx, row, 'change', () => network.update(row.networkId!, requestId, current.version, i.set), {spec: i.next, revision})
+    return write(ctx, row, 'change', () => network.update(row.networkId!, requestId, current.version, i.set),
+      {spec: i.next, revision, change: {expectedVersion: current.version, set: i.set}})
   }
   if (i.op === 'resume') {
     const current = await network.read(row.networkId).catch(error => { throw unavailable(error) })
@@ -157,6 +163,16 @@ function windowOf(args: Record<string, unknown>) {
 
 function readback(row: Campaign, found: NetworkCampaign) {
   const op = row.pending
+  if (op === 'change') {
+    const change = row.observed?.pendingChange
+    if (!change?.expectedVersion || !found.version || found.version === change.expectedVersion || found.currency !== row.spec.currency)
+      return {pending: op}
+    for (const field of Object.keys(change.set) as (keyof CampaignSpec)[]) {
+      if (canonical(found[field]) !== canonical(change.set[field])) return {pending: op}
+    }
+    // Commit only the requested fields. Independent network edits remain drift.
+    return {spec: {...row.spec, ...change.set}, revision: row.revision + 1}
+  }
   if (op !== 'pause' && op !== 'resume' && op !== 'stop') return {}
   const status = statuses[op]
   // Versions are opaque. An unchanged version or a different status leaves the write open.
@@ -195,7 +211,16 @@ export function campaignTools(env: Bindings) {
       id, revision: {type: 'integer', minimum: 1}, set: changeSchema,
     }},
     outputSchema: {type: 'object'}, untrusted: true,
-    async classify(args, ctx) { return classes(await intent(env, args, ctx)) },
+    async classify(args, ctx, completed) {
+      // An exact replay collects the original receipt after the change consumed its revision.
+      if (completed && args.op === 'change') {
+        permit(ctx.person)
+        connected(env)
+        await campaign(ctx, args.id)
+        return [...completed]
+      }
+      return classes(await intent(env, args, ctx))
+    },
     async summary(args, ctx) { return summary(await intent(env, args, ctx)) },
     async run(args, ctx) { return {result: await apply(await intent(env, args, ctx), ctx)} },
   })
