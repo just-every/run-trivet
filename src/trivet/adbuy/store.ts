@@ -1,4 +1,5 @@
 import type { ToolContext } from '../../modules/agent-door/index.ts'
+import { canonical } from '../../modules/agent-door/policy/document.ts'
 import type { CampaignSpec, DesiredStatus, NetworkCampaign } from './network.ts'
 
 export interface PendingChange {
@@ -7,6 +8,7 @@ export interface PendingChange {
 }
 
 interface PendingEvidence {
+  uncertainty?: string
   beforeStatusVersion?: string
   pendingChange?: PendingChange
   patchId?: string
@@ -17,14 +19,15 @@ export interface Campaign {
   spec: CampaignSpec; status: DesiredStatus; revision: number
   /** The write whose outcome the network has not confirmed yet. */
   pending: string | null
+  observedJson: string | null
   observed: (NetworkCampaign & PendingEvidence) | null; observedAt: string | null
   created: string; updated: string; actor: string
 }
-type Row = Omit<Campaign, 'spec' | 'observed' | 'key'> & { utm: string; spec: string; observed: string | null }
+type Row = Omit<Campaign, 'spec' | 'observed' | 'observedJson' | 'key'> & { utm: string; spec: string; observed: string | null }
 
 const columns = `id,network,network_id AS networkId,source,utm,spec,status,revision,pending,observed,observed_at AS observedAt,created,updated,actor`
 const parse = ({ utm, spec, observed, ...row }: Row): Campaign =>
-  ({ ...row, key: utm, spec: JSON.parse(spec), observed: observed ? JSON.parse(observed) : null })
+  ({ ...row, key: utm, spec: JSON.parse(spec), observedJson: observed, observed: observed ? JSON.parse(observed) : null })
 
 export async function hash(...parts: string[]) {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(parts)))
@@ -36,17 +39,20 @@ export async function loadCampaign(db: D1Database, id: string) {
   return row ? parse(row) : null
 }
 
-export async function listCampaigns(db: D1Database, id?: string) {
-  const query = id ? db.prepare(`SELECT ${columns} FROM trivet_campaigns WHERE id=?`).bind(id)
-    : db.prepare(`SELECT ${columns} FROM trivet_campaigns ORDER BY created DESC, rowid DESC LIMIT 500`)
-  return (await query.all<Row>()).results.map(parse)
+export async function listCampaigns(db: D1Database, cursor: string | undefined, size: number) {
+  const {results} = await db.prepare(`SELECT ${columns} FROM trivet_campaigns
+    WHERE ? IS NULL OR (created,rowid) < (SELECT created,rowid FROM trivet_campaigns WHERE id=?)
+    ORDER BY created DESC, rowid DESC LIMIT ?`).bind(cursor ?? null,cursor ?? null,size+1).all<Row>()
+  const campaigns = results.slice(0,size).map(parse)
+  return {campaigns,nextCursor:results.length > size ? campaigns.at(-1)!.id : null}
 }
 
 export async function insertCampaign(ctx: ToolContext, c: Pick<Campaign, 'id' | 'network' | 'source' | 'key' | 'spec' | 'status'>) {
   const at = new Date(ctx.now()).toISOString()
-  await ctx.db.prepare(`INSERT INTO trivet_campaigns(id,network,source,utm,spec,status,revision,pending,created,updated,actor,actor_id)
+  const result = await ctx.db.prepare(`INSERT INTO trivet_campaigns(id,network,source,utm,spec,status,revision,pending,created,updated,actor,actor_id)
     VALUES(?,?,?,?,?,?,1,'create',?,?,?,?) ON CONFLICT(id) DO NOTHING`)
     .bind(c.id, c.network, c.source, c.key, JSON.stringify(c.spec), c.status, at, at, ctx.actor.label, ctx.person.id).run()
+  return result.meta.changes > 0
 }
 
 export async function deleteCampaign(db: D1Database, id: string) {
@@ -60,8 +66,8 @@ export async function beginChange(db: D1Database, row: Campaign, patchId: string
     pending=coalesce(pending,'change'),
     observed=json_set(observed,'$.pendingChange',json(?),'$.patchId',?)
     WHERE id=? AND revision=? AND pending IS ? AND status!='stopped' AND pending IS NOT 'stop'
-      AND json_extract(observed,'$.pendingChange') IS NULL`)
-    .bind(JSON.stringify(change), patchId, row.id, row.revision, row.pending).run()
+      AND observed IS ? AND json_extract(observed,'$.pendingChange') IS NULL`)
+    .bind(JSON.stringify(change), patchId, row.id, row.revision, row.pending, row.observedJson).run()
   return result.meta.changes > 0
 }
 
@@ -74,71 +80,82 @@ export async function failChange(db: D1Database, id: string, patchId: string, re
     .bind(Number(refused), Number(refused), id, patchId).run()
 }
 
-/** Record what the network now holds. With a spec or status, Trivet's own intent moves too. */
-export async function observe(db: D1Database, id: string, observed: NetworkCampaign, at: string,
-  intent: { patchId?: string; spec?: CampaignSpec; status?: DesiredStatus; revision?: number; pending?: string } = {},
-  beforeRead?: Campaign) {
-  if (intent.status && !beforeRead) {
-    // Decide at commit, since Stop or a change readback may have landed during the request.
-    // Only Stop can supersede a pending Stop. Nothing supersedes a confirmed Stop.
-    const result = await db.prepare(`UPDATE trivet_campaigns SET status=?, revision=revision+1,
-      observed=json_set(?, '$.pendingChange', json_extract(observed, '$.pendingChange'),
-        '$.patchId', json_extract(observed, '$.patchId'),
-        '$.spentMicros', max(?,json_extract(observed,'$.spentMicros'))),
-      pending=CASE WHEN json_extract(observed, '$.pendingChange') IS NOT NULL THEN 'change' END,
-      observed_at=?, updated=? WHERE id=? AND status!='stopped' AND (pending IS NOT 'stop' OR ?='stopped')`)
-      .bind(intent.status, JSON.stringify(observed), observed.spentMicros, at, at, id, intent.status).run()
-    return result.meta.changes > 0
-  }
+// Only canonical decimal counters have an order. Compare without rounding
+// large versions or treating an arbitrary different identifier as newer.
+const counter = /^(0|[1-9][0-9]*)$/
+export function newer(version: string, baseline: string) {
+  return counter.test(version) && counter.test(baseline) &&
+    (version.length === baseline.length ? version > baseline : version.length > baseline.length)
+}
 
-  if (intent.spec && intent.patchId) {
-    // Status writes can advance revision independently. Match the outstanding
-    // PATCH itself and retain a later status or spend observation.
-    const keep = "status='stopped' OR pending IS NOT 'change' OR json_extract(observed,'$.spentMicros') > ? OR json_extract(observed,'$.status') != ?"
-    const result = await db.prepare(`UPDATE trivet_campaigns SET spec=?, revision=revision+1,
-      observed=CASE WHEN ${keep} THEN json_remove(observed,'$.pendingChange','$.patchId') ELSE ? END,
-      observed_at=CASE WHEN ${keep} THEN observed_at ELSE ? END,
-      pending=CASE WHEN pending!='change' THEN pending END, updated=max(updated,?)
-      WHERE id=? AND json_extract(observed,'$.patchId')=?`)
-      .bind(JSON.stringify(intent.spec), observed.spentMicros, observed.status, JSON.stringify(observed),
-        observed.spentMicros, observed.status, at, at, id, intent.patchId).run()
-    return result.meta.changes > 0
+export function observationIssue(row: Campaign, found: NetworkCampaign) {
+  const prior = row.observed
+  if ((row.networkId && found.id !== row.networkId) || found.currency !== row.spec.currency) return 'campaign_mismatch'
+  if (!prior) return null
+  if (found.version !== prior.version && !newer(found.version, prior.version))
+    return newer(prior.version, found.version) ? 'stale_version' : 'unordered_version'
+  if ((row.status === 'stopped' || prior.status === 'stopped') && found.status !== 'stopped') return 'stop_conflict'
+  if (found.version === prior.version) {
+    // Delivery can accumulate between configuration changes. A correction
+    // or two different configurations at one counter need a new version.
+    if (prior.uncertainty === 'version_conflict' || Object.keys(found).some(key => {
+      const field = key as keyof NetworkCampaign
+      return field !== 'spentMicros' && canonical(found[field]) !== canonical(prior[field])
+    })) return 'version_conflict'
+    if (found.spentMicros < prior.spentMicros) return 'spend_regression'
   }
+  return null
+}
 
-  const previous = beforeRead?.observed
-  if (beforeRead?.status === 'stopped' && observed.status !== 'stopped') return false
-  const snapshot = {
-    ...observed,
-    ...(intent.pending && intent.pending !== 'change' && previous
-      ? {beforeStatusVersion: previous.beforeStatusVersion ?? previous.version} : {}),
+// A read can race another read without moving the local revision. Compare
+// the entire retained observation, including reservations, at commit.
+const unchanged = 'WHERE id=? AND revision=? AND pending IS ? AND observed IS ?'
+const baseline = (row: Campaign) => [row.id, row.revision, row.pending, row.observedJson]
+
+export async function flagObservation(db: D1Database, row: Campaign, reason: string) {
+  if (!row.observed || row.observed.uncertainty === 'version_conflict') return
+  await db.prepare(`UPDATE trivet_campaigns SET observed=json_set(observed,'$.uncertainty',?) ${unchanged}`)
+    .bind(reason, ...baseline(row)).run()
+}
+
+/** Save one coherent network snapshot and, only on confirmation, advance local intent. */
+export async function observe(db: D1Database, row: Campaign, found: NetworkCampaign, at: string,
+  intent: { spec?: CampaignSpec; status?: DesiredStatus; pending?: string | null }) {
+  const prior = row.observed
+  const pendingChange = intent.spec ? undefined : prior?.pendingChange
+  const pending = intent.pending ?? (pendingChange ? 'change' : null)
+  const snapshot: NetworkCampaign & PendingEvidence = {
+    ...found,
+    uncertainty: undefined,
+    pendingChange,
+    patchId: pendingChange ? prior?.patchId : undefined,
+    beforeStatusVersion: pending && pending !== 'change' && prior
+      ? prior.beforeStatusVersion ?? prior.version : undefined,
   }
-  // Carry the outstanding request until a matching read commits it.
-  const change = intent.spec ? 'NULL' : "json_extract(observed, '$.pendingChange')"
-  const patch = intent.spec ? 'NULL' : "json_extract(observed, '$.patchId')"
-  const result = await db.prepare(`UPDATE trivet_campaigns SET network_id=?,
-    observed=json_set(?, '$.pendingChange', ${change}, '$.patchId', ${patch}), observed_at=?,
-    pending=coalesce(?, CASE WHEN ${change} IS NOT NULL THEN 'change' END),
-    spec=coalesce(?,spec), status=coalesce(?,status), revision=coalesce(?,revision), updated=? WHERE id=?
-    ${beforeRead ? "AND revision=? AND pending IS ? AND coalesce(json_extract(observed,'$.spentMicros'),0)<=?" : ''}
-    ${intent.spec ? "AND json_extract(observed,'$.patchId') IS ?" : ''}`)
-    .bind(observed.id, JSON.stringify(snapshot), at, intent.pending ?? null, intent.spec ? JSON.stringify(intent.spec) : null,
-      intent.status ?? null, intent.revision ?? null, at, id, ...(beforeRead ? [beforeRead.revision, beforeRead.pending, observed.spentMicros] : []),
-      ...(intent.spec ? [previous?.patchId ?? null] : [])).run()
-  return result.meta.changes > 0
+  const result = await db.prepare(`UPDATE trivet_campaigns SET network_id=?, observed=?, observed_at=?, pending=?,
+    spec=coalesce(?,spec), status=coalesce(?,status), revision=revision+?, updated=max(updated,?) ${unchanged} RETURNING ${columns}`)
+    .bind(found.id, JSON.stringify(snapshot), at, pending, intent.spec ? JSON.stringify(intent.spec) : null,
+      intent.status ?? null, Number(Boolean(intent.spec || intent.status)), at, ...baseline(row)).first<Row>()
+  return result && parse(result)
 }
 
 export async function markPending(db: D1Database, id: string, op: string, at: string, evidence: PendingEvidence) {
   // A late pause or resume cannot supersede Stop.
   await db.prepare(`UPDATE trivet_campaigns SET pending=?, updated=max(updated,?), observed=json_patch(observed,?)
-    WHERE id=? AND status!='stopped' AND pending IS NOT 'stop'`)
-    .bind(op, at, JSON.stringify(evidence), id).run()
+    WHERE id=? AND status!='stopped' AND pending IS NOT 'stop' AND (?!='create' OR network_id IS NULL)`)
+    .bind(op, at, JSON.stringify(evidence), id, op).run()
 }
 
 /** What an agent reads: Trivet's intent, the network's last answer and where they differ. */
-export function view(c: Campaign) {
+export function view(c: Campaign, failure?: string) {
   const o = c.observed
+  const uncertainty = failure ?? o?.uncertainty ?? null
+  const effectiveCapMicros = o?.version && o.currency === c.spec.currency ? Math.min(o.capMicros, c.spec.capMicros) : null
+  const effectiveHeadroomMicros = o && effectiveCapMicros !== null && !uncertainty && !c.pending
+    ? Math.max(0, effectiveCapMicros - o.spentMicros) : null
   const settled = !o || o.status === c.status || (c.status === 'active' && o.status === 'in_review')
-  const drift: string[] = o ? (['name', 'dailyBudgetMicros', 'capMicros', 'endDate'] as const).filter(field => o[field] !== c.spec[field]) : []
+  const drift: string[] = o ? (['name', 'dailyBudgetMicros', 'capMicros', 'startDate', 'endDate', 'audience', 'creative'] as const)
+    .filter(field => canonical(o[field]) !== canonical(c.spec[field])) : []
   if (!settled) drift.push('status')
   return {
     id: c.id, network: c.network, networkId: c.networkId, source: c.source, campaign: c.key,
@@ -148,9 +165,9 @@ export function view(c: Campaign) {
     network_state: o && { status: o.status, review: o.review, version: o.version, spentMicros: o.spentMicros,
       dailyBudgetMicros: o.dailyBudgetMicros, capMicros: o.capMicros, as_of: c.observedAt },
     pendingChange: o?.pendingChange ?? null,
-    headroomMicros: o?.version && !c.pending && o.currency === c.spec.currency && o.capMicros === c.spec.capMicros
-      ? Math.max(0, o.capMicros - o.spentMicros) : null,
-    capReached: o ? o.spentMicros >= c.spec.capMicros : null,
+    uncertainty, effectiveCapMicros, effectiveHeadroomMicros,
+    headroomMicros: o?.capMicros === c.spec.capMicros ? effectiveHeadroomMicros : null,
+    capReached: o && effectiveCapMicros !== null && !uncertainty && !c.pending ? o.spentMicros >= effectiveCapMicros : null,
     drift, created: c.created, updated: c.updated, actor: c.actor,
   }
 }

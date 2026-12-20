@@ -1,6 +1,7 @@
+import { campaignAuthority } from '../authority.ts'
 import type { Bindings } from '../../auth.server'
 import { ToolRefusal, type ToolContext } from '../../modules/agent-door/index.ts'
-import { csvLimit, reviewLimit } from '../period.ts'
+import { csvLimit } from '../period.ts'
 import type { Period } from '../model.ts'
 import { writeRows } from '../csv.ts'
 import { reconcileCosts } from '../history/rollup.ts'
@@ -17,21 +18,6 @@ function integer(value: unknown): string {
   if (typeof value !== 'string' || !/^(0|[1-9]\d{0,18})$/.test(value) || BigInt(value) > 9223372036854775807n)
     throw new ReadFailure('invalid_integer')
   return value
-}
-
-// Admission covers the tool call. Recheck during pagination and before returning data.
-async function authority(ctx: ToolContext) {
-  const state = await ctx.db.prepare(`SELECT s.local_revision, json_extract(s.envelope,'$.seq') AS seq
-    FROM agent_door_state s JOIN agent_door_agents a ON a.id=? JOIN oa_operators o ON o.id=a.sponsor
-    WHERE s.id=1 AND a.revoked=0 AND o.id=? AND o.status='active' AND o.role IN ('owner','admin')
-      AND s.local_paused=0 AND (s.envelope IS NULL OR (
-        json_extract(s.envelope,'$.paused')=0 AND json_extract(s.envelope,'$.exp')>unixepoch()
-        AND EXISTS(SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=0)
-        AND NOT EXISTS(SELECT 1 FROM json_each(s.envelope,'$.revoked.agents') WHERE value=a.id)
-        AND NOT EXISTS(SELECT 1 FROM json_each(s.envelope,'$.revoked.consents') WHERE value=?)))`)
-    .bind(ctx.agent.id, ctx.person.id, ctx.consent ?? null).first()
-  if (!state) throw new ReadFailure('authority_changed')
-  return JSON.stringify(state)
 }
 
 interface Row {
@@ -57,7 +43,6 @@ function comparisonFields(period: Pick<Period,'account'|'month'|'currency'|'time
   const comparisonReasons: string[] = [...(daily?.reasons ?? [])]
   if (control !== spend) comparisonReasons.push('control_difference')
   if (control > Number.MAX_SAFE_INTEGER || spend > Number.MAX_SAFE_INTEGER) comparisonReasons.push('unsafe_micros')
-  if (campaigns.length > reviewLimit) comparisonReasons.push('review_campaign_limit')
   if (period.extracted > new Date().toISOString().slice(0,10)) comparisonReasons.push('extraction_ahead_of_utc')
   if (comparisonReasons.length) return {comparisonReasons}
 
@@ -100,7 +85,8 @@ export async function googleMonth(env: Bindings, ctx: ToolContext, account: stri
     const headers = {'Content-Type':'application/json', Authorization:'Bearer ' + access,
       'developer-token':developer, ...(login ? {'login-customer-id':login} : {})}
     async function check() {
-      const current = await authority(ctx)
+      const current = await campaignAuthority(ctx)
+      if (!current) throw new ReadFailure('authority_changed')
       admitted ??= current
       if (current !== admitted) throw new ReadFailure('authority_changed')
     }
@@ -147,9 +133,8 @@ export async function googleMonth(env: Bindings, ctx: ToolContext, account: stri
       let token: string | undefined, count: string | undefined, seen = 0, completed = 0
       const cursors = new Set<string>()
       do {
-        if (provisional && completed >= 10) throw new ReadFailure('page_limit')
         const page = await search(query, token)
-        if (provisional && (BigInt(page.totalResultsCount) > 20_000n || page.results.length > 10_000))
+        if (provisional && (BigInt(page.totalResultsCount) > 20_000n || seen + page.results.length > 20_000 || page.results.length > 10_000))
           throw new ReadFailure('row_limit')
         count ??= page.totalResultsCount
         if (count !== page.totalResultsCount) throw new ReadFailure('count_changed')

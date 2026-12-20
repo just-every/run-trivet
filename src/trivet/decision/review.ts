@@ -16,7 +16,8 @@ export function applyReview(report: Report, input: ReviewInput): Report {
   const reasons = input.reasons.trim()
   if (!reasons || reasons.length > 3000 || reasons.includes('\0')) throw Error('Give your reasons in 3,000 characters or fewer.')
   const given = new Map(input.calls.map(call => [call.campaign, call.choice]))
-  if (given.size !== input.calls.length || input.calls.some(call => !report.campaigns.some(c => c.campaign === call.campaign)))
+  const campaigns = new Set(report.campaigns.map(c => c.campaign))
+  if (given.size !== input.calls.length || input.calls.some(call => !campaigns.has(call.campaign)))
     throw Error('Choose one decision for each compared campaign.')
   const calls = report.campaigns.map(({ campaign }) => {
     const choice = given.get(campaign) as Choice

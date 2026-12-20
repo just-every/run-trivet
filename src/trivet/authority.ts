@@ -1,4 +1,4 @@
-import { ToolRefusal } from '../modules/agent-door/index.ts'
+import { ToolRefusal, type ToolContext } from '../modules/agent-door/index.ts'
 import { SourceError } from './source-error.ts'
 
 export function permit(person: {active:boolean;role:string}) {
@@ -13,3 +13,20 @@ export function invalid(error: unknown, field?: string) {
 }
 
 export const facts = (count: number) => [{class:'sensitive' as const,facts:{kind:'personal',measure:count}}]
+
+// Admission covers the tool call. Recheck during pagination and before returning data.
+export async function campaignAuthority(ctx: ToolContext) {
+  const grant = ctx.clientId?.startsWith('installer-grant:') ? ctx.clientId.slice('installer-grant:'.length) : null
+  const state = await ctx.db.prepare(`SELECT s.local_revision, json_extract(s.envelope,'$.seq') AS seq
+    FROM agent_door_state s JOIN agent_door_agents a ON a.id=? JOIN oa_operators o ON o.id=a.sponsor
+    WHERE s.id=1 AND a.revoked=0 AND o.id=? AND o.status='active' AND o.role IN ('owner','admin')
+      AND (? IS NULL OR EXISTS(SELECT 1 FROM agent_door_installer_grants g
+        WHERE g.id=? AND g.agent=a.id AND g.sponsor=o.id AND g.revoked_at IS NULL AND g.expires_at>?))
+      AND s.local_paused=0 AND (s.envelope IS NULL OR (
+        json_extract(s.envelope,'$.paused')=0 AND json_extract(s.envelope,'$.exp')>unixepoch()
+        AND EXISTS(SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=0)
+        AND NOT EXISTS(SELECT 1 FROM json_each(s.envelope,'$.revoked.agents') WHERE value=a.id)
+        AND NOT EXISTS(SELECT 1 FROM json_each(s.envelope,'$.revoked.consents') WHERE value=?)))`)
+    .bind(ctx.agent.id, ctx.person.id, grant, grant, ctx.now(), ctx.consent ?? null).first()
+  return state ? JSON.stringify(state) : null
+}

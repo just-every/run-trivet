@@ -7,8 +7,8 @@ import branding from '../branding.json'
 import { createAgentDoor, operatorAuthPeople, ToolRefusal, defineTool } from '../modules/agent-door/index.ts'
 import type { Trust, ToolContext, JsonSchemaObject, ToolDefinition } from '../modules/agent-door/index.ts'
 import { operatorAuth, type Bindings } from '../auth.server'
-import { csvLimit, reviewLimit, submission } from './period.ts'
-import { load, recent, reconcile } from './store.ts'
+import { csvLimit, submission } from './period.ts'
+import { checkSize, decisionPage, load, reconcile } from './store.ts'
 import { parseCsv } from './csv.ts'
 import { choices } from './model.ts'
 import { applyReview, type ReviewInput } from './decision/review.ts'
@@ -25,7 +25,7 @@ const review = {
   type:'object',additionalProperties:false,required:['calls','reasons','revisit'],
   description:'Your decision: one call per compared campaign (Pause keeps a paused campaign paused), reasons and a revisit date on or after asOf.',
   properties:{
-    calls:{type:'array',minItems:1,maxItems:reviewLimit,items:{type:'object',additionalProperties:false,required:['campaign','choice'],
+    calls:{type:'array',minItems:1,items:{type:'object',additionalProperties:false,required:['campaign','choice'],
       properties:{campaign:text,choice:{type:'string',enum:[...choices]}}}},
     reasons:{type:'string',minLength:1,maxLength:3000}, revisit:{type:'string',format:'date'},
   },
@@ -38,7 +38,11 @@ function analyze(args: Record<string,unknown>,ctx: ToolContext) {
   try { input = submission(args); report = reconcile(input) }
   catch (error) { throw invalid(error) }
   if (!args.review) return {input,report}
-  try { return {input,report:applyReview(report,args.review as ReviewInput)} }
+  try {
+    const reviewed = applyReview(report,args.review as ReviewInput)
+    checkSize(reviewed,input)
+    return {input,report:reviewed}
+  }
   catch (error) { throw invalid(error,'review') }
 }
 function monthly(record: boolean) {
@@ -74,11 +78,17 @@ function monthly(record: boolean) {
   })
 }
 const list = defineTool({
-  name:'trivet.decision.list', title:'List decisions', description:'Return recent comparisons or check whether this agent’s record key committed.',
+  name:'trivet.decision.list', title:'List decisions', description:'List comparisons newest first (50 per page, pass nextCursor as cursor), or supply recordKey alone to check this agent’s record.',
   scope:'decisions:read',readOnly:true,classes:['sensitive'],clauses,
-  inputSchema:{type:'object',properties:{recordKey:{type:'string',minLength:1,maxLength:200}},additionalProperties:false},
+  inputSchema:{type:'object',properties:{cursor:{type:'string',pattern:'^[a-f0-9]{64}$'},recordKey:{type:'string',minLength:1,maxLength:200}},additionalProperties:false},
   outputSchema:{type:'object'},untrusted:true,
-  async classify(args,ctx) { permit(ctx.person); return facts(args.recordKey ? 1 : (await recent(ctx.db)).length) },
+  async classify(args,ctx) {
+    permit(ctx.person)
+    if (args.recordKey && args.cursor) throw new ToolRefusal('invalid_arguments','Supply recordKey alone.')
+    if (args.cursor && !await ctx.db.prepare('SELECT 1 FROM trivet_decisions WHERE id=?').bind(args.cursor).first())
+      throw new ToolRefusal('invalid_arguments','Unknown decision cursor. Start again without cursor.')
+    return facts(args.recordKey ? 1 : (await decisionPage(ctx.db,args.cursor as string | undefined)).decisions.length)
+  },
   async run(args,ctx) {
     permit(ctx.person)
     if (typeof args.recordKey === 'string') {
@@ -87,7 +97,7 @@ const list = defineTool({
         .bind(id,ctx.person.id).first<{id:string}>()
       return {result:found ? {committed:true,id,url:ctx.origin+'/app?id='+id} : {committed:false}}
     }
-    return {result:{decisions:await recent(ctx.db)}}
+    return {result:await decisionPage(ctx.db,args.cursor as string | undefined)}
   },
 })
 const snapshot = defineTool({
@@ -143,7 +153,7 @@ export function agentDoor(env: Bindings, extra: ToolDefinition[] = []) {
   const people = operatorAuthPeople({db, session:request => operatorAuth(env).getSession(request)})
   return createAgentDoor({
     seed:'trivet',name:branding.name,specialist:'paid advertising',db,origin:env.AUTH_ORIGIN,trust:trust(env),people,
-    instructions:'Check authorised records and distinguish unknown ad use from confirmed inactivity. Before history exists, use trivet.operations.plan with planning:read to propose a budget, including zero new spend. Save privately with trivet.budget.save and verify by ID with trivet.budget.read. Buy ads with trivet.campaign.apply (campaigns:write): create a campaign with a hard cap, audience and creative at the connected ad network, change, pause, resume or stop it; new money waits for the owner under company policy. Read campaigns back and spend by utm source and campaign over a [from,to) UTC window with trivet.campaign.read (campaigns:read). For provisional Google Ads spend through yesterday locally use only account and currentMonth=true. Check gaps and spendRevision on reread. For closed Google Ads months use account and month. Add daily=true to reconcile observed local days. Pass the returned comparison fields with first-party sales evidence to trivet.decision.compare. Check comparisonReasons if unavailable. Honour Pause and report exact refusals. Guide: docs/campaigns.md.',
+    instructions:'Check authorised records and distinguish unknown ad use from confirmed inactivity. Before history exists, use trivet.operations.plan with planning:read to propose a budget, including zero new spend. Save privately with trivet.budget.save and verify by ID with trivet.budget.read. Buy ads with trivet.campaign.apply (campaigns:write): create a campaign with a hard cap, audience and creative at the connected ad network, change, pause, resume or stop it; follow current company policy for each action, including new money. Read back uncertain outcomes before retrying. Follow nextCursor as cursor for campaign, spend and decision pages. Read campaigns back and spend by utm source and campaign over a [from,to) UTC window with trivet.campaign.read (campaigns:read). For provisional Google Ads spend through yesterday locally use only account and currentMonth=true. Check gaps and spendRevision on reread. For closed Google Ads months use account and month. Add daily=true to reconcile observed local days. Pass the returned comparison fields with first-party sales evidence to trivet.decision.compare. Check comparisonReasons if unavailable. Honour Pause and report exact refusals. Guide: docs/campaigns.md.',
     tools:[snapshot,monthly(false),monthly(true),list,planning,transfer,budgetSave,budgetRead,...campaignTools(env),...extra],
     resources:[budgetResource,{
       uriTemplate:'trivet://decision/{id}',scope:'decisions:read',name:'Monthly decision',classes:['sensitive'],

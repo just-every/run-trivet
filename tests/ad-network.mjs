@@ -76,6 +76,7 @@ export default {
     const room = Math.max(0, c.capMicros - spent(id))
     spend.get(id).set(day, { impressions: 0, clicks: 0, conversions: 0, ...metrics, spendMicros: Math.min(metrics.spendMicros, room) })
   },
+  revise(id, fields) { bump(campaigns.get(id), fields) },
   setClock(asOf, finalThrough) { clock.asOf = asOf; clock.finalThrough = finalThrough },
   failNext(kind) { failures.push(kind) },
   campaign: id => campaigns.get(id) && view(campaigns.get(id)),

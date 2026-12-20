@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.15 · 2026-12-20
+
+Read a managed campaign by ID to check corrected lifetime spend and the lower of the broker and local caps. A newer broker version can confirm a lost reduction even when spend falls. Use headroomMicros only after confirmation with matching caps. Follow nextCursor for campaigns, UTC spend and decisions. Restart changing traversals and check independent totals. Campaign writes recheck authority before dispatch.
+
+To return to v0.1.14, stop scheduling, pause affected campaigns under current authority and verify paused or stopped delivery at the broker. Reconcile every pending request by original identity, key and ID. Drain in-flight work and pause agents before restoring the previous Worker and assets on unchanged stores and bindings. Keep all records. The old build can show stale spend after corrections. Keep spending paused until independently reconciled. See docs/campaigns.md.
+
 ## 0.1.14 · 2026-12-20
 
 Call trivet.campaign.read with account and currentMonth=true to follow Google Ads spend through yesterday in the account time zone. Check exact micros, daily control differences and missing dates. Compare spendRevision on repeat reads. The first local day has no completed dates. These figures are provisional. For a decision, read the closed month again with month after local month end.

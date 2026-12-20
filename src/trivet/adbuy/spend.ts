@@ -14,7 +14,7 @@ const add = (into: Metrics, from: Metrics) => {
 const csvCell = (value: string) => /[",\n]/.test(value) ? '"' + value.replaceAll('"', '""') + '"' : value
 
 /** Spend by source and campaign over a [from,to) UTC window, with as-of and coverage. */
-export async function spendWindow(network: AdNetwork, campaigns: Campaign[], from: string, to: string) {
+export async function spendWindow(network: AdNetwork, campaigns: Campaign[], from: string, to: string, paged = false) {
   const window = { from: from + 'T00:00:00.000Z', to: to + 'T00:00:00.000Z', time_zone: 'UTC', end: 'exclusive' }
   const empty = (status: 'no_source' | 'read_failed', reasons: string[], extra: Record<string, unknown> = {}) =>
     ({ window, as_of: null, status, reasons, definition, rows: [], daily: [], totals: [], ...extra })
@@ -23,6 +23,7 @@ export async function spendWindow(network: AdNetwork, campaigns: Campaign[], fro
   const placed = campaigns.filter(c => c.networkId && c.created < window.to)
   const unconfirmed = campaigns.filter(c => !c.networkId && c.created < window.to).map(c => c.id)
   if (!placed.length && !unconfirmed.length) return empty('no_source', ['no_campaign_in_window'])
+  if (placed.some(c => c.network !== network.name || c.source !== network.source)) return empty('read_failed', ['network_mismatch'])
   let report
   try { report = placed.length ? await network.spend(placed.map(c => c.networkId!), from, to) : null }
   catch (error) {
@@ -39,9 +40,13 @@ export async function spendWindow(network: AdNetwork, campaigns: Campaign[], fro
     rows.get(key)!.campaigns.add(c.id)
   }
   const perCampaign = new Map<string, Metrics>()
+  const observed = new Set<string>()
   for (const d of report.days) {
     const c = byId.get(d.campaign)
-    if (!c || d.day < from || d.day >= to) continue
+    const observation = d.day + '/' + d.campaign
+    if (!c || d.day < from || d.day >= to || observed.has(observation))
+      return empty('read_failed', ['invalid_spend_row'])
+    observed.add(observation)
     const key = [c.source, c.key, c.spec.currency].join('\n')
     add(rows.get(key)!, d)
     if (!daily.has(key + '\n' + d.day)) daily.set(key + '\n' + d.day, { day: d.day, source: c.source, campaign: c.key, currency: c.spec.currency, ...zero() })
@@ -49,7 +54,7 @@ export async function spendWindow(network: AdNetwork, campaigns: Campaign[], fro
     if (!perCampaign.has(c.id)) perCampaign.set(c.id, zero())
     add(perCampaign.get(c.id)!, d)
   }
-  const reasons: string[] = []
+  const reasons: string[] = paged ? ['campaign_page'] : []
   if (Date.parse(window.to) > Date.parse(report.asOf)) reasons.push('window_open')
   if (to > report.finalThrough) reasons.push('provisional')
   if (unconfirmed.length) reasons.push('campaign_unconfirmed')
@@ -69,6 +74,6 @@ export async function spendWindow(network: AdNetwork, campaigns: Campaign[], fro
     rows: [...rows.values()].map(({ campaigns: ids, ...r }) => ({ ...r, spend: decimal(r.spendMicros, r.currency), campaigns: [...ids] })),
     daily: [...daily.values()].sort((a, b) => a.day.localeCompare(b.day) || a.campaign.localeCompare(b.campaign)),
     totals: [...totals].map(([currency, spendMicros]) => ({ currency, spendMicros, spend: decimal(spendMicros, currency) })),
-    historyCsv,
+    ...(!paged ? {historyCsv} : {}),
   }
 }
