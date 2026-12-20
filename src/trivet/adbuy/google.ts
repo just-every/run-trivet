@@ -1,6 +1,6 @@
-import { campaignAuthority } from '../authority.ts'
+import { googleReporting, missingGoogle, ReadFailure, version } from './google-access.ts'
 import type { Bindings } from '../../auth.server'
-import { ToolRefusal, type ToolContext } from '../../modules/agent-door/index.ts'
+import type { ToolContext } from '../../modules/agent-door/index.ts'
 import { csvLimit } from '../period.ts'
 import type { Period } from '../model.ts'
 import { writeRows } from '../csv.ts'
@@ -8,11 +8,7 @@ import { reconcileCosts } from '../history/rollup.ts'
 import { calendar } from '../history/rows.ts'
 import { currentSpend, dailyBreakdown, type Campaign, type Observation } from './google-daily.ts'
 
-const version = 'v26'
 const customerFields = 'customer.id, customer.currency_code, customer.time_zone'
-const accountId = /^\d{10}$/
-
-class ReadFailure extends Error {}
 
 function integer(value: unknown): string {
   if (typeof value !== 'string' || !/^(0|[1-9]\d{0,18})$/.test(value) || BigInt(value) > 9223372036854775807n)
@@ -63,41 +59,16 @@ function comparisonFields(period: Pick<Period,'account'|'month'|'currency'|'time
 type GooglePeriod = {currentMonth:true} | {month:string, daily:boolean}
 
 export async function googleMonth(env: Bindings, ctx: ToolContext, account: string, request: GooglePeriod) {
-  const login = env.TRIVET_GOOGLE_LOGIN_CUSTOMER_ID
-  const developer = env.TRIVET_GOOGLE_DEVELOPER_TOKEN
-  const access = env.TRIVET_GOOGLE_ACCESS_TOKEN
-  if (env.TRIVET_AD_NETWORK?.trim() !== 'google' || !accountId.test(env.TRIVET_GOOGLE_CUSTOMER_ID ?? '') ||
-      !developer?.trim() || !access?.trim() || (login !== undefined && !accountId.test(login))) {
-    return {status:'no_source', reasons:['network_not_connected'], needs:[
-      'TRIVET_AD_NETWORK=google, TRIVET_GOOGLE_CUSTOMER_ID (10 digits)',
-      'TRIVET_GOOGLE_DEVELOPER_TOKEN and a current TRIVET_GOOGLE_ACCESS_TOKEN with adwords consent',
-      'TRIVET_GOOGLE_LOGIN_CUSTOMER_ID (10 digits) only for manager access',
-    ]}
-  }
-  if (account !== env.TRIVET_GOOGLE_CUSTOMER_ID) throw new ToolRefusal('forbidden', 'Account is not connected.')
-  const url = `https://googleads.googleapis.com/${version}/customers/${account}/googleAds:search`
+  const reporting = googleReporting(env,ctx,account)
+  if (!reporting) return missingGoogle
+  const {check, search:fetchPage, sensitive} = reporting
   const provisional = 'currentMonth' in request
   const source = {provider:'google', version, account, month:provisional ? null : request.month,
     ...(provisional ? {provisional:true} : {})}
   let phase = 'metadata', pages = 0
   try {
-    let admitted: string | undefined
-    const headers = {'Content-Type':'application/json', Authorization:'Bearer ' + access,
-      'developer-token':developer, ...(login ? {'login-customer-id':login} : {})}
-    async function check() {
-      const current = await campaignAuthority(ctx)
-      if (!current) throw new ReadFailure('authority_changed')
-      admitted ??= current
-      if (current !== admitted) throw new ReadFailure('authority_changed')
-    }
     async function search(query: string, pageToken?: string) {
-      await check()
-      const response = await fetch(url, {
-        method:'POST', redirect:'manual', signal:AbortSignal.timeout(15000),
-        headers,
-        body:JSON.stringify({query, searchSettings:{returnTotalResultsCount:true}, pageToken}),
-      })
-      if (response.status !== 200) throw new ReadFailure(response.status === 401 || response.status === 403 ? 'access_denied' : 'provider_error')
+      const response = await fetchPage(JSON.stringify({query, searchSettings:{returnTotalResultsCount:true}, pageToken}))
       const page = await response.json<Page>()
       if ('error' in page) throw new ReadFailure('provider_error')
       // Only an explicitly counted empty feed can establish that there were no observations.
@@ -115,7 +86,7 @@ export async function googleMonth(env: Bindings, ctx: ToolContext, account: stri
     }
     const metadata = await customer(`SELECT ${customerFields} FROM customer`)
     const {currencyCode:currency, timeZone} = metadata.customer
-    if (typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency) || typeof timeZone !== 'string' || !timeZone)
+    if (typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency) || typeof timeZone !== 'string' || !timeZone || sensitive(timeZone))
       throw new ReadFailure('invalid_metadata')
     const extracted = new Intl.DateTimeFormat('sv-SE', {timeZone, dateStyle:'short'}).format(new Date())
     if (!/^\d{4}-\d\d-\d\d$/.test(extracted)) throw new ReadFailure('invalid_calendar')
@@ -164,7 +135,7 @@ export async function googleMonth(env: Bindings, ctx: ToolContext, account: stri
       const campaign: Campaign = {id, status, costMicros:cost(row)}
       const {name} = row.campaign
       if (typeof name === 'string' && name.trim() && !/^(--|—|n\/a)$/i.test(name.trim()) &&
-          !name.includes('\0') && !name.includes(access.trim()) && !name.includes(developer.trim()) && !tokens.has(name)) campaign.name = name
+          !name.includes('\0') && !sensitive(name) && !tokens.has(name)) campaign.name = name
       else unavailable.name++
       for (const field of ['clicks','impressions'] as const) {
         const value = row.metrics[field]

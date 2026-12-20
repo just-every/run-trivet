@@ -6,7 +6,7 @@ import { NetworkFailure, type AdNetwork } from './network.ts'
 const direct: Record<string, string[]> = {
   google: [
     'an HTTP network for campaign management (TRIVET_AD_NETWORK=http)',
-    'for reporting only, use trivet.campaign.read with account and month. The owner supplies a developer token, OAuth access token, customer ID and optional manager ID in Worker bindings',
+    'for reporting only, use trivet.campaign.read with account and month. The owner supplies a developer token, offline OAuth configuration or a current access token, customer ID and optional manager ID in Worker bindings',
   ],
   meta: [
     'a Meta ad account with a payment method',

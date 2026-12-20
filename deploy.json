@@ -109,6 +109,21 @@
       "environment": "TRIVET_GOOGLE_ACCESS_TOKEN",
       "optional": true,
       "verifyStandIn": "synthetic-access"
+    },
+    {
+      "binding": "TRIVET_GOOGLE_CLIENT_ID",
+      "environment": "TRIVET_GOOGLE_CLIENT_ID",
+      "optional": true
+    },
+    {
+      "binding": "TRIVET_GOOGLE_CLIENT_SECRET",
+      "environment": "TRIVET_GOOGLE_CLIENT_SECRET",
+      "optional": true
+    },
+    {
+      "binding": "TRIVET_GOOGLE_REFRESH_TOKEN",
+      "environment": "TRIVET_GOOGLE_REFRESH_TOKEN",
+      "optional": true
     }
   ]
 }

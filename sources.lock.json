@@ -81,7 +81,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "d3629c075615c3825e86139948f7f68d1c42615ebe2ee12d2266509544304aba",
+      "sha256": "63bbe2c2fd43678ecb1f42c2f2005bf8a2fd1ddd099a53a0e6616afd0fde6784",
       "executable": false
     },
     "agent-surface.json": {
@@ -101,11 +101,11 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "43377bf0e4475ef57ef28dc82fdeec1c62a1ca99c16914523fcffd2c84300683",
+      "sha256": "0d2ec59cf9e28dac07e35f7096cda7f90fab406b2636c237b112c7f5674d33a0",
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "4e7a8e55c6a70d0b7476590e7c1877d647017fff9752c670986695d35e141ace",
+      "sha256": "b93b7301ff849b1b65e8ec697c3e4ece0a0322f04716d4c2aa470b4baac2a347",
       "executable": false
     },
     "deploy-site.json": {
@@ -113,11 +113,11 @@
       "executable": false
     },
     "deploy.json": {
-      "sha256": "57dd7a73f4ebc1ab4e31a78752d7c641faee432c2a13388287170cdd12eeaab0",
+      "sha256": "8501c32f6edf283cc94f7e8fb659301891a39d6e8b9f24319c3d47fba8e383f9",
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "a6622897aaa2e0888966fe0fe070702256362a1209e2a95a4ffe4169551dcc24",
+      "sha256": "6c17a83095bd89213fd64a7f6c04b2fc82058493a7d0438b5e32ea979e4f319d",
       "executable": false
     },
     "docs/budget.md": {
@@ -125,7 +125,7 @@
       "executable": false
     },
     "docs/campaigns.md": {
-      "sha256": "98f4e9d7f14048dc2782ce2c042939f30d829a54c043791c0658fdf5319b5a64",
+      "sha256": "72612bb219f4df907630a6aa7e5ca090d3b6a2849a5b4cdf5be7325b424bb1a6",
       "executable": false
     },
     "docs/change.md": {
@@ -164,6 +164,10 @@
       "sha256": "e8ae02c4d4a6b481924020a901bd70c47002caf0dcb5d33a6635c38857165a65",
       "executable": false
     },
+    "docs/google-reporting.md": {
+      "sha256": "1abb1b7439868a29fe14437ca3898c21dd6fe4d69772605dec42b277c2d8dcd8",
+      "executable": false
+    },
     "docs/move-in.md": {
       "sha256": "c6bfe8db5b6259d7d3d5b50dc752e3cc802ba48aa2ff7e6923002dbe0f1069a5",
       "executable": false
@@ -197,7 +201,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "540572ef629ad1dd91ac3fde0cb972ee7efb9b8528e6ab7e7ba66de408466237",
+      "sha256": "fe594b433a23876b3b913b1a43b82e14c02cbf3a7f1ae3d7ecc3efd0e7c2a7b6",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -317,11 +321,11 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "7f9fcaf9c2d1a8fd6fe77e6b62a589442c7ef201825a039a7faa4087aa329406",
+      "sha256": "7f6155c903c44256a6896be4034657e3725cc90fbb10d7232f36d7b46217090f",
       "executable": false
     },
     "packaging.json": {
-      "sha256": "3fc4a71193a911b7c8afba890b836821f74ec64cd202c84aa80edbb9f8121e4f",
+      "sha256": "0a658e295c0e515abf96e5b95e9a25f909ebe068253863fb9c6f2a9205ee6388",
       "executable": false
     },
     "pnpm-lock.yaml": {
@@ -461,7 +465,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "a66fd8782d5f9793890b2cc72ef3b1245ccb79a853cbb236a87dd021a216a871",
+      "sha256": "0106b45c1ead23f0a9bf2d3a582137c9b82ea631eebcfcabd952b6f2efc208bf",
       "executable": false
     },
     "rer-project.json": {
@@ -645,11 +649,11 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "b694a49ecfe5cc7d0734f3e71ae9edef3762684d4a001005853b92cfd88df44b",
+      "sha256": "a9dfd54d5e32b1b26dcb8a970967e54ce758bd1a186412ce703b741b087da76c",
       "executable": false
     },
     "src/auth.server.ts": {
-      "sha256": "c9ea94d40df4f76d5992b4ee151cbf7c9b2873d406c7688082252749a4c82127",
+      "sha256": "6450bad18d131ba08492d920df6e5e3eed72aa6bfdfce233c90364c3b5f53433",
       "executable": false
     },
     "src/base/actor.ts": {
@@ -2192,12 +2196,16 @@
       "sha256": "2397cc0f5d6ae35cfe13d7a599af4c14acce42506bb463ae80a0684601f0eaf8",
       "executable": false
     },
+    "src/trivet/adbuy/google-access.ts": {
+      "sha256": "76f78bc6422f7fdc475d9d94c4e614a744e3369ae784dba0f5fe956968e9328c",
+      "executable": false
+    },
     "src/trivet/adbuy/google-daily.ts": {
       "sha256": "5550c68982ee0ade44e501e3131f00fbec6d6156680adbcf1bda23fd40db6588",
       "executable": false
     },
     "src/trivet/adbuy/google.ts": {
-      "sha256": "54e086561b85b1055884d2185ff199e5899667321797160b06c3defeb3b715b9",
+      "sha256": "9bb6a40adb4c051ec045369d173d1e8c5c43ef6c2e4a564ae7bec69745c3ebc8",
       "executable": false
     },
     "src/trivet/adbuy/http.ts": {
@@ -2209,7 +2217,7 @@
       "executable": false
     },
     "src/trivet/adbuy/providers.ts": {
-      "sha256": "87a9ac597df016a91996345d9ea2c916c1be7851d749b3b9746666915c42ac07",
+      "sha256": "93730f9bf112ad46727490a841c4bdef7319f94da6b8e978fd92129191f6b83b",
       "executable": false
     },
     "src/trivet/adbuy/review.ts": {
@@ -2229,7 +2237,7 @@
       "executable": false
     },
     "src/trivet/adbuy/tools.ts": {
-      "sha256": "85b9de8472d317bb7684af72289ef2e45f8aaf6648c50b7e48ba12ef1a434fab",
+      "sha256": "2a507b34cf8a4aaaef757bf804d2d6bb5712d83c89f4de49f5cd4676b625f1a8",
       "executable": false
     },
     "src/trivet/agent.ts": {
@@ -2605,7 +2613,7 @@
       "executable": false
     },
     "tests/campaign-worker.mjs": {
-      "sha256": "1ec97c4e932376fed9fbd1bd8e3483852af043bf55cde869d18443ddd4cabd17",
+      "sha256": "4f8c84cfcd6a9b29bb44ebd074f2a057241950ca01b5f8b89bb4ffd046681584",
       "executable": false
     },
     "tests/campaign-worker.test.mjs": {
@@ -2630,6 +2638,22 @@
     },
     "tests/evidence.test.mjs": {
       "sha256": "f138b1f7cdac51a1ce4a191429544a9e7891096f9d791a08f188badcc4f4f6fd",
+      "executable": false
+    },
+    "tests/google-authority.test.mjs": {
+      "sha256": "1de93938960be0097488fbeeacc5c6fa7ca754d50cc104088c278c561374eb73",
+      "executable": false
+    },
+    "tests/google-renew.test.mjs": {
+      "sha256": "42cf440f5a6424461b51bfef86275a70bc8ec9ded35a59c5d7b59f2de15e3b98",
+      "executable": false
+    },
+    "tests/google-reporting.mjs": {
+      "sha256": "231df6e1fa2f1601ecf843b65b5df2f21559843e4acdf6dc06ade6a5488b75ea",
+      "executable": false
+    },
+    "tests/google-reversal.mjs": {
+      "sha256": "819133c9b6d8dea64c12ded015178266f2ff7f81acf7ac8baa10df4532dd36da",
       "executable": false
     },
     "tests/google-spend.test.mjs": {
@@ -2661,7 +2685,7 @@
       "executable": false
     },
     "tests/paired.mjs": {
-      "sha256": "cf5c100fdb01537488aad16d4d36345280a4564154a7c0a250a259eb0eb306e0",
+      "sha256": "611cd3f617433c0c2842683ad4e1d4863613af78ee7b3f0f8d0e36a1bae4b4de",
       "executable": false
     },
     "tests/recovery.test.mjs": {

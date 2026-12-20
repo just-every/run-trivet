@@ -1,7 +1,7 @@
 {
-  "version": "0.1.21",
-  "previousVersion": "0.1.20",
-  "publicReleaseNotes": "Find pending campaign operations without a purchase key. Page through retained evidence with trivet.campaign.read and cursor \"pending\", then read each local ID separately to reconcile with the broker.",
+  "version": "0.1.22",
+  "previousVersion": "0.1.21",
+  "publicReleaseNotes": "Google Ads reports can renew access under the operator’s existing offline consent. Use trivet.campaign.read for closed or current months without replacing an hourly bearer. Current access-token installations keep their existing mode.",
   "migrations": [
     "0001_owner.sql",
     "0002_outbox.sql",
@@ -32,5 +32,5 @@
     "0027_campaigns.sql"
   ],
   "breaking": false,
-  "agentUpdateInstructions": "No migration or new grant is needed. Preserve the full commitment and never repeat a purchase to recover a reply. Before returning to v0.1.20, reconcile outstanding effects, verify paused or stopped delivery, drain calls and pause agents. Restore Worker and assets together on unchanged stores and bindings. The older Worker refuses pending cursors. Follow docs/campaigns.md for return checks."
+  "agentUpdateInstructions": "No migration or new agent grant is needed. Configure one OAuth mode as described in docs/google-reporting.md. Before reversal reconcile pending effects, verify delivery, drain calls and pause agents. Restore the v0.1.21 Worker and assets together on unchanged stores. Keep refresh-only reporting suspended on that version. Preserve private settings, withdrawals and Stop. Never replay campaign writes."
 }

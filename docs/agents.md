@@ -19,6 +19,24 @@ A proposed limit on **new** spend can be zero while past spend and ad use remain
 
 After an uncertain save, read with `saveKey` equal to the original key under the same agent and sponsor. If committed, verify the saved contents. Otherwise preserve the key and arguments and investigate any unfinished call. Reusing a key with different arguments conflicts. A draft gives no permission to buy, launch or change advertising.
 
+## Check two reporting windows
+
+Use the same delegated agent and active owner or administrator sponsor. Call `tools/list` on `/mcp` and confirm `trivet.campaign.read` with `campaigns:read`. The operator handles [Google setup](google-reporting.md). Discovery exposes no connection values and makes no Google call. Respect sensitive-data policy, approvals and review. Never request or pass credentials.
+
+In the [synthetic example](../tests/google-renew.test.mjs), use `tools/call` with these parameters on successive visits, including after the first bearer expires.
+
+```json
+{"name":"trivet.campaign.read","arguments":{"account":"1234567890","month":"2024-02"}}
+```
+
+```json
+{"name":"trivet.campaign.read","arguments":{"account":"1234567890","month":"2024-03"}}
+```
+
+Both months are complete in UTC. Campaign 71 accounts for all 7,200,000 then 5,300,000 USD micros, down USD 1.90. Check customer, month, currency, zone, extraction time, coverage and independent control each time. This difference alone cannot establish better returns. Under separate decision authority, [compare February](#compare-a-closed-month) with the USD 30 receipt, record Retain and reopen the saved ID. The [retained Worker test](../tests/google-reversal.mjs) recovers it by original record key after losing the receipt.
+
+For a missing **report** reply, read the same window again under current policy. Keep the new observation time. On `read_failed` report the phase and reason, follow [failure handling](google-reporting.md#google-contract-and-failure-handling) and leave the amount unknown. Never replay a campaign write. Follow [reversal and return](google-reporting.md#reverse-and-return-with-v0122) before switching builds.
+
 ## Check this month's Google Ads spend
 
 With existing `campaigns:read` access, call `trivet.campaign.read` with only

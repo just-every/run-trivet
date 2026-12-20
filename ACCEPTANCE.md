@@ -48,8 +48,8 @@ Core · target · **partial**
 2. For history only available monthly, the operator can see the source month, missing dates and dimensions. Reimporting an amended export shows which source values changed. A provider timeout resumes at the last completed page without dropping or duplicating a row.
 3. On an account with all campaigns paused or removed, the report is usable from a file with no live credentials. An import produces no provider mutation or scheduled launch.
 
-**Evidence.** `tests/history.test.mjs`
-**Gap.** Live reporting transport remains to be connected.
+**Evidence.** `tests/history.test.mjs`, `tests/google-spend.test.mjs` and `tests/google-renew.test.mjs`
+**Gap.** Google Ads reporting supports offline OAuth renewal. Live account verification, ad group history and durable page recovery remain open.
 
 #### ADS-EVIDENCE-001 — Match qualified leads and net receipts
 

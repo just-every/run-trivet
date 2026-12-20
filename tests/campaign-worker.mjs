@@ -17,7 +17,7 @@ import { paired, person } from './paired.mjs'
 import config from '../dist/server/wrangler.json' with {type:'json'}
 const require = createRequire(resolve('package.json'))
 export const { Request, Response, Miniflare, convertV4MiniflareOptions } = createRequire(require.resolve('wrangler'))('miniflare')
-export async function campaignWorker(t, edge, instant, broker = false) {
+export async function campaignWorker(t, edge, instant, broker = false, reporting = {}) {
   const keys = await ownerKeys(process.cwd(),{},person)
   const claim = setup.steps.find(s=>s.type==='owner-claim')
   const bindings = ownerBindings(keys,{claim,native:{},email:person.email})
@@ -26,7 +26,7 @@ export async function campaignWorker(t, edge, instant, broker = false) {
     const files = [config.main,...readdirSync(resolve(server,'assets')).filter(s=>s.endsWith('.js')).map(s=>'assets/'+s)]
     return files.map(path=>({type:'ESModule',path:resolve(server,path)}))
   }
-  const google = Object.fromEntries(deploy.secrets.filter(s=>s.binding.startsWith('TRIVET_GOOGLE_'))
+  const google = Object.fromEntries(deploy.secrets.filter(s=>s.binding.startsWith('TRIVET_GOOGLE_') && s.verifyStandIn)
     .map(s=>[s.binding,s.verifyStandIn]))
   const modules = workerModules('dist/server')
   // Fix the isolate's calendar for boundary tests. Keep Date.now() on the same
@@ -50,7 +50,8 @@ export async function campaignWorker(t, edge, instant, broker = false) {
     d1Databases:['DB'], bindings:{...bindings,AUTH_ORIGIN:origin,SESSION_SECRET,
       INSTALLATION_KEY:installationKey,...(!edge ? {} : broker ? {
         TRIVET_AD_NETWORK:'http',TRIVET_AD_NETWORK_URL:'https://broker.invalid',TRIVET_AD_NETWORK_TOKEN:brokerToken,
-      } : {TRIVET_AD_NETWORK:'google',...google})},
+      } : {TRIVET_AD_NETWORK:'google',...(reporting.bindings ?? google)})},
+    handleStructuredLogs:reporting.handleStructuredLogs,
     outboundService:edge ?? (()=>{ outbound++; throw Error('Unexpected outbound request') }),
   })
   let worker = new Miniflare(options())
@@ -90,5 +91,5 @@ export async function campaignWorker(t, edge, instant, broker = false) {
     const record = await store.issue({operatorId:id,expectedVersion:version,kind:'native',session,now:Date.now()})
     return client(sessions.completed(session,record,'/agents').cookie.split(';')[0])
   }
-  return {call,policy,rpc,credential,restart,owner:client(cookie),database,operator,unsigned:client('')}
+  return {call,policy,rpc,credential,restart,stop:()=>bind(true),owner:client(cookie),database,operator,unsigned:client('')}
 }

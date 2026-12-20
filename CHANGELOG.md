@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.22 · 2026-12-20
+
+Google Ads reports can renew access under the operator’s existing offline consent. Use trivet.campaign.read for closed or current months without replacing an hourly bearer. Current access-token installations keep their existing mode.
+
+No migration or new agent grant is needed. Configure one OAuth mode as described in docs/google-reporting.md. Before reversal reconcile pending effects, verify delivery, drain calls and pause agents. Restore the v0.1.21 Worker and assets together on unchanged stores. Keep refresh-only reporting suspended on that version. Preserve private settings, withdrawals and Stop. Never replay campaign writes.
+
 ## 0.1.21 · 2026-12-20
 
 Find pending campaign operations without a purchase key. Page through retained evidence with trivet.campaign.read and cursor "pending", then read each local ID separately to reconcile with the broker.

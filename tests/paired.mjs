@@ -16,11 +16,11 @@ export function paired(request, origin, keys) {
   const post = (path,body,headers={}) => request(new Request(origin+path,{
     method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(body),
   }))
-  async function bind() {
+  async function bind(detached=false) {
     const iat = seconds()
     const settings = await signJws(pair.privateKey,kid,'rer-business-settings+jwt',{
       v:1,iss:issuer,aud:origin,sub:installationId,business,email:person.email,owner_id:person.sub,
-      jti:crypto.randomUUID(),iat,exp:iat+300,rev:1,values:{},logo:null,team:null,
+      jti:crypto.randomUUID(),iat,exp:iat+300,rev:detached?2:1,values:{},logo:null,team:null,...(detached?{detached}:{}),
     })
     assert.equal((await post('/api/rer/business-settings',{settings})).status,200)
   }

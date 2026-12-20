@@ -15,17 +15,7 @@ Only HTTP supports campaign management. Direct Google reporting is separate. The
 
 An owner can connect **one client account** for reporting. This gives existing authorised `campaigns:read` agents access to account-wide spend, including campaigns created outside Trivet. Review those grants first. Choose the Google mode on an installation that does not need the HTTP network at the same time. Leave HTTP installations unchanged to keep buying and reading managed campaigns.
 
-For an owner-run installation using `deploy.json`, set these Worker bindings privately via a mode-0600 `--env-file`. Managed packaging does not declare these optional bindings. Never put values in tool arguments, chat, browser code, reports, logs or Git.
-
-| Binding | Owner supplies |
-| --- | --- |
-| `TRIVET_AD_NETWORK` | `google` |
-| `TRIVET_GOOGLE_CUSTOMER_ID` | Ten digits without hyphens for the client whose spend is authorised |
-| `TRIVET_GOOGLE_LOGIN_CUSTOMER_ID` | Only for access through a manager, its ten-digit ID without hyphens |
-| `TRIVET_GOOGLE_DEVELOPER_TOKEN` | Google Ads API developer token approved for reporting against the target account |
-| `TRIVET_GOOGLE_ACCESS_TOKEN` | Current OAuth 2.0 access token from an owner-controlled Google Ads API project with https://www.googleapis.com/auth/adwords consent and access to that client. Use a Google Ads user with read-only account access. |
-
-The owner handles Google sign-in, consent and renewal outside Trivet. Rotate the access token before expiry. Trivet accepts no refresh token or client secret. Revoke the grant at Google and remove the bindings to disconnect. Withdraw the agent's grant or use Pause to stop its access. An in-flight request may already have reached Google. Trivet rechecks authority before continuing and before returning a comparison.
+Follow [Google reporting setup and recovery](google-reporting.md) for the managed secret names, operator consent, refresh contract and v0.1.22 reversal. The owner can configure offline OAuth renewal or continue to supply a current access token. The agent never supplies credentials. The Worker checks authority before renewing, before each Search and before returning a report.
 
 Call `trivet.campaign.read` over `/mcp` with `campaigns:read` and only `{"account":"1234567890","month":"2024-02"}` (example). The account must match the binding. The Worker reads customer currency and time zone, checks that the month has ended locally, then queries customer cost and campaign cost separately for that same `segments.month`. No UTC window or file is needed. Campaign status is current at retrieval. The query includes enabled, paused and removed campaigns across channels. Results are monthly, with a local extraction date and UTC observation time.
 
