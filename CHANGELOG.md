@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.28 · 2026-12-21
+
+Trivet checks the original policy limits on owner saves and signed delivery. The editor preserves the entered JSON. A lossy number or duplicate field leaves the previous policy in force.
+
+Reload open editors. Older clients can lose digits before delivery. Hold affected approvals, actions and paid reads. Isolate reads and writes externally through Stop, undo and return. Reconcile original inputs and units without conversion or reissue. Keep rer 0.2.262 and migrations through 0030. Follow docs/policy-limits.md.
+
 ## 0.1.27 · 2026-12-21
 
 Trivet checks that Business settings and policy belong to the same installation. Approved reads require both the original authority and the current caller through the final local check. A matching completed mutation can return its receipt without a second charge or action.

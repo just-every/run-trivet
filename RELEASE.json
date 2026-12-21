@@ -1,7 +1,7 @@
 {
-  "version": "0.1.27",
-  "previousVersion": "0.1.26",
-  "publicReleaseNotes": "Trivet checks that Business settings and policy belong to the same installation. Approved reads require both the original authority and the current caller through the final local check. A matching completed mutation can return its receipt without a second charge or action.",
+  "version": "0.1.28",
+  "previousVersion": "0.1.27",
+  "publicReleaseNotes": "Trivet checks the original policy limits on owner saves and signed delivery. The editor preserves the entered JSON. A lossy number or duplicate field leaves the previous policy in force.",
   "migrations": [
     "0001_owner.sql",
     "0002_outbox.sql",
@@ -35,5 +35,5 @@
     "0030_google_pauses.sql"
   ],
   "breaking": false,
-  "agentUpdateInstructions": "Deliver matching signed settings before policy. Isolate reads and drain calls before switching. Keep affected traffic private even under Stop and during undo. Retain migrations through 0030 and rer 0.2.262. Follow docs/read-authority.md."
+  "agentUpdateInstructions": "Reload open editors. Older clients can lose digits before delivery. Hold affected approvals, actions and paid reads. Isolate reads and writes externally through Stop, undo and return. Reconcile original inputs and units without conversion or reissue. Keep rer 0.2.262 and migrations through 0030. Follow docs/policy-limits.md."
 }
