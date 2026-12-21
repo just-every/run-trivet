@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { accessToken, autonomousPolicy, policyEnvelope, seconds, signJws } from '../node_modules/@runeditrun/rer/modules/agent-door/conformance/crypto.mjs'
 import surface from '../agent-surface.json' with {type:'json'}
@@ -34,6 +35,24 @@ export function paired(request, origin, keys) {
     assert.equal((await post('/api/rer/agent-policy',{policy})).status,200)
     Object.assign(context,{seq:payload.seq,revision:payload.revision})
   }
+  // Sign the revision for the decoded integer, but preserve every original
+  // digit and escaped member in the separately authenticated delivery.
+  async function deliverSource(source,{duplicateWrapper=false}={}) {
+    const {payload} = await policyEnvelope(context,JSON.parse(source))
+    const encode = text => Buffer.from(text).toString('base64url')
+    const header = JSON.stringify({alg:'ES256',typ:'rer-agent-policy+jwt',kid})
+    const claims = JSON.stringify({...payload,document:null}).replace('"document":null',()=>'"document":'+source)
+    const input = encode(header)+'.'+encode(claims)
+    const signature = await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},pair.privateKey,Buffer.from(input))
+    const compact = input+'.'+encode(signature)
+    const path = '/api/rer/agent-policy'
+    const response = duplicateWrapper ? await request(new Request(origin+path,{
+      method:'POST',headers:{'content-type':'application/json'},
+      body:'{"polic\\u0079":null,"policy":'+JSON.stringify(compact)+'}',
+    })) : await post(path,{policy:compact})
+    if (response.ok) Object.assign(context,{seq:payload.seq,revision:payload.revision})
+    return {response,digest:createHash('sha256').update(compact).digest('hex')}
+  }
   // Keep the same signed credential across requests, role changes and Worker restarts.
   async function credential(scope,sponsor=person,agentId=context.agentId,lifetime=300,audience=origin) {
     const jti = crypto.randomUUID(), exp = seconds()+lifetime
@@ -62,6 +81,6 @@ export function paired(request, origin, keys) {
     try { words = JSON.parse(response.content[0].text) } catch {}
     return {...words,...refusal}
   }
-  return {bind,policy,rpc,call,credential,wrongBusiness,
+  return {bind,policy,deliverSource,rpc,call,credential,wrongBusiness,
     freshConsent() { context.consent=crypto.randomUUID() }}
 }

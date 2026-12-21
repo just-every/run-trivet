@@ -78,9 +78,16 @@ export async function campaignWorker(t, edge, instant, broker = false, reporting
   assert.equal(claimed.status,303)
   const agent = paired(send,origin,keys)
   const {bind,policy} = agent
-  await bind()
-  await baseline?.beforePolicy?.(agent,db)
-  await policy()
+  if (baseline?.local) {
+    // Keep the claimed native session, then run as a standalone installation.
+    for (const name of Object.keys(bindings))
+      if (name.startsWith('RER_OWNER_CLAIM_') || name==='RER_BUSINESS_TRUST') delete bindings[name]
+    await restart()
+  } else {
+    await bind()
+    await baseline?.beforePolicy?.(agent,db)
+    await policy()
+  }
   // Deliver a valid newer settings document under another synthetic installation,
   // then remount the original configuration over the same persistent database.
   async function mismatchedSettings() {
@@ -104,5 +111,12 @@ export async function campaignWorker(t, edge, instant, broker = false, reporting
     const record = await store.issue({operatorId:id,expectedVersion:version,kind:'native',session,now:Date.now()})
     return client(sessions.completed(session,record,'/agents').cookie.split(';')[0])
   }
-  return {...agent,mismatchedSettings,restart,stop:()=>bind(true),owner:client(cookie),database,operator,unsigned:client('')}
+  return {...agent,origin,mismatchedSettings,restart,stop:()=>bind(true),owner:client(cookie),database,operator,unsigned:client('')}
+}
+
+export async function policySnapshot(database) {
+  const db = await database()
+  const tables = ['agent_door_state','agent_door_events','agent_door_approvals','agent_door_reviews',
+    'agent_door_access_revocations','agent_door_usage','agent_door_audit','agent_door_calls','trivet_budget_drafts','bs_settings']
+  return JSON.stringify((await db.batch(tables.map(table=>db.prepare('SELECT * FROM '+table+' ORDER BY rowid')))).map(r=>r.results))
 }
