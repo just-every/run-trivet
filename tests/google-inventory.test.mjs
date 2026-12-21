@@ -40,6 +40,18 @@ test('from one client to exact inspection under separate authority',async t=>{
   assert.deepEqual(edge.calls,['metadata','inventory','inventory2','daily','daily2','inspect'])
 })
 
+test('Cloud project reporting without a legacy developer token still needs delegated access',async t=>{
+  const {edge,read,call}=await inventory(t,undefined,true,false)
+  const pair={account:args.account,campaignId:'71'}
+  assert.equal((await read('campaigns:read')).code,'insufficient_scope')
+  assert.equal((await call('google:inspect','campaign.google_state',pair)).code,'network_not_connected')
+  assert.deepEqual(edge.calls,[])
+  const report=await read()
+  assert.equal(report.status,'complete')
+  assert.equal(report.campaigns[0].interval.costMicros,'7200003')
+  assert.deepEqual(edge.calls,['exchange','metadata','inventory','inventory2','daily','daily2'])
+})
+
 test('empty feed, exact int64, absent rows and conflicting or stale pages',async t=>{
   const {read,edge}=await inventory(t)
   edge.first=9007199254740993n

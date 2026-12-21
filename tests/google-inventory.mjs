@@ -15,12 +15,12 @@ const queries={
   inspect:'SELECT customer.resource_name, customer.id, customer.status, '+fields+' FROM campaign WHERE campaign.id = 71',
 }
 
-export async function inventory(t,baseline,offline=false) {
+export async function inventory(t,baseline,offline=false,legacyHeader=true) {
   const access=crypto.randomUUID(), developer=crypto.randomUUID(), login='1112223333', pause=crypto.randomUUID()
   const grant={TRIVET_GOOGLE_CLIENT_ID:crypto.randomUUID(),TRIVET_GOOGLE_CLIENT_SECRET:crypto.randomUUID(),TRIVET_GOOGLE_REFRESH_TOKEN:crypto.randomUUID()}
   const bindings={TRIVET_GOOGLE_CUSTOMER_ID:args.account,TRIVET_GOOGLE_LOGIN_CUSTOMER_ID:login,
     TRIVET_GOOGLE_PAUSE_CUSTOMER_ID:args.account,TRIVET_GOOGLE_PAUSE_ACCESS_TOKEN:pause,
-    TRIVET_GOOGLE_DEVELOPER_TOKEN:developer,...(offline ? grant : {TRIVET_GOOGLE_ACCESS_TOKEN:access})}
+    ...(legacyHeader ? {TRIVET_GOOGLE_DEVELOPER_TOKEN:developer} : {}),...(offline ? grant : {TRIVET_GOOGLE_ACCESS_TOKEN:access})}
   const edge={calls:[],first:7200001n,hook:null,access}
   const errors=[], logs=[]
   const clean=value=>assert.ok(![access,developer,pause,login,...Object.values(grant),'next-inventory','next-daily']
@@ -35,7 +35,7 @@ export async function inventory(t,baseline,offline=false) {
     const kind=Object.keys(queries).find(k=>queries[k]===body.query)
     if (!kind || request.method!=='POST' || request.url!=='https://googleads.googleapis.com/v26/'+customer.resourceName+'/googleAds:search' ||
         request.headers.get('authorization')!=='Bearer '+(kind==='inspect'?pause:access) ||
-        request.headers.get('developer-token')!==developer || request.headers.get('login-customer-id')!==login ||
+        request.headers.get('developer-token')!== (legacyHeader ? developer : null) || request.headers.get('login-customer-id')!==login ||
         body.searchSettings?.returnTotalResultsCount!==true || 'pageSize' in body ||
         body.pageToken!==undefined && body.pageToken!=='next-'+kind) {
       errors.push('unexpected request')

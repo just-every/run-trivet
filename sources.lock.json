@@ -165,7 +165,7 @@
       "executable": false
     },
     "docs/google-inventory.md": {
-      "sha256": "14ee1b8ff8cd8f7ca2f4116f7d6359f690c6bcd4e240425dba9988a3977030d9",
+      "sha256": "5e784e3fac4de696a7b846a4e954378e97131d4193711f56bb9413b9eea48487",
       "executable": false
     },
     "docs/google-pause.md": {
@@ -2241,7 +2241,7 @@
       "executable": false
     },
     "src/trivet/adbuy/google-access.ts": {
-      "sha256": "83e4cf18d8d5681e721c329e42617fb0be4a6a219c280b5240158ef177903785",
+      "sha256": "b05128b4f50a376856c7320f20015bd2b8814d93edf7cb12df61d93369792650",
       "executable": false
     },
     "src/trivet/adbuy/google-daily.ts": {
@@ -2705,11 +2705,11 @@
       "executable": false
     },
     "tests/google-inventory.mjs": {
-      "sha256": "e581b8ecf36fdb47231310efd9d8ef9422d4bfbdc8b422f7746dbca83d0fa65a",
+      "sha256": "7b959de809c11c2f6577f37bd81e6fe17ecaec549627ab9b47b1256053bb7b4a",
       "executable": false
     },
     "tests/google-inventory.test.mjs": {
-      "sha256": "d863ffddb23f9e94640e13e874f5206c8f15b870d5338c98a17cd081a00fbfc9",
+      "sha256": "212c7d0842045e8d001f802aad76ab5e220b0d1c49ffb09f90b1bcf469e0483a",
       "executable": false
     },
     "tests/google-pause-return.mjs": {

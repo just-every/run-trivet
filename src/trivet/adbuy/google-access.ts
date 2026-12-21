@@ -61,7 +61,7 @@ export function googleReporting(env: Bindings, ctx: ToolContext, account: string
   const pause = inventoryGuard ? env.TRIVET_GOOGLE_PAUSE_ACCESS_TOKEN?.trim() : undefined
   if (pause && pause === access?.trim()) return null
   if (!accountId.test(env.TRIVET_GOOGLE_CUSTOMER_ID ?? '') ||
-      !developer?.trim() || (login !== undefined && !accountId.test(login))) return null
+      (!inventoryGuard && !developer?.trim()) || (login !== undefined && !accountId.test(login))) return null
   let grant: Grant | undefined
   if (client_id !== undefined || client_secret !== undefined || refresh_token !== undefined) {
     if (access !== undefined || !client_id?.trim() || !client_secret?.trim() || !refresh_token?.trim()) return null
@@ -70,7 +70,8 @@ export function googleReporting(env: Bindings, ctx: ToolContext, account: string
   if (account !== env.TRIVET_GOOGLE_CUSTOMER_ID) throw new ToolRefusal('forbidden', 'Account is not connected.')
 
   const url = `https://googleads.googleapis.com/${version}/customers/${account}/googleAds:search`
-  const headers = {'Content-Type':'application/json', 'developer-token':developer,
+  const headers = {'Content-Type':'application/json',
+    ...(developer?.trim() ? {'developer-token':developer} : {}),
     ...(login ? {'login-customer-id':login} : {})}
   const secrets = [developer, login, access, client_id, client_secret, refresh_token, pause]
     .filter((value): value is string => !!value)
