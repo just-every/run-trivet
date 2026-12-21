@@ -81,7 +81,7 @@ test('an agent buys, changes, reads back and stops paid campaigns under the owne
     body:JSON.stringify({token:claimToken,displayName:'Lee',returnTo:'/app'})}),env())
   assert.equal(claimed.status,303)
   const cookie = claimed.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ')
-  const handle = req => new URL(req.url).pathname==='/api/rer/business-settings' ? business(env()).handle(req) : agentDoor(env()).handle(req)
+  const handle = req => new URL(req.url).pathname==='/api/rer/business-settings' ? business(env()).handle(req) : agentDoor(env(),[],req).handle(req)
   const {call,policy,bind} = paired(handle,origin,keys)
   await bind()
   await policy()
@@ -128,7 +128,7 @@ test('an agent buys, changes, reads back and stops paid campaigns under the owne
   const held = await call('campaigns:write','campaign.apply',launchArgs)
   assert.equal(held.code,'approval_required')
   assert.equal(network.count(),1)
-  const owner = (url,init={}) => agentDoor(env()).handle(new Request(origin+url,{...init,headers:{cookie,origin,'content-type':'application/json'}}))
+  const owner = (url,init={}) => handle(new Request(origin+url,{...init,headers:{cookie,origin,'content-type':'application/json'}}))
   const approve = async (approvalId,value) => {
     const {approval} = await (await owner('/agents/api/approvals/'+approvalId)).json()
     assert.deepEqual(approval.summary.amount,{value,currency:'USD'})

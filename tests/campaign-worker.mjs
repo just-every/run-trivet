@@ -76,9 +76,22 @@ export async function campaignWorker(t, edge, instant, broker = false, reporting
     headers:{origin,'cf-connecting-ip':'192.0.2.4',host:new URL(origin).host,'content-type':'application/json'},
     body:JSON.stringify({token:claimToken,displayName:'Lee',returnTo:'/app'})}))
   assert.equal(claimed.status,303)
-  const {call,policy,bind,rpc,credential} = paired(send,origin,keys)
+  const agent = paired(send,origin,keys)
+  const {bind,policy} = agent
   await bind()
+  await baseline?.beforePolicy?.(agent,db)
   await policy()
+  // Deliver a valid newer settings document under another synthetic installation,
+  // then remount the original configuration over the same persistent database.
+  async function mismatchedSettings() {
+    const trust=bindings.RER_BUSINESS_TRUST
+    const subject=crypto.randomUUID()
+    bindings.RER_BUSINESS_TRUST=JSON.stringify({...JSON.parse(trust),subject})
+    await restart()
+    await bind(false,subject)
+    bindings.RER_BUSINESS_TRUST=trust
+    await restart()
+  }
   const cookie = claimed.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ')
   const client = cookie => (path,init={}) => send(new Request(origin+path,{...init,headers:{cookie,origin,'content-type':'application/json'}}))
   // Issue a separate native session for a synthetic operator without sending mail.
@@ -91,5 +104,5 @@ export async function campaignWorker(t, edge, instant, broker = false, reporting
     const record = await store.issue({operatorId:id,expectedVersion:version,kind:'native',session,now:Date.now()})
     return client(sessions.completed(session,record,'/agents').cookie.split(';')[0])
   }
-  return {call,policy,rpc,credential,restart,stop:()=>bind(true),owner:client(cookie),database,operator,unsigned:client('')}
+  return {...agent,mismatchedSettings,restart,stop:()=>bind(true),owner:client(cookie),database,operator,unsigned:client('')}
 }

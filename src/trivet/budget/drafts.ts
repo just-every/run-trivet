@@ -1,3 +1,4 @@
+import { runningPair } from '../../modules/agent-door/pairing.ts'
 import { prepareBearerWrite, ToolRefusal, type ToolContext } from '../../modules/agent-door/index.ts'
 import { retire } from '../../modules/agent-door/retired-refs.ts'
 import type { Proposal } from './proposal.ts'
@@ -60,7 +61,7 @@ export async function saveDraft(ctx: ToolContext, proposal: Proposal, previousId
         AND EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND status='active' AND role IN ('owner','admin'))
         AND NOT EXISTS(SELECT 1 FROM agent_door_state WHERE id=1
           AND (local_paused=1 OR json_extract(envelope,'$.paused')=1))
-        AND (? IS NULL OR EXISTS(SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=0))
+        AND (? IS NULL OR ${runningPair})
         AND NOT EXISTS(SELECT 1 FROM trivet_budget_drafts WHERE id=? OR previous_id=?) AND`,
       id,previousId,recorded,actor.label,person.id,data,previousId,previousId,proposal.month,person.id,ctx.consent ?? null,id,previousId)
   const publish = db.prepare(`INSERT INTO agent_door_events(id,uri,event) SELECT ?,?,${event.sql}

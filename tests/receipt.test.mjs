@@ -32,7 +32,7 @@ async function review(owner,id,action) {
 
 test('only a successful collection returns the original monthly receipt and evidence',async t=>{
   const {credential,owner,database,policy,restart,call,stop} = await campaignWorker(t)
-  const client = await credential('decisions:write')
+  let client = await credential('decisions:write')
   const record = async args => (await client('tools/call',{name:'trivet.decision.record',arguments:args})).json()
   const malformed = await record({...month,idempotency_key:'malformed',historyCsv:month.historyCsv+'\n"private'})
   withheld(malformed,'invalid_arguments')
@@ -72,6 +72,13 @@ test('only a successful collection returns the original monthly receipt and evid
   assert.equal(approvals.length,4)
   assert.doesNotMatch(JSON.stringify(events),privateValues)
   for (const event of approvals) assert.deepEqual(event.classes,[{class:'sensitive'}])
+  await client.retire()
+  withheld(await record(a),'unauthenticated')
+  client = await credential('decisions:write')
+  const collected = (await record(a)).result
+  assert.deepEqual(collected.structuredContent,saved.result)
+  assert.deepEqual(collected._meta[receipt],result._meta[receipt])
+  assert.deepEqual(await evidence(),prior)
   await policy(false,blocked)
   withheld(await record(a),'policy_blocked')
   await policy(true)

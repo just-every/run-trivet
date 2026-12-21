@@ -215,13 +215,19 @@ test('the daily money ceiling is rechecked at execution and lost purchases keep 
   const denied = await decide(later)
   assert.deepEqual([denied.state,denied.code],['refused','approval_evidence_changed'])
   assert.equal((await apply(create('another'))).code,'policy_blocked')
-  // Admission checks today's ceiling before returning even a saved result.
+  // The matching receipt counts its own charge once. A new revision cannot
+  // use that exception, even with the same document and original key.
+  const collected = await raw(create('only'))
+  assert.equal(receipt(collected).approval_id,first.id)
+  assert.equal(collected.structuredContent.state,'unknown')
+  assert.equal(writes.length,1)
+  await policy(false,ceiling)
   const blocked = await raw(create('only'))
   assert.equal(blocked._meta['com.runeditrun/error'].code,'policy_blocked')
   assert.equal(receipt(blocked),undefined)
   assert.equal(blocked.structuredContent,undefined)
   const refusal = JSON.parse(blocked.content[0].text)
-  assert.deepEqual([refusal.message,refusal.next],[firstBlock.message,firstBlock.next])
+  assert.deepEqual([refusal.message,refusal.next],[firstBlock.message.replace('revision 2','revision 3'),firstBlock.next])
   assert.match(await (await owner('/agents')).text(),/Company policy blocked this call\. Check any earlier request separately/)
   assert.deepEqual(await read({createKey:'other'}),{found:false})
   const pending = (await read({createKey:'only'})).campaign
@@ -248,6 +254,8 @@ test('the daily money ceiling is rechecked at execution and lost purchases keep 
   const saved = JSON.parse(await db.prepare('SELECT result FROM agent_door_approvals WHERE id=?').bind(first.id).first('result'))
   assert.deepEqual([saved.receipt.approval_id,saved.receipt.decision_id,saved.result.state,saved.result.campaign.id],
     [first.id,first.decision_id,'unknown',id])
+  assert.deepEqual(collected.structuredContent,saved.result)
+  assert.equal(receipt(collected).id,saved.receipt.id)
   assert.match(saved.result.detail,/503/)
   assert.equal((await apply(create('after-confirmation'))).code,'policy_blocked')
   assert.equal(writes.length,1)

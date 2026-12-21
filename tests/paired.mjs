@@ -16,13 +16,18 @@ export function paired(request, origin, keys) {
   const post = (path,body,headers={}) => request(new Request(origin+path,{
     method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(body),
   }))
-  async function bind(detached=false) {
+  let settingsRevision=0
+  async function bind(detached=false,sub=installationId) {
     const iat = seconds()
     const settings = await signJws(pair.privateKey,kid,'rer-business-settings+jwt',{
-      v:1,iss:issuer,aud:origin,sub:installationId,business,email:person.email,owner_id:person.sub,
-      jti:crypto.randomUUID(),iat,exp:iat+300,rev:detached?2:1,values:{},logo:null,team:null,...(detached?{detached}:{}),
+      v:1,iss:issuer,aud:origin,sub,business,email:person.email,owner_id:person.sub,
+      jti:crypto.randomUUID(),iat,exp:iat+300,rev:++settingsRevision,values:{},logo:null,team:null,...(detached?{detached}:{}),
     })
     assert.equal((await post('/api/rer/business-settings',{settings})).status,200)
+  }
+  async function wrongBusiness() {
+    const {policy}=await policyEnvelope({...context,business:crypto.randomUUID()},autonomousPolicy())
+    return post('/api/rer/agent-policy',{policy})
   }
   async function policy(paused=false,document=autonomousPolicy(),revoked) {
     const {policy,payload} = await policyEnvelope(context,document,{paused,revoked})
@@ -57,5 +62,6 @@ export function paired(request, origin, keys) {
     try { words = JSON.parse(response.content[0].text) } catch {}
     return {...words,...refusal}
   }
-  return {bind,policy,rpc,call,credential}
+  return {bind,policy,rpc,call,credential,wrongBusiness,
+    freshConsent() { context.consent=crypto.randomUUID() }}
 }

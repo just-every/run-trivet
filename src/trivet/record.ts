@@ -1,3 +1,4 @@
+import { runningPair } from '../modules/agent-door/pairing.ts'
 import { prepareBearerWrite, type ToolContext } from '../modules/agent-door/index.ts'
 import type { EventActor } from '../modules/agent-door/types.ts'
 import { retire } from '../modules/agent-door/retired-refs.ts'
@@ -48,7 +49,7 @@ export async function save(db: D1Database, input: Submission, report: Report,
   if (actor.kind === 'agent' && !ctx) throw new RecordPaused()
   const effect = ctx ? prepareBearerWrite(ctx, sql + ` AND EXISTS(
     SELECT 1 FROM oa_operators WHERE id=? AND status='active' AND role IN ('owner','admin'))
-    AND (? IS NULL OR EXISTS(SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=0)) AND`,
+    AND (? IS NULL OR ${runningPair}) AND`,
     ...values,actorId,ctx.consent ?? null) : db.prepare(sql).bind(...values)
   const publish = db.prepare(`INSERT INTO agent_door_events(id,uri,event) SELECT ?,?,${event.sql}
       WHERE changes()=1

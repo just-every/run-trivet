@@ -113,7 +113,10 @@ for (const action of ['local','global','policy','withdraw','retire','stop','eras
     }
     const who=action==='expiry'?await credential(scope,undefined,undefined,2):client
     const result=await read(who)
-    assert.equal(result.code,'authority_changed')
+    const denial={local:'agents_paused',global:'agents_paused',policy:'unauthenticated',withdraw:'consent_revoked',
+      retire:'unauthenticated',stop:'sponsor_unavailable',erasure:'authority_changed',expiry:'unauthenticated'}
+    assert.equal(result.code,denial[action])
+    assert.doesNotMatch(JSON.stringify(result),/Garden|costMicros|7200003|receipt/)
     assert.equal(result.campaigns,undefined)
     assert.equal(edge.calls.length,action==='expiry'?5:1)
   })
@@ -177,7 +180,7 @@ test('a delegated administrator loses access during pagination and cannot redisc
   edge.hook=async phase=>{
     if (phase==='inventory') await db.prepare("UPDATE oa_operators SET role='member' WHERE id='manager'").run()
   }
-  assert.equal((await read(manager)).code,'authority_changed')
+  assert.equal((await read(manager)).code,'sponsor_unavailable')
   assert.deepEqual((await rpc(manager,'tools/list')).tools,[])
   assert.equal((await read(manager)).code,'forbidden')
   assert.equal(edge.calls.length,7)

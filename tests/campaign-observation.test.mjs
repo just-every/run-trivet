@@ -173,6 +173,6 @@ test('failed and contested GETs withhold configuration, Stop and changed authori
   network.revise(networkId,{creative:{...original.creative,body:'withheld'}})
   revoke = true
   const denied = await read()
-  assert.equal(denied.code,'authority_changed')
+  assert.equal(denied.code,'unauthenticated')
   assert.ok(!JSON.stringify(denied).includes('withheld'))
 })

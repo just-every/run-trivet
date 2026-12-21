@@ -1,3 +1,4 @@
+import { runningPair } from '../modules/agent-door/pairing.ts'
 import { ToolRefusal, type ToolContext } from '../modules/agent-door/index.ts'
 import { SourceError } from './source-error.ts'
 
@@ -30,7 +31,7 @@ export async function campaignAuthority(ctx: ToolContext) {
         WHERE g.id=? AND g.agent=a.id AND g.sponsor=o.id AND g.revoked_at IS NULL AND g.expires_at>?))
       AND s.local_paused=0 AND (s.envelope IS NULL OR (
         json_extract(s.envelope,'$.paused')=0 AND json_extract(s.envelope,'$.exp')>unixepoch()
-        AND EXISTS(SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=0)
+        AND ${runningPair}
         AND NOT EXISTS(SELECT 1 FROM json_each(s.envelope,'$.revoked.agents') WHERE value=a.id)
         AND NOT EXISTS(SELECT 1 FROM json_each(s.envelope,'$.revoked.consents') WHERE value=?)))`)
     .bind(ctx.agent.id, ctx.person.id, grant, grant, ctx.now(), ctx.consent ?? null).first()

@@ -4,6 +4,8 @@ Use the installation's MCP endpoint at `/mcp` under the represented owner's or a
 
 ## Collect an approved result
 
+See [paired reads, refusals and safe return](read-authority.md) for worked calls and the limits of the checks.
+
 Keep the original agent, sponsor, arguments and request handle. Wait for the decision on `input_required` or `approval_required`. Approval may execute the tool immediately. For an approved read, pass the original `requestState` alongside the same arguments. Each permitted collection reads again. Its numbers may change. Google reports use the existing consent and renew per request. A failed approved report returns a refusal without the earlier figures or receipt.
 
 For a confirmed completed mutation within the retained replay window, use the identical call and original `idempotency_key` to collect the saved result. Match `_meta["com.runeditrun/receipt"]` to the original decision and approval. The current attempt has its own decision ID. Check native evidence independently, especially after a lost answer. Never repeat an uncertain purchase, change keys, override a refusal or raise a limit to recover a reply.

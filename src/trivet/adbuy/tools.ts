@@ -170,6 +170,8 @@ async function apply(i: Intent, ctx: ToolContext, admitted: string) {
   if (!row.networkId) throw new ToolRefusal('campaign_unconfirmed', 'The network has not confirmed this campaign yet.',
     {next: 'Read the campaign with trivet.campaign.read {id} to reconcile it first.'})
   if (i.op === 'change' || i.op === 'resume') {
+    if (await campaignAuthority(ctx) !== admitted || !await prepareBearerWrite(ctx,'SELECT 1 WHERE').first())
+      throw new ToolRefusal('authority_changed','Authority changed before preflight.')
     const current = await network.read(row.networkId).catch(error => { throw unavailable(error) })
     if (await campaignAuthority(ctx) !== admitted) throw new ToolRefusal('authority_changed','Authority changed during preflight.')
     const issue = observationIssue(row, current)
@@ -397,8 +399,12 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
       const window = windowOf(args)
       const admitted = await campaignAuthority(ctx)
       if (!admitted) throw new ToolRefusal('authority_changed','Campaign authority is no longer current.')
-      async function checked<T>(result: T) {
+      async function checkDispatch() {
+        await reader(ctx)
         if (await campaignAuthority(ctx) !== admitted) throw new ToolRefusal('authority_changed','Authority changed during the campaign read.')
+      }
+      async function checked<T>(result: T) {
+        await checkDispatch()
         return reportResult(ctx,result)
       }
       if (pendingCursor) {
@@ -418,10 +424,12 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
       const network = adNetwork(env)
       if (args.id) {
         const row = await campaign(ctx,args.id)
+        await checkDispatch()
         return checked(window ? await spendWindow(network,[row],window.from,window.to) : await reconcile(network,row,ctx,admitted))
       }
       const {campaigns,nextCursor} = await listCampaigns(ctx.db,args.cursor as string | undefined,Number(args.pageSize ?? 500))
       if (window) {
+        await checkDispatch()
         const page = await spendWindow(network,campaigns,window.from,window.to,Boolean(args.cursor || nextCursor))
         return checked({...page,nextCursor})
       }

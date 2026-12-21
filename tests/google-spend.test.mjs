@@ -168,14 +168,17 @@ B,E,Q,,,1234567890,2024-02-02,2024-02-03,2024-02-04,2024-02-05,7,7,USD`}
   for (const [scenario,reason,count] of [
     ['no_control','missing_rows',2], ['redirect','provider_error',1], ['truncated','missing_rows',3],
     ['failure','provider_error',4], ['foreign','customer_mismatch',4], ['missing','invalid_integer',4],
-    ['changed','count_changed',4], ['duplicate','invalid_campaign',4], ['denied','access_denied',1], ['revoked','authority_changed',3],
+    ['changed','count_changed',4], ['duplicate','invalid_campaign',4], ['denied','access_denied',1], ['revoked','unauthenticated',3],
   ]) {
     requests.length = 0
     mode = scenario
     const failure = await read(args)
     assert.equal(requests.length,count,scenario)
-    assert.deepEqual(failure.reasons,[reason])
-    assert.equal(failure.status,'read_failed')
+    if (scenario==='revoked') assert.equal(failure.code,reason)
+    else {
+      assert.deepEqual(failure.reasons,[reason])
+      assert.equal(failure.status,'read_failed')
+    }
     assert.doesNotMatch(JSON.stringify(failure),/opaque-page|synthetic-|Micros|"campaigns":/)
   }
   requests.length = 0
@@ -299,7 +302,9 @@ test('Daily controls and campaign totals independently gate comparison', async t
   for (const pause of [false,true]) {
     requests.length=0
     f.pause=pause
-    await blocked('authority_changed','read_failed')
+    const denied=await read()
+    assert.equal(denied.code,'agents_paused')
+    assert.doesNotMatch(JSON.stringify(denied),/comparison|daily|Micros|campaigns|receipt/)
     assert.equal(requests.length,pause ? 7 : 6)
     await f.policy()
   }
@@ -448,13 +453,19 @@ test('Provisional spend uses only elapsed account days and rereads the Google ed
     ['complete',27,zero.spendRevision,undefined])
   rows[1].segments.date='2026-02-28'
   for (const [scenario,reason,count] of [['today','invalid_day',5],['limit','row_limit',2],
-    ['control_failure','provider_error',3],['failure','provider_error',5],['denied','access_denied',5],['pause','authority_changed',5],['revoke','authority_changed',4]]) {
+    ['control_failure','provider_error',3],['failure','provider_error',5],['denied','access_denied',5],['pause','agents_paused',5],['revoke','unauthenticated',4]]) {
     mode=scenario
     requests.length=0
     const failure = await read()
     assert.equal(requests.length,count,scenario)
-    assert.deepEqual([failure.status,failure.reasons],['read_failed',[reason]])
-    assert.doesNotMatch(JSON.stringify(failure),/private-page|synthetic-|Micros|"campaigns":|spendRevision/)
+    if (scenario==='pause' || scenario==='revoke') assert.equal(failure.code,reason)
+    else assert.deepEqual([failure.status,failure.reasons],['read_failed',[reason]])
+    let reply=JSON.stringify(failure)
+    if (scenario==='pause') {
+      assert.match(failure.resume_url,/^https:\/\/synthetic-base-[a-f0-9-]+\.invalid\/business\/rer-agent-conformance\/settings\/policy$/)
+      reply=reply.replaceAll(failure.resume_url,'')
+    }
+    assert.doesNotMatch(reply,/private-page|synthetic-|Micros|"campaigns":|spendRevision/)
     rows[1].segments.date='2026-02-02'
     if (mode==='pause') {
       assert.equal((await read()).code,'agents_paused')

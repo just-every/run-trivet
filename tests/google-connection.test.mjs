@@ -105,7 +105,7 @@ test('retirement during monthly OAuth prevents Search',async t=>{
   const {edge,credential,call}=await inventory(t,undefined,true,false)
   const reader=await credential('campaigns:read')
   edge.hook=()=>reader.retire()
-  assert.deepEqual((await call(reader,'campaign.read',month)).reasons,['authority_changed'])
+  assert.equal((await call(reader,'campaign.read',month)).code,'unauthenticated')
   assert.deepEqual(edge.calls,['exchange'])
 })
 
