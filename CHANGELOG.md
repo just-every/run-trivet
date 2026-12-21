@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.26 · 2026-12-21
+
+Use eligible Google Ads Cloud projects for monthly reports, separate campaign inspection and an authorised pause without a developer token. Existing private legacy settings remain compatible.
+
+No migration or new grant. Review existing access and pending approvals before switching. Retain 0030, rer 0.2.262, private configuration and audit. Refresh discovery and follow docs/google-connection.md.
+
 ## 0.1.25 · 2026-12-21
 
 Find Google Ads campaigns by client and completed local dates with a separate read grant. Compare dated delivery and exact costs, then verify a specific campaign under independent inspection authority.

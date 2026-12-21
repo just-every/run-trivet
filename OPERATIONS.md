@@ -18,6 +18,10 @@ An archive from a prerelease checkout can have a different migration schema and 
 
 ## Update and put back
 
+### Trivet 0.1.26
+
+From 0.1.25 retain 0030 and rer 0.2.262. Review existing access before switching. Missing developer tokens no longer block monthly reporting, inspection or pause. Follow the [connection and retained return guide](docs/google-connection.md#upgrade-reversal-and-return).
+
 ### Trivet 0.1.25
 
 Keep the matched runtime and existing stores from 0.1.24. No migration. Refresh discovery. Delegate `google:inventory` separately for direct interval reports. Follow [reversal and return](docs/google-inventory.md#reversal-and-return) with the retained build.

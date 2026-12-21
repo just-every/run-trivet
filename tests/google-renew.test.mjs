@@ -134,7 +134,7 @@ test('both deployment paths declare private optional settings and incomplete or 
     assert.ok(!Object.hasOwn(spec.publicVariables,key))
   }
   for (const bindings of [{...fixed,...renewable}, {...renewable,TRIVET_GOOGLE_CLIENT_SECRET:'  '},
-    ...Object.keys(renewable).filter(k=>!k.endsWith('LOGIN_CUSTOMER_ID')).map(k=>{
+    ...Object.keys(renewable).filter(k=>!['TRIVET_GOOGLE_LOGIN_CUSTOMER_ID','TRIVET_GOOGLE_DEVELOPER_TOKEN'].includes(k)).map(k=>{
       const subset = {...renewable}
       delete subset[k]
       return subset
@@ -144,17 +144,24 @@ test('both deployment paths declare private optional settings and incomplete or 
     assert.equal((await read()).status,'no_source')
   }
   assert.deepEqual([issued.length,queries.length],[0,0])
+  for (const mode of [renewable,fixed]) {
+    settings.bindings={...mode}
+    delete settings.bindings.TRIVET_GOOGLE_DEVELOPER_TOKEN
+    await restart()
+    assert.equal((await read()).status,'complete')
+  }
+  assert.deepEqual(queries.map(q=>q.index),[1,1,1,0,0,0])
   settings.bindings=fixed
   await restart()
   assert.equal((await read()).status,'complete')
   edge.search=()=>new Response(null,{status:401})
   assert.deepEqual((await read()).reasons,['access_denied'])
-  assert.deepEqual(queries.map(q=>q.index),[0,0,0,0])
-  assert.equal(issued.length,0)
+  assert.deepEqual(queries.slice(6).map(q=>q.index),[0,0,0,0])
+  assert.equal(issued.length,1)
   settings.bindings={...renewable}
   delete settings.bindings.TRIVET_GOOGLE_LOGIN_CUSTOMER_ID
   await restart()
   edge.search=null
   assert.equal((await read()).status,'complete')
-  assert.equal(issued.length,1)
+  assert.equal(issued.length,2)
 })

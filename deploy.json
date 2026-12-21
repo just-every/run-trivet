@@ -101,8 +101,7 @@
     {
       "binding": "TRIVET_GOOGLE_DEVELOPER_TOKEN",
       "environment": "TRIVET_GOOGLE_DEVELOPER_TOKEN",
-      "optional": true,
-      "verifyStandIn": "synthetic-developer"
+      "optional": true
     },
     {
       "binding": "TRIVET_GOOGLE_ACCESS_TOKEN",

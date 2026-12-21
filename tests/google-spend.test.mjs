@@ -16,7 +16,7 @@ test('Google Ads spend through the built Worker', async t => {
     const body = await req.json()
     requests.push({url:req.url, method:req.method, body,
       authorised:req.headers.get('authorization') === 'Bearer synthetic-access' &&
-        req.headers.get('developer-token') === 'synthetic-developer' &&
+        !req.headers.has('developer-token') &&
         req.headers.get('login-customer-id') === '1112223333'})
     const {query,pageToken} = body
     if (mode === 'redirect') return Response.redirect('https://other.invalid/')

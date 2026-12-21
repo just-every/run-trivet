@@ -1,6 +1,7 @@
 import { googleReporting, missingGoogle, ReadFailure, version } from './google-access.ts'
 import type { Bindings } from '../../auth.server'
 import type { ToolContext } from '../../modules/agent-door/index.ts'
+import { campaignAuthority } from '../authority.ts'
 import { csvLimit } from '../period.ts'
 import type { Period } from '../model.ts'
 import { writeRows } from '../csv.ts'
@@ -58,8 +59,21 @@ function comparisonFields(period: Pick<Period,'account'|'month'|'currency'|'time
 
 type GooglePeriod = {currentMonth:true} | {month:string, daily:boolean}
 
-export async function googleMonth(env: Bindings, ctx: ToolContext, account: string, request: GooglePeriod) {
-  const reporting = googleReporting(env,ctx,account)
+export async function googleMonth(env: Bindings, ctx: ToolContext, account: string, request: GooglePeriod, reader: (ctx:ToolContext)=>Promise<void>) {
+  let admitted: string | undefined
+  async function guard() {
+    try { await reader(ctx) } catch { throw new ReadFailure('authority_changed') }
+    const current = await ctx.db.prepare(`SELECT 1 FROM agent_door_audit a JOIN oa_operators o ON o.id=?
+      WHERE a.id=? AND a.agent=? AND json_extract(a.row,'$.tombstone') IS NULL
+      AND json_extract(a.row,'$.tool')='trivet.campaign.read'
+      AND lower(o.email)=lower(?) AND o.role=? AND o.status='active'`)
+      .bind(ctx.person.id,ctx.operationId,ctx.agent.id,ctx.person.email,ctx.person.role).first()
+    const authority = await campaignAuthority(ctx)
+    if (!current || !authority) throw new ReadFailure('authority_changed')
+    admitted ??= authority
+    if (authority !== admitted) throw new ReadFailure('authority_changed')
+  }
+  const reporting = googleReporting(env,ctx,account,guard,'monthly')
   if (!reporting) return missingGoogle
   const {check, search:fetchPage, sensitive} = reporting
   const provisional = 'currentMonth' in request
@@ -70,7 +84,7 @@ export async function googleMonth(env: Bindings, ctx: ToolContext, account: stri
     async function search(query: string, pageToken?: string) {
       const response = await fetchPage(JSON.stringify({query, searchSettings:{returnTotalResultsCount:true}, pageToken}))
       const page = await response.json<Page>()
-      if ('error' in page) throw new ReadFailure('provider_error')
+      if ('error' in page || 'partialFailureError' in page) throw new ReadFailure('provider_error')
       // Only an explicitly counted empty feed can establish that there were no observations.
       if (provisional && phase !== 'metadata' && page.totalResultsCount === '0' && page.nextPageToken === undefined &&
           (page.results === undefined || Array.isArray(page.results) && !page.results.length)) return {...page, results:[]}

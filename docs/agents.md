@@ -129,6 +129,8 @@ Find another permitted route if a tool is missing. Skip prohibited promotion. Wh
 
 ## Find active Google Ads campaigns
 
+[Check project eligibility and follow one campaign](google-connection.md) through separate reporting, inspection and pause authority. Keep reporting read-only.
+
 Use [client inventory](google-inventory.md) with `trivet.campaign.google_inventory` and separate `google:inventory` access. Supply `account`, `from` and `through` for 1–31 completed local days inclusive. Require complete, current evidence. Check missing days, delivery and conflicting statuses. Verify the exact pair independently under `google:inspect`.
 
 ## Pause a Google Ads campaign directly

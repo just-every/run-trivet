@@ -53,7 +53,7 @@ export async function reporting(t) {
     const auth = req.headers.get('authorization')
     const index = [legacy,...issued].findIndex(value=>auth==='Bearer '+value)
     const wire = JSON.stringify([body,...req.headers])
-    requireWire(index>=0 && req.headers.get('developer-token')===developer &&
+    requireWire(index>=0 && req.headers.get('developer-token')===(settings.bindings.TRIVET_GOOGLE_DEVELOPER_TOKEN ?? null) &&
       req.headers.get('login-customer-id')===(settings.bindings.TRIVET_GOOGLE_LOGIN_CUSTOMER_ID ?? null) &&
       ![client,secret,refresh].some(value=>wire.includes(value)),'Ads headers')
     const {query,pageToken} = JSON.parse(body)

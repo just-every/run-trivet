@@ -1,7 +1,7 @@
 import type { Bindings } from '../../auth.server'
 import { defineTool, prepareBearerWrite, ToolRefusal, type ToolContext } from '../../modules/agent-door/index.ts'
 import { campaignAuthority, permit } from '../authority.ts'
-import { ReadFailure, version } from './google-access.ts'
+import { adsHeaders, checkFresh, ReadFailure, version } from './google-access.ts'
 import { hash } from './store.ts'
 
 type Args = Record<string,unknown>
@@ -21,9 +21,9 @@ function connection(env: Bindings, args: Args, ctx: ToolContext) {
       typeof campaignId !== 'string' || !/^[1-9]\d{0,18}$/.test(campaignId) || BigInt(campaignId)>9223372036854775807n)
     throw new ToolRefusal('invalid_arguments','Supply only the exact Google client and campaign IDs as decimal strings.')
   const token = env.TRIVET_GOOGLE_PAUSE_ACCESS_TOKEN
-  const developer = env.TRIVET_GOOGLE_DEVELOPER_TOKEN
   const login = env.TRIVET_GOOGLE_LOGIN_CUSTOMER_ID
-  if (!token?.trim() || token.trim() === env.TRIVET_GOOGLE_ACCESS_TOKEN?.trim() || !developer?.trim() ||
+  if (!token?.trim() || token.trim() === env.TRIVET_GOOGLE_ACCESS_TOKEN?.trim() ||
+      token.trim() === env.TRIVET_GOOGLE_REFRESH_TOKEN?.trim() ||
       !env.TRIVET_GOOGLE_PAUSE_CUSTOMER_ID || login !== undefined && !/^\d{10}$/.test(login))
     throw new ToolRefusal('network_not_connected','The operator must configure dedicated Google pause access. See docs/google-pause.md.')
   if (account !== env.TRIVET_GOOGLE_PAUSE_CUSTOMER_ID || account !== env.TRIVET_GOOGLE_CUSTOMER_ID)
@@ -33,14 +33,14 @@ function connection(env: Bindings, args: Args, ctx: ToolContext) {
   async function post(method: string, payload: unknown) {
     const response = await fetch('https://googleads.googleapis.com/'+version+'/'+customer+'/'+method,{
       method:'POST',redirect:'manual',signal:AbortSignal.timeout(15000),
-      headers:{'Content-Type':'application/json',Authorization:'Bearer '+token,'developer-token':developer!,
-        ...(login ? {'login-customer-id':login} : {})},
+      headers:{...adsHeaders(env),Authorization:'Bearer '+token},
       body:JSON.stringify(payload),
     })
     if (response.status === 400) throw new ReadFailure('invalid_request')
     if (response.status === 429) throw new ReadFailure('rate_limited')
     if ([401,403].includes(response.status)) throw new ReadFailure('access_denied')
     if (response.status !== 200) throw new ReadFailure('provider_error')
+    checkFresh(response,ctx.now())
     return response.json<Record<string,unknown>>()
   }
   async function observe() {
@@ -48,7 +48,7 @@ function connection(env: Bindings, args: Args, ctx: ToolContext) {
       query:'SELECT customer.resource_name, customer.id, customer.status, campaign.resource_name, campaign.id, campaign.status FROM campaign WHERE campaign.id = '+campaignId,
       searchSettings:{returnTotalResultsCount:true},
     })
-    if ('error' in page || 'nextPageToken' in page || page.totalResultsCount !== '1' ||
+    if ('error' in page || 'partialFailureError' in page || 'nextPageToken' in page || page.totalResultsCount !== '1' ||
         !Array.isArray(page.results) || page.results.length !== 1) throw new ReadFailure('incomplete_selection')
     const row = page.results[0]
     if (row?.customer?.id !== account || row.customer.resourceName !== customer ||
@@ -161,7 +161,7 @@ export function googlePauseTools(env: Bindings, checkReader: (ctx: ToolContext) 
   }
   return [
     defineTool({...common,name:'trivet.campaign.google_state',title:'Check one Google Ads campaign',
-      description:'Read exact Google client and campaign status and the last direct pause attempt. Check pending and reversed. Status proves neither delivery nor spend.',
+      description:'Use the dedicated pause connection under separate inspection authority. Read exact Google client and campaign status and the last direct pause attempt. Check pending and reversed. Status proves neither delivery nor spend.',
       scope:'google:inspect',readOnly:true,classes:['sensitive'],
       classify(args,ctx) { connection(env,args,ctx); return [sensitive] },
       async run(args,ctx) {
@@ -172,7 +172,7 @@ export function googlePauseTools(env: Bindings, checkReader: (ctx: ToolContext) 
       },
     }),
     defineTool({...common,name:'trivet.campaign.google_pause',title:'Pause one enabled Google Ads campaign',
-      description:'Direct Google pause only. Requires dedicated access and idempotency_key. Check google_state before and after. After a confirmed reversal or rejection, a new decision must cite the previous attempt.request as afterRequest. Never resend to recover a missing answer. See docs/google-pause.md.',
+      description:'Direct Google pause only. Requires a management-eligible OAuth project, dedicated edit access and idempotency_key. Check google_state before and after. After a confirmed reversal or rejection, a new decision must cite the previous attempt.request as afterRequest. Never resend to recover a missing answer. See docs/google-pause.md.',
       inputSchema:{...inputSchema,properties:{...inputSchema.properties,afterRequest:{type:'string',pattern:'^[a-f0-9]{64}$'}}},
       scope:'google:pause',readOnly:false,classes:['live','sensitive'],
       classify(args,ctx) { connection(env,args,ctx); return [{class:'live',facts:{measure:1,service:'google-ads'}},sensitive] },

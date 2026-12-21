@@ -77,7 +77,7 @@ async function discover(env:Bindings, ctx:ToolContext, input:ReturnType<typeof i
     if (!current || !admission || await campaignAuthority(ctx) !== admission)
       throw new ToolRefusal('authority_changed','Check current inventory authority before reading again.')
   }
-  const access = googleReporting(env,ctx,account,guard)
+  const access = googleReporting(env,ctx,account,guard,'inventory')
   if (!access) throw new ToolRefusal('network_not_connected','Configure Google reporting access for the client.')
   const {search,sensitive} = access
   const pages = {metadata:0,inventory:0,daily:0}
@@ -89,10 +89,6 @@ async function discover(env:Bindings, ctx:ToolContext, input:ReturnType<typeof i
       if (ctx.now()-started>60000) throw new ReadFailure('stale_response')
       if (pages[phase]>=10) throw new ReadFailure('page_limit')
       const response = await search(JSON.stringify({query,searchSettings:{returnTotalResultsCount:true},pageToken}))
-      const stamp = response.headers.get('date')
-      const age = Number(response.headers.get('age'))
-      if (!(age>=0 && age<=60) || stamp!==null && !(Math.abs(ctx.now()-Date.parse(stamp))<=60000))
-        throw new ReadFailure('stale_response')
       const page = await response.json<{results?:Row[];totalResultsCount:string;nextPageToken?:string}>()
       if ('error' in page || 'partialFailureError' in page) throw new ReadFailure('provider_error')
       count ??= integer(page.totalResultsCount)

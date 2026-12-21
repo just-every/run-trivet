@@ -12,7 +12,7 @@ current bearer alone keep their original behaviour.
    spend including campaigns created outside Trivet. Honour native scope, sponsor,
    expiry, approval and review limits. Keep HTTP installations on their original
    network. Direct Google reporting cannot manage campaigns.
-2. Use your Google Ads API project, a developer token approved for the target, a
+2. Use an [eligible Google Ads API project](google-connection.md), a
    confidential web OAuth client and **read-only Google Ads account access**.
    The operator handles the [Google sign-in and offline authorisation](https://developers.google.com/identity/protocols/oauth2/web-server#offline)
    with the registered redirect URI, `access_type=offline` and the
@@ -31,7 +31,7 @@ current bearer alone keep their original behaviour.
 | `TRIVET_AD_NETWORK` | `google` |
 | `TRIVET_GOOGLE_CUSTOMER_ID` | Client customer ID, ten digits without hyphens |
 | `TRIVET_GOOGLE_LOGIN_CUSTOMER_ID` | Only when using a manager, its ten digits without hyphens |
-| `TRIVET_GOOGLE_DEVELOPER_TOKEN` | Approved Google Ads API developer token |
+| `TRIVET_GOOGLE_DEVELOPER_TOKEN` | Optional legacy binding only. Omit for new installations |
 | `TRIVET_GOOGLE_CLIENT_ID` | Offline mode, OAuth client that received consent |
 | `TRIVET_GOOGLE_CLIENT_SECRET` | Offline mode, that client's secret |
 | `TRIVET_GOOGLE_REFRESH_TOKEN` | Offline mode, its long-lived grant |
@@ -48,7 +48,7 @@ A request already sent may finish.
 
 ## Google contract and failure handling
 
-Checked against Google's public documentation on 2026-12-20 UTC.
+Checked against Google's public documentation on 2026-12-21 UTC.
 
 - [Refresh](https://developers.google.com/identity/protocols/oauth2/web-server#offline)
   uses HTTPS POST to `https://oauth2.googleapis.com/token`, form-encoded
@@ -59,7 +59,7 @@ Checked against Google's public documentation on 2026-12-20 UTC.
   `scope` is present it must include the Ads scope. Use ordinary bearer refresh
   grants. Proof-bound grants and rotating refresh credentials are unsupported.
 - [Ads authentication](https://developers.google.com/google-ads/api/rest/auth)
-  sends the bearer in Authorization, the developer token in `developer-token`
+  sends the bearer in Authorization, any configured legacy `developer-token`
   and the optional manager in `login-customer-id` only to the fixed
   [v26 Search endpoint](campaigns.md#google-wire-and-verification).
   Neither request follows redirects. Each has a 15-second timeout.

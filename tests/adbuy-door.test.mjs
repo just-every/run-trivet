@@ -95,7 +95,8 @@ test('an agent buys, changes, reads back and stops paid campaigns under the owne
   ads = {TRIVET_AD_NETWORK:'google'}
   refused = await apply({op:'create',campaign})
   assert.equal(refused.code,'network_not_connected')
-  assert.ok(refused.needs.some(item=>/developer token/.test(item)))
+  assert.ok(refused.needs.some(item=>/eligible Google Ads API Cloud project/.test(item)))
+  assert.doesNotMatch(JSON.stringify(refused.needs),/developer token/i)
   assert.deepEqual((await read({from:'2027-03-01',to:'2027-03-02'})).reasons,['network_not_connected'])
   assert.equal((await read({})).connected,false)
 

@@ -308,7 +308,7 @@ function reportResult<T>(ctx: ToolContext, result: T) {
   return {result}
 }
 
-export function campaignTools(env: Bindings) {
+export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<void>) {
   // The door passes the same arguments object from summary to run in each
   // admission (including the fresh approval check). Keep that exact snapshot
   // for the conditional store update, never rebuild it from a later revision.
@@ -363,7 +363,7 @@ export function campaignTools(env: Bindings) {
   const read = defineTool({
     name: 'trivet.campaign.read', title: 'Read campaigns and their spend',
     description: 'For provisional Google Ads spend use only account and currentMonth=true. Read finished account-local days through yesterday, daily controls, campaign totals, gaps and spendRevision. No decision source or forecast. '
-      + 'Google reporting is read-only. The operator configures one client and either offline OAuth renewal per report or a current access token. Never supply credentials here. On refresh_denied stop and ask the operator to check consent. '
+      + 'Google reporting is read-only. The operator configures an eligible Google Ads API Cloud project, one client and either offline OAuth renewal per report or a current access token. Never supply credentials here. On refresh_denied stop and ask the operator to check consent. '
       + 'account (10 digits) and month (YYYY-MM), optionally daily=true for observed local dates and daily controls: reconcile direct Google Ads spend in a closed account month, with exact decimal-string micros. Spread comparison into trivet.decision.compare with evidenceCsv, asOf, windowDays and qualification. Check unavailable fields and comparisonReasons. '
       + 'No arguments: list Trivet campaigns. For list and window reads pass nextCursor as cursor until null. Optional pageSize up to 500. campaign_page totals cover that page only. createKey alone: locate this agent’s local create by its original idempotency key. After a lost create read by ID to reconcile, then by ID again. Never buy again to get a receipt. '
       + 'Start with cursor "pending" and optional pageSize only for retained unresolved writes. Follow nextCursor until null. Check pending and hasPendingChange together. No broker call or proof of delivery, settlement, available funds or safe retry. Read each id separately to reconcile. '
@@ -387,12 +387,12 @@ export function campaignTools(env: Bindings) {
       if (args.currentMonth !== undefined) {
         if (args.currentMonth !== true || typeof args.account !== 'string' || Object.keys(args).length !== 2)
           throw new ToolRefusal('invalid_arguments', 'Supply only account and currentMonth=true for provisional Google Ads spend.')
-        return reportResult(ctx,await googleMonth(env, ctx, args.account, {currentMonth:true}))
+        return reportResult(ctx,await googleMonth(env, ctx, args.account, {currentMonth:true}, reader))
       }
       if (args.account !== undefined || args.month !== undefined || args.daily !== undefined) {
         if (typeof args.account !== 'string' || typeof args.month !== 'string' || Object.keys(args).some(key => !['account','month','daily'].includes(key)))
           throw new ToolRefusal('invalid_arguments', 'Supply account and month with optional daily for Google Ads.')
-        return reportResult(ctx,await googleMonth(env, ctx, args.account, {month:args.month,daily:args.daily === true}))
+        return reportResult(ctx,await googleMonth(env, ctx, args.account, {month:args.month,daily:args.daily === true}, reader))
       }
       const window = windowOf(args)
       const admitted = await campaignAuthority(ctx)
