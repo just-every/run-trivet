@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.29 · 2026-12-22
+
+Any day of the month, an agent can see what each paid source has cost beside the inquiries, funded jobs and contribution it brought. Add results, one row per inquiry from the company's own records, to a trivet.campaign.read spend read. The answer gains sourceResults, by week and to date, for managed campaigns and Google Ads. Unknown figures are null, currencies stay separate, and inquiries with an unmatched tag or outside the window are listed. A read without results answers as before.
+
+Refresh tools/list, then read Check paid sources before spending more in docs/agents.md. Send every inquiry each time, with opaque IDs and no names, addresses or phone numbers. Check that sourceResults is in the answer, because 0.1.28 ignores results without a refusal. Read gaps and unattributed before the figures. With results, company policy sees a sensitive read of personal records measured as one plus the rows, so a rule with a max can hold or block it. Trivet does not save the rows, but a read held for approval keeps the request and report. A tag does not prove the ad caused the job. Nothing here holds or approves spending. No migration or new scope. Keep rer 0.2.262 and migrations through 0030. The 0.1.28 holds still apply. Reload open editors, hold affected approvals, actions and paid reads, isolate reads and writes externally through Stop, undo and return, and follow docs/policy-limits.md. Keep signed 0.1.28 on the same stores and bindings for undo.
+
 ## 0.1.28 · 2026-12-21
 
 Trivet checks the original policy limits on owner saves and signed delivery. The editor preserves the entered JSON. A lossy number or duplicate field leaves the previous policy in force.
