@@ -1,3 +1,5 @@
+import { checkGoogleReader } from './adbuy/google-reader.ts'
+import { googlePauseTools } from './adbuy/google-pause.ts'
 import { agentDecisionId, RevisionConflict, RecordConflict, RecordPaused, save } from './record.ts'
 import { canUseTrivet, permit, facts, invalid } from './authority.ts'
 import { budgetSave, budgetRead, budgetResource } from './budget/tools.ts'
@@ -5,7 +7,7 @@ import { campaignTools } from './adbuy/tools.ts'
 import { jobNames, plan, ingest } from './planning.ts'
 import branding from '../branding.json'
 import { createAgentDoor, operatorAuthPeople, ToolRefusal, defineTool } from '../modules/agent-door/index.ts'
-import type { Trust, ToolContext, JsonSchemaObject, ToolDefinition } from '../modules/agent-door/index.ts'
+import type { AgentDoorOptions, Trust, ToolContext, JsonSchemaObject, ToolDefinition } from '../modules/agent-door/index.ts'
 import { operatorAuth, type Bindings } from '../auth.server'
 import { csvLimit, submission } from './period.ts'
 import { checkSize, decisionPage, load, reconcile } from './store.ts'
@@ -183,12 +185,13 @@ function trust(env: Bindings): Trust | null {
   return {issuer,installationId,appOrigin:env.RER_OWNER_CLAIM_APP_ORIGIN ?? env.AUTH_ORIGIN,publicKeys:JSON.parse(keys)}
 }
 
-export function agentDoor(env: Bindings, extra: ToolDefinition[] = []) {
+export function agentDoor(env: Bindings, extra: ToolDefinition[] = [], request?: Request) {
   const db = env.DB
   const people = operatorAuthPeople({db, session:request => operatorAuth(env).getSession(request)})
   // Only these tools require permit(). The door's events tool checks each event separately.
-  const nativeTools = [snapshot,monthly(false),monthly(true),list,planning,transfer,budgetSave,budgetRead,...campaignTools(env)]
-  return createAgentDoor({
+  const nativeTools = [snapshot,monthly(false),monthly(true),list,planning,transfer,budgetSave,budgetRead,...campaignTools(env),
+    ...googlePauseTools(env,ctx=>checkGoogleReader(options,request,ctx))]
+  const options: AgentDoorOptions = {
     seed:'trivet',name:branding.name,specialist:'paid advertising',db,origin:env.AUTH_ORIGIN,trust:trust(env),people,
     instructions:'Check authorised records and distinguish unknown ad use from confirmed inactivity. Before history exists, use trivet.operations.plan with planning:read to propose a budget, including zero new spend. Save privately with trivet.budget.save and verify by ID with trivet.budget.read. Buy ads with trivet.campaign.apply (campaigns:write): create a campaign with a hard cap, audience and creative at the connected ad network, change, pause, resume or stop it; follow current company policy for each action, including new money. Never repeat a purchase to recover a reply. Find locally pending operations with trivet.campaign.read and cursor "pending". For a known purchase key use createKey alone as the original agent and sponsor. Read the local id alone twice to reconcile. Verify the broker and keep unresolved exposure reserved. Follow nextCursor as cursor for campaign, spend and decision pages. With decisions:read use trivet.decision.list with cursor "reviews" and asOf for review dates and decisionId for saved changes. Read campaigns back and spend by utm source and campaign over a [from,to) UTC window with trivet.campaign.read (campaigns:read). For direct Google Ads pause use trivet.campaign.google_state (google:inspect), then trivet.campaign.google_pause (google:pause) with the exact account and campaignId, then google_state again. Never resend on uncertainty. For provisional Google Ads spend through yesterday locally use only account and currentMonth=true. Check gaps and spendRevision on reread. For closed Google Ads months use account and month. Add daily=true to reconcile observed local days. Pass the returned comparison fields with first-party sales evidence to trivet.decision.compare. Check comparisonReasons if unavailable. Honour Pause and report exact refusals. Guide: docs/campaigns.md.',
     tools:[...nativeTools,...extra],
@@ -220,5 +223,6 @@ export function agentDoor(env: Bindings, extra: ToolDefinition[] = []) {
       jobs:[{id:'reconciliation',title:'Reconcile historical advertising',scopes:['decisions:read','decisions:write','planning:read','transfer:import']},
         {id:'campaigns',title:'Buy and run paid campaigns',scopes:['campaigns:read','campaigns:write','budgets:read','budgets:write','planning:read','decisions:read']}],
     },
-  })
+  }
+  return createAgentDoor(options)
 }

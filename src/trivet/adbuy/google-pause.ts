@@ -81,10 +81,12 @@ async function latest(ctx: ToolContext, resource: string) {
     .bind(resource).first<Attempt>()
 }
 
-async function execute(env: Bindings, args: Args, ctx: ToolContext, write: boolean, admitted: string) {
+async function execute(env: Bindings, args: Args, ctx: ToolContext, admitted: string, checkReader: ((ctx: ToolContext) => Promise<void>) | null) {
+  const write = checkReader === null
   const {resourceName,observe,mutate} = connection(env,args,ctx)
   const base = {resourceName,...unknowns}
   async function check() {
+    if (checkReader) await checkReader(ctx)
     const current = await ctx.db.prepare(`SELECT 1 FROM agent_door_audit a JOIN oa_operators o ON o.id=?
       WHERE a.id=? AND a.agent=? AND json_extract(a.row,'$.tombstone') IS NULL
       AND lower(o.email)=lower(?) AND o.role=? AND o.status='active'`)
@@ -148,7 +150,7 @@ async function execute(env: Bindings, args: Args, ctx: ToolContext, write: boole
   return {...receipt,after,state:'paused'}
 }
 
-export function googlePauseTools(env: Bindings) {
+export function googlePauseTools(env: Bindings, checkReader: (ctx: ToolContext) => Promise<void>) {
   const admissions = new WeakMap<Args,string>()
   const target = (args: Args,ctx: ToolContext) => ({kind:'google_campaign',id:connection(env,args,ctx).resourceName})
   const common = {clauses,inputSchema,outputSchema:{type:'object'},untrusted:true,target}
@@ -163,7 +165,7 @@ export function googlePauseTools(env: Bindings) {
       scope:'google:inspect',readOnly:true,classes:['sensitive'],
       classify(args,ctx) { connection(env,args,ctx); return [sensitive] },
       async run(args,ctx) {
-        const result = await execute(env,args,ctx,false,await admit(ctx))
+        const result = await execute(env,args,ctx,await admit(ctx),checkReader)
         if (ctx.approvers.length && result.state === 'read_failed')
           throw new ToolRefusal('read_failed','The approved campaign observation is unavailable.')
         return {result}
@@ -184,7 +186,7 @@ export function googlePauseTools(env: Bindings) {
         const admitted = admissions.get(args)
         if (!admitted) throw new ToolRefusal('approval_evidence_changed','Review the campaign again.')
         admissions.delete(args)
-        return {result:await execute(env,args,ctx,true,admitted)}
+        return {result:await execute(env,args,ctx,admitted,null)}
       },
     }),
   ]

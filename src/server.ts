@@ -34,7 +34,7 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
       if (settings) return rejectedResponse(request,settings)
     }
     if (path === '/mcp' || path.startsWith('/agents') || path.startsWith('/api/rer/agent') || path.startsWith('/.well-known/oauth-protected-resource')) {
-      const response = await agentDoor(bindings).handle(request)
+      const response = await agentDoor(bindings, [], request).handle(request)
       if (response) return rejectedResponse(request,response)
     }
     const auth = await authResponse(request, env, work => execution.waitUntil(work))

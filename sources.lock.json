@@ -2209,7 +2209,7 @@
       "executable": false
     },
     "src/server.ts": {
-      "sha256": "739d30e6d394e2a541f512bf0733a8241a43b0bf44a0245edaca55ab410f8c36",
+      "sha256": "6c0bff6edfb1ef87aaaae11c5cdd578890085fbe9b41c248097603c8484cb66d",
       "executable": false
     },
     "src/site/docs.ts": {
@@ -2245,7 +2245,11 @@
       "executable": false
     },
     "src/trivet/adbuy/google-pause.ts": {
-      "sha256": "55a2d66537dbe1bc94bc0a177ec117a82a5c9739e266e9d657d06f4f34d23034",
+      "sha256": "cd0659fa7833ad69839dae12804ee1264027704adc687a8596b75cc02694351a",
+      "executable": false
+    },
+    "src/trivet/adbuy/google-reader.ts": {
+      "sha256": "647610f95c9db53203412dab8bb0302d832d129a96ed22c46fd1c50229b75005",
       "executable": false
     },
     "src/trivet/adbuy/google.ts": {
@@ -2281,11 +2285,11 @@
       "executable": false
     },
     "src/trivet/adbuy/tools.ts": {
-      "sha256": "b01d32cf799d079cb3e942c9404a691400fb3d9d002097b340105dbfc14a4ae7",
+      "sha256": "573477bfee2719d57dcc509b1bda8a2efa10a02d85c954e6f4ee1c7b071a1641",
       "executable": false
     },
     "src/trivet/agent.ts": {
-      "sha256": "038f4a60979b4534c37a2139208ad1d3a0a77bb88647aebf0c271f066bf88ef9",
+      "sha256": "d88b609ced2bb2530f8c8ac5bd8ae224b709668410620bf47d549fe2442abe87",
       "executable": false
     },
     "src/trivet/authority.ts": {
