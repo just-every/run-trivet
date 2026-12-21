@@ -1,4 +1,4 @@
-import { ToolRefusal, type ToolContext } from '../../modules/agent-door/index.ts'
+import { prepareBearerWrite, ToolRefusal, type ToolContext } from '../../modules/agent-door/index.ts'
 import { retire } from '../../modules/agent-door/retired-refs.ts'
 import type { Proposal } from './proposal.ts'
 
@@ -53,8 +53,7 @@ export async function saveDraft(ctx: ToolContext, proposal: Proposal, previousId
   const event = await retire(db,{id:eventId,type:'budget.saved',uri,actor:{kind:'agent',...actor},at:recorded})
   // The predecessor is the revision token. A unique successor prevents a
   // second editor (including a delayed approval) from branching a stale draft.
-  await db.batch([
-    db.prepare(`INSERT INTO trivet_budget_drafts(id,previous_id,revision,recorded,actor,actor_id,proposal)
+  const effect = prepareBearerWrite(ctx,`INSERT INTO trivet_budget_drafts(id,previous_id,revision,recorded,actor,actor_id,proposal)
       SELECT ?,?,coalesce(parent.revision,0)+1,?,?,?,?
       FROM (SELECT 1) LEFT JOIN trivet_budget_drafts parent ON parent.id=?
       WHERE (? IS NULL OR (parent.id IS NOT NULL AND json_extract(parent.proposal,'$.month')=?))
@@ -62,12 +61,13 @@ export async function saveDraft(ctx: ToolContext, proposal: Proposal, previousId
         AND NOT EXISTS(SELECT 1 FROM agent_door_state WHERE id=1
           AND (local_paused=1 OR json_extract(envelope,'$.paused')=1))
         AND (? IS NULL OR EXISTS(SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=0))
-      ON CONFLICT DO NOTHING`)
-      .bind(id,previousId,recorded,actor.label,person.id,data,previousId,previousId,proposal.month,person.id,ctx.consent ?? null),
-    db.prepare(`INSERT INTO agent_door_events(id,uri,event) SELECT ?,?,${event.sql}
-      WHERE EXISTS(SELECT 1 FROM trivet_budget_drafts WHERE id=? AND proposal=? AND previous_id IS ?)
-      ON CONFLICT(id) DO NOTHING`).bind(eventId,uri,event.value,id,data,previousId),
-  ])
+        AND NOT EXISTS(SELECT 1 FROM trivet_budget_drafts WHERE id=? OR previous_id=?) AND`,
+      id,previousId,recorded,actor.label,person.id,data,previousId,previousId,proposal.month,person.id,ctx.consent ?? null,id,previousId)
+  const publish = db.prepare(`INSERT INTO agent_door_events(id,uri,event) SELECT ?,?,${event.sql}
+      WHERE changes()=1
+      ON CONFLICT(id) DO NOTHING`).bind(eventId,uri,event.value)
+  if (ctx.approvalBatch) await ctx.approvalBatch(effect,[publish])
+  else await db.batch([effect,publish])
   const saved = await loadDraft(db,id)
   if (!saved) {
     if (await db.prepare(`SELECT 1 FROM agent_door_state WHERE id=1

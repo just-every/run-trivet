@@ -61,12 +61,18 @@ test('collecting a held read checks the broker again and never substitutes the a
   network.revise(networkId,{creative:{...creative,body:'A later offer'}})
   const wrong = await read(pending.requestState,{createKey:'held-read'})
   assert.equal(wrong._meta['com.runeditrun/error'].code,'invalid_arguments')
-  const fresh = (await read(pending.requestState)).structuredContent
+  const collected = await read(pending.requestState)
+  assert.equal(collected._meta['com.runeditrun/receipt'].approval_id,approval.id)
+  const fresh = collected.structuredContent
   assert.equal(fresh.brokerConfiguration.creative.body,'A later offer')
   assert.deepEqual(fresh.brokerConfiguration.differences,['creative.body'])
   network.revise(networkId,{creative:{...creative,body:null}})
-  const failed = (await read(pending.requestState)).structuredContent
-  assert.deepEqual([failed.read,failed.brokerConfiguration],['read_failed',null])
+  const failed = await read(pending.requestState)
+  assert.equal(failed._meta['com.runeditrun/error'].code,'read_failed')
+  assert.equal(failed.structuredContent,undefined)
+  assert.equal(failed._meta['com.runeditrun/receipt'],undefined)
+  assert.doesNotMatch(JSON.stringify(failed),/brokerConfiguration|A later offer|garden centre|25000001|measure|spentMicros/)
+  assert.ok(!JSON.stringify(failed).includes(collected._meta['com.runeditrun/receipt'].id))
   assert.deepEqual([reads.length,writes.length],[3,1])
 })
 

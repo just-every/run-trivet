@@ -144,24 +144,34 @@ test('a named member can reach and decide older work across two invisible window
   await store.prepare("UPDATE bs_team SET business_id='reassigned' WHERE operator_id='reviewer'").run()
   await noAccess()
   await store.prepare("UPDATE bs_team SET business_id='assigned' WHERE operator_id='reviewer'").run()
-  await store.prepare('UPDATE bs_settings SET stopped=1 WHERE singleton=1').run()
-  await restart()
-  await noAccess()
-
-  const resumed = await database()
-  await resumed.prepare('UPDATE bs_settings SET stopped=0 WHERE singleton=1').run()
   assert.deepEqual(await last('approvals'),[pending,original])
   const {approval} = await (await approve()).json()
   assert.equal(approval.state,'executed')
   assert.equal(approval.decision_id,original.decision_id)
   assert.deepEqual(approval.approvals.map(a=>a.person),['reviewer'])
   assert.deepEqual((await (await approve()).json()).approval,approval)
-  const {review:marked} = await (await post(mark)).json()
-  assert.deepEqual([marked.id,marked.state,marked.marked_by],[review,'reviewed','reviewer'])
-
   await policy()
   const stale = await post('/agents/api/approvals/'+changed+'/approve',choice(pending))
   assert.equal((await stale.json()).approval.code,'approval_evidence_changed')
+
+  // Stop closes even the unseen newer hold. Resume cannot revive its saved form.
+  const detailPath = '/agents/api/approvals/'+newerDraft
+  const newer = (await (await read(detailPath)).json()).approval
+  assert.equal(newer.state,'pending')
+  await store.prepare('UPDATE bs_settings SET stopped=1 WHERE singleton=1').run()
+  await restart()
+  await noAccess()
+
+  const resumed = await database()
+  await resumed.prepare('UPDATE bs_settings SET stopped=0 WHERE singleton=1').run()
+  const closed = {...newer,state:'refused',code:'sponsor_unavailable'}
+  assert.deepEqual((await (await read(detailPath)).json()).approval,closed)
+  assert.deepEqual((await (await post(detailPath+'/approve',choice(newer))).json()).approval,closed)
+  assert.deepEqual((await (await approve()).json()).approval,approval)
+  const {review:marked} = await (await post(mark)).json()
+  assert.deepEqual([marked.id,marked.state,marked.marked_by],[review,'reviewed','reviewer'])
+
+  assert.equal(marked.version,1)
   await restart()
   assert.deepEqual((await last('approvals')).map(a=>[a.id,a.state]),[[changed,'refused'],[draft,'executed']])
   assert.deepEqual(await last('reviews'),[marked])

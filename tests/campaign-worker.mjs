@@ -17,7 +17,7 @@ import { paired, person } from './paired.mjs'
 import config from '../dist/server/wrangler.json' with {type:'json'}
 const require = createRequire(resolve('package.json'))
 export const { Request, Response, Miniflare, convertV4MiniflareOptions } = createRequire(require.resolve('wrangler'))('miniflare')
-export async function campaignWorker(t, edge, instant, broker = false, reporting = {}) {
+export async function campaignWorker(t, edge, instant, broker = false, reporting = {}, baseline) {
   const keys = await ownerKeys(process.cwd(),{},person)
   const claim = setup.steps.find(s=>s.type==='owner-claim')
   const bindings = ownerBindings(keys,{claim,native:{},email:person.email})
@@ -54,7 +54,7 @@ export async function campaignWorker(t, edge, instant, broker = false, reporting
     handleStructuredLogs:reporting.handleStructuredLogs,
     outboundService:edge ?? (()=>{ outbound++; throw Error('Unexpected outbound request') }),
   })
-  let worker = new Miniflare(options())
+  let worker = new Miniflare(options(baseline?.server))
   t.after(async()=>{
     await worker.dispose()
     await rm(path,{recursive:true,force:true})
@@ -66,7 +66,7 @@ export async function campaignWorker(t, edge, instant, broker = false, reporting
   }
   const database = () => worker.getD1Database('DB')
   const db = await database()
-  for (const {sql} of spec.migrations) await db.batch(splitSqlStatements(sql).map(s=>db.prepare(s)))
+  for (const {sql} of baseline?.migrations ?? spec.migrations) await db.batch(splitSqlStatements(sql).map(s=>db.prepare(s)))
   const {claimToken} = await ownerClaim({claim,hosted:{origin},keys,email:person.email})
   const send = async req => worker.dispatchFetch(req.url,{
     method:req.method,headers:{...Object.fromEntries(req.headers),host:new URL(origin).host},

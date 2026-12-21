@@ -190,10 +190,12 @@ test('discovery takes only its cursor and page size, and returns no rows on refu
   assert.deepEqual(approval.classes.map(c=>[c.class,c.facts]),[['sensitive',{kind:'advertising',measure:1}]])
   await policy(true)
   await refused(next,'agents_paused')
+  const closed = {...approval,state:'refused',code:'approval_authority_lost'}
+  assert.deepEqual(await get(approval.id),closed)
   if (parent) for (const server of [parent,undefined]) {
     await restart(server)
     await refused(next,'agents_paused')
-    assert.deepEqual(await get(approval.id),approval)
+    assert.deepEqual(await get(approval.id),closed)
   }
   await policy()
   const db = await database()
@@ -207,8 +209,7 @@ test('discovery takes only its cursor and page size, and returns no rows on refu
   assert.deepEqual((await read(next)).campaigns.map(c=>c.id),[ids[0]])
   await policy(false,undefined,{agents:['planner'],consents:[]})
   await refused(next,'unauthenticated')
-  const expired = {...approval,state:'expired'}
-  assert.deepEqual(await get(approval.id),expired)
+  assert.deepEqual(await get(approval.id),closed)
   const other = await credential('campaigns:read',undefined,'other-manager')
   assert.equal((await rpc(other,'tools/call',{name,arguments:next})).structuredContent.campaigns[0].id,ids[0])
   await db.prepare("UPDATE bs_settings SET stopped=1 WHERE singleton=1").run()
@@ -216,7 +217,7 @@ test('discovery takes only its cursor and page size, and returns no rows on refu
   if (parent) for (const server of [parent,undefined]) {
     await restart(server)
     await refused(start,'unauthenticated',other)
-    assert.deepEqual(await get(approval.id),expired)
+    assert.deepEqual(await get(approval.id),closed)
   }
   assert.deepEqual([reads.length,writes.length],[0,2])
 })

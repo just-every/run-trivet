@@ -1,4 +1,4 @@
-import type { ToolContext } from '../../modules/agent-door/index.ts'
+import { prepareBearerWrite, type ToolContext } from '../../modules/agent-door/index.ts'
 import { canonical } from '../../modules/agent-door/policy/document.ts'
 import type { CampaignSpec, DesiredStatus, NetworkCampaign } from './network.ts'
 
@@ -73,9 +73,9 @@ export async function pendingCampaigns(db: D1Database, cursor: string | undefine
 
 export async function insertCampaign(ctx: ToolContext, c: Pick<Campaign, 'id' | 'network' | 'source' | 'key' | 'spec' | 'status'>) {
   const at = new Date(ctx.now()).toISOString()
-  const result = await ctx.db.prepare(`INSERT INTO trivet_campaigns(id,network,source,utm,spec,status,revision,pending,created,updated,actor,actor_id)
-    VALUES(?,?,?,?,?,?,1,'create',?,?,?,?) ON CONFLICT(id) DO NOTHING`)
-    .bind(c.id, c.network, c.source, c.key, JSON.stringify(c.spec), c.status, at, at, ctx.actor.label, ctx.person.id).run()
+  const result = await prepareBearerWrite(ctx,`INSERT INTO trivet_campaigns(id,network,source,utm,spec,status,revision,pending,created,updated,actor,actor_id)
+    SELECT ?,?,?,?,?,?,1,'create',?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM trivet_campaigns WHERE id=?) AND`,
+    c.id, c.network, c.source, c.key, JSON.stringify(c.spec), c.status, at, at, ctx.actor.label, ctx.person.id, c.id).run()
   return result.meta.changes > 0
 }
 
@@ -85,13 +85,13 @@ export async function deleteCampaign(db: D1Database, id: string) {
 
 // Persist the request before dispatch. A matching read can settle it while the
 // response is in flight, including during the preflight for a second PATCH.
-export async function beginChange(db: D1Database, row: Campaign, patchId: string, change: PendingChange) {
-  const result = await db.prepare(`UPDATE trivet_campaigns SET
+export async function beginChange(ctx: ToolContext, row: Campaign, patchId: string, change: PendingChange) {
+  const result = await prepareBearerWrite(ctx,`UPDATE trivet_campaigns SET
     pending=coalesce(pending,'change'),
     observed=json_set(observed,'$.pendingChange',json(?),'$.patchId',?)
     WHERE id=? AND revision=? AND pending IS ? AND status!='stopped' AND pending IS NOT 'stop'
-      AND observed IS ? AND json_extract(observed,'$.pendingChange') IS NULL`)
-    .bind(JSON.stringify(change), patchId, row.id, row.revision, row.pending, row.observedJson).run()
+      AND observed IS ? AND json_extract(observed,'$.pendingChange') IS NULL AND`,
+    JSON.stringify(change), patchId, row.id, row.revision, row.pending, row.observedJson).run()
   return result.meta.changes > 0
 }
 

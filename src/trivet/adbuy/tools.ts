@@ -1,12 +1,12 @@
 import { googleMonth } from './google.ts'
-import { defineTool, ToolRefusal, type ToolContext, type ClassAndFacts } from '../../modules/agent-door/index.ts'
+import { prepareBearerWrite, defineTool, ToolRefusal, type ToolContext, type ClassAndFacts } from '../../modules/agent-door/index.ts'
 import { withMoneyDisplay } from '../../modules/agent-door/page-words.ts'
 import { canonical } from '../../modules/agent-door/policy/document.ts'
 import type { Bindings } from '../../auth.server'
 import { campaignAuthority, permit } from '../authority.ts'
 import { NetworkFailure, type AdNetwork, type CampaignSpec, type DesiredStatus, type NetworkCampaign } from './network.ts'
 import { adNetwork } from './providers.ts'
-import { campaignSchema, changeSchema, changed, decimal, FieldError, minorUnits, newCampaign, publicUrl } from './spec.ts'
+import { audienceSchema, creativeSchema, campaignSchema, changeSchema, changed, FieldError, minorUnits, newCampaign, publicUrl } from './spec.ts'
 import { pendingReduction, statuses, summary, type Intent } from './review.ts'
 import { spendWindow } from './spend.ts'
 import { beginChange, failChange, deleteCampaign, hash, insertCampaign, listCampaigns, pendingCampaigns, loadCampaign, markPending, newer, observationIssue, flagObservation, observe, view, type Campaign, type PendingChange } from './store.ts'
@@ -114,7 +114,7 @@ async function write(ctx: ToolContext, admitted: string, row: Pick<Campaign, 'id
   try {
     // Preflight and local reservation can outlive admission. Release only
     // reservations known to be unsent.
-    if (await campaignAuthority(ctx) !== admitted) {
+    if (await campaignAuthority(ctx) !== admitted || !await prepareBearerWrite(ctx, 'SELECT 1 WHERE').first()) {
       if (intended.patchId) await failChange(ctx.db,row.id,intended.patchId,true)
       if (op === 'create') await deleteCampaign(ctx.db,row.id)
       throw new ToolRefusal('authority_changed','Authority changed before this dispatch. Ask the operator to check any earlier request.')
@@ -139,8 +139,13 @@ async function write(ctx: ToolContext, admitted: string, row: Pick<Campaign, 'id
         next: 'Read the campaign with trivet.campaign.read {id} before any other change; the read reconciles it with the network.'}
     }
     if (op === 'create') await deleteCampaign(ctx.db, row.id)
-    throw new ToolRefusal('network_refused', `The ad network refused this ${op}. Check any earlier request separately. The network reported “${error.message}”`,
-      {...(error.details.code ? {network_code: error.details.code} : {}), ...(error.details.field ? {field: error.details.field} : {})})
+    // Network messages and arbitrary detail strings may quote report values.
+    const {code,field} = error.details
+    const fields = [...Object.keys(campaignSchema.properties),
+      ...Object.keys(creativeSchema.properties).map(key=>'creative.'+key),
+      ...Object.keys(audienceSchema.properties).map(key=>'audience.'+key)]
+    throw new ToolRefusal('network_refused', `The ad network refused this ${op}. Check any earlier request separately.`,
+      {...(code && /^[a-z_]+$/.test(code) ? {network_code:code} : {}), ...(field && fields.includes(field) ? {field} : {})})
   }
 }
 
@@ -183,7 +188,7 @@ async function apply(i: Intent, ctx: ToolContext, admitted: string) {
       if (current.capMicros > base.spec.capMicros)
         throw new ToolRefusal('campaign_unconfirmed','Reconcile the higher network cap before resuming.')
       if (current.spentMicros >= current.capMicros) throw new ToolRefusal('cap_reached',
-        `The campaign has spent its hard cap of ${base.spec.currency} ${decimal(current.capMicros, base.spec.currency)}.`,
+        'The campaign has reached its hard cap.',
         {next: 'Keep paused unless authorised to raise capMicros under company policy. Verify the change before resuming.'})
       checkSettings(current, reduction ? {...row.spec, capMicros: reduction} : row.spec)
       return write(ctx, admitted, base, 'resume', () => network.setStatus(row.networkId!, requestId, 'active'), {status:'active'})
@@ -197,9 +202,9 @@ async function apply(i: Intent, ctx: ToolContext, admitted: string) {
     const next = i.next
     checkSettings({...current, ...i.set}, next)
     if (next.capMicros < current.spentMicros) throw new ToolRefusal('cap_below_spend',
-      `The campaign has spent ${next.currency} ${decimal(current.spentMicros, next.currency)}, more than the proposed cap.`, {field: 'set.capMicros'})
+      'The proposed cap is below spend.', {field: 'set.capMicros'})
     const change = {expectedVersion: current.version, set: i.set}
-    if (!await beginChange(ctx.db, base, requestId, change))
+    if (!await beginChange(ctx, base, requestId, change))
       throw new ToolRefusal('revision_conflict', 'The campaign changed.', {next: checkRevision})
     return write(ctx, admitted, base, 'change', () => network.update(row.networkId!, requestId, current.version, i.set),
       {spec: next, patchId: requestId, change})
@@ -211,7 +216,7 @@ async function apply(i: Intent, ctx: ToolContext, admitted: string) {
 function unavailable(error: unknown) {
   if (!(error instanceof NetworkFailure)) return error
   return new ToolRefusal(error.kind === 'refused' ? 'network_refused' : 'network_unavailable',
-    `The campaign preflight read failed. ${error.message}`, {next: 'Use trivet.campaign.read with id alone to check the broker before any new change.'})
+    'The campaign preflight read failed.', {next: 'Use trivet.campaign.read with id alone to check the broker before any new change.'})
 }
 
 const day = /^\d{4}-\d{2}-\d{2}$/
@@ -288,6 +293,19 @@ async function reconcile(network: AdNetwork, row: Campaign, ctx: ToolContext, ad
     if (!(error instanceof NetworkFailure)) throw error
     return failed('network_' + error.kind, error.kind === 'refused' ? 'The broker refused the read.' : error.message)
   }
+}
+
+// An approved read runs again on collection. A failed fresh report must
+// be a refusal so the door cannot attach the original success receipt.
+function reportResult<T>(ctx: ToolContext, result: T) {
+  if (ctx.approvers.length && result && typeof result === 'object') {
+    const status = 'read' in result ? result.read : 'status' in result ? result.status : undefined
+    if (status === 'read_failed' || status === 'no_source') {
+      const reasons = 'reasons' in result && Array.isArray(result.reasons) ? result.reasons : []
+      throw new ToolRefusal(status,'The approved report is unavailable. Check access and the source.',{reasons})
+    }
+  }
+  return {result}
 }
 
 export function campaignTools(env: Bindings) {
@@ -369,19 +387,19 @@ export function campaignTools(env: Bindings) {
       if (args.currentMonth !== undefined) {
         if (args.currentMonth !== true || typeof args.account !== 'string' || Object.keys(args).length !== 2)
           throw new ToolRefusal('invalid_arguments', 'Supply only account and currentMonth=true for provisional Google Ads spend.')
-        return {result: await googleMonth(env, ctx, args.account, {currentMonth:true})}
+        return reportResult(ctx,await googleMonth(env, ctx, args.account, {currentMonth:true}))
       }
       if (args.account !== undefined || args.month !== undefined || args.daily !== undefined) {
         if (typeof args.account !== 'string' || typeof args.month !== 'string' || Object.keys(args).some(key => !['account','month','daily'].includes(key)))
           throw new ToolRefusal('invalid_arguments', 'Supply account and month with optional daily for Google Ads.')
-        return {result: await googleMonth(env, ctx, args.account, {month:args.month,daily:args.daily === true})}
+        return reportResult(ctx,await googleMonth(env, ctx, args.account, {month:args.month,daily:args.daily === true}))
       }
       const window = windowOf(args)
       const admitted = await campaignAuthority(ctx)
       if (!admitted) throw new ToolRefusal('authority_changed','Campaign authority is no longer current.')
       async function checked<T>(result: T) {
         if (await campaignAuthority(ctx) !== admitted) throw new ToolRefusal('authority_changed','Authority changed during the campaign read.')
-        return {result}
+        return reportResult(ctx,result)
       }
       if (pendingCursor) {
         const page = await pendingCampaigns(ctx.db, pendingCursor.split(':')[1], Number(args.pageSize ?? 500))

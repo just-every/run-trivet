@@ -18,6 +18,19 @@ An archive from a prerelease checkout can have a different migration schema and 
 
 ## Update and put back
 
+### Trivet 0.1.23
+
+Use rer 0.2.262 and the Worker copies of Agent Door and access revocation from Base `8f6d62fa569828ad87d1a920e490cfd1cd3a4f39` together. These steps take precedence over earlier reversal instructions.
+
+1. Stop scheduling work. Match native decisions, budget revisions and campaign requests to their original keys, approvals, audit and independent readback. Verify delivery separately and reserve unresolved exposure. Pause agents. Block ingress outside the Worker for MCP, agent pages and APIs, subscriptions, approvals, relay and all alternate entry points. Drain open streams, calls, approval runners, jobs and old writers. Keep revocation enforcement current and reconcile undelivered withdrawals before reopening. Preserve the store and private settings together.
+2. Check migration history and `PRAGMA table_info(agent_door_reviews)`. The 0.1.22 schema already has Business settings, retirement, access revocations and replay aliases in 0019–0023. Apply 0028 (Base 0051) once where review version is absent, then 0029 (0052 including Business Stop) once. Verify existing marks start at version zero and discard previous snapshots. Keep pending reviews. Unbound Business holds close as `approval_unbound`. Interrupted executions without results can be uncertain. Never backfill authority, reset a claim, reopen a closed hold or replay an effect.
+3. Switch all writers, Worker and assets together. Verify the withdrawal triggers, Stop, Pause, sponsor access and outstanding token denials, review versions, original receipts, usage and erasure state. Inspect unresolved work before enabling currently authorised calls. Keep Google reporting under prior consent and its existing per-request limits.
+4. For a retained return, drain again. Keep **all** traffic and writers away from the old door at the routing boundary even under Stop or Pause. The old code can expose facts and cannot enforce the new approval rules. Run the matched 0.1.22 Worker and assets in isolation with health checks only. Retain the migrated database, policies, revocations, tombstones, aliases, holds, original evidence and usage. Never rewind schema or data. If isolation, compatibility or reconciliation fails, stay closed and correct forward. Restore 0.1.23 or its corrected successor, verify the preserved state and discard stale snapshots before resuming.
+
+Rehearse with `TRIVET_PARENT_22` pointing at the retained 0.1.22 `dist/server` and run `node --test tests/receipt-return.mjs` after building the candidate. This uses synthetic local D1 and sends only health checks to the retained build after migration.
+
+### Earlier editions
+
 Migration 0026 adds a separate table for private budget revisions. Freeze writes and preserve the database and configuration together before updating. Keep the new database, including audit and draft rows, even if restoring the previous code. The old code cannot open or archive those proposals. Reapply the update against the preserved database to recover access. A database rewind loses subsequent writes.
 
 Version 0.1.0 accepts the combined `operations:read` scope for transfer import and restore. Keep agents paused during any rollback. Reconcile outstanding grants, held calls and scope classification with the version actually served before resuming. The [agent guide](docs/agents.md#scope-boundaries) lists the changed scopes.

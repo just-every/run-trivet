@@ -142,7 +142,7 @@ Use a unique `idempotency_key` for each independently authorised new `trivet.cam
 - `key` becomes `utm_campaign`. Trivet sets `utm_source` (the network's source name), `utm_medium=paid` and `utm_campaign` on the destination. A visit from the ad carries the same keys the spend rows use.
 - `launch: true` requests active delivery. Otherwise the request specifies paused. Verify actual delivery independently.
 - The call is classed `money`, measured as the cap in minor units, with the network as a known counterparty. It is also classed `external` because the ad is public. An `approval_required` answer with a link identifies a pending request. Final approval can start the action immediately. Without a link, current rules can be blocking collection of an earlier result.
-- A tool result has `state`. `applied` describes the recorded answer. Read again for current broker state. `unknown` means the network gave no usable answer. Read the campaign before changing anything. The network's own refusal comes back as `network_refused`, with its words, its `network_code` and the `field` when it names one.
+- A tool result has `state`. `applied` describes the recorded answer. Read again for current broker state. `unknown` means the network gave no usable answer. Read the campaign before changing anything. The network's own refusal comes back as `network_refused`, with a machine `network_code` and recognised campaign `field` when safe to display.
 
 ### Inspect a purchase or change
 

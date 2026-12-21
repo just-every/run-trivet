@@ -88,3 +88,42 @@ test('Business Stop during renewal leaves no spend or reusable access',async t=>
   assert.deepEqual([issued.length,queries.length],[1,0])
   await audit()
 })
+
+test('approved report collection returns fresh numbers with the original receipt only on success',async t=>{
+  const {checked,edge,issued,queries,owner,policy,inspect,database,restart} = await reporting(t)
+  await policy(false,heldPolicy())
+  const read = async requestState => (await checked('tools/call',{name,arguments:february,requestState})).json()
+  const hidden = (response,code) => {
+    assert.equal(response.result._meta['com.runeditrun/error'].code,code)
+    assert.equal(response.result.structuredContent,undefined)
+    assert.doesNotMatch(JSON.stringify(response),/7200000|9123456|Garden|spendMicros|costMicros|measure|com.runeditrun\/receipt/)
+  }
+  const waiting = await read()
+  hidden(waiting,'approval_required')
+  const {requestState} = waiting.result
+  const id = waiting.result._meta['com.runeditrun/error'].approval.id
+  await restart()
+  hidden(await read(requestState),'approval_required')
+  assert.equal(issued.length,0)
+  const {approval:{revision,summary_sha256}} = await inspect('approvals/'+id)
+  const response = await owner('/agents/api/approvals/'+id+'/approve',{method:'POST',body:JSON.stringify({revision,summary_sha256})})
+  assert.equal((await response.json()).approval.state,'executed')
+  const db = await database()
+  const retained = async () => JSON.parse(await db.prepare('SELECT result FROM agent_door_approvals WHERE id=?').bind(id).first('result'))
+  const original = await retained()
+  assert.equal(original.result.spendMicros,'7200000')
+  edge.search = page=>{ page.results[0].metrics.costMicros='9123456' }
+  const fresh = (await read(requestState)).result
+  assert.equal(fresh.structuredContent.spendMicros,'9123456')
+  const receipt = fresh._meta['com.runeditrun/receipt']
+  assert.equal(receipt.id,original.receipt.id)
+  assert.equal(receipt.decision_id,original.receipt.decision_id)
+  assert.equal(receipt.approval_id,id)
+  assert.deepEqual(queries.map(q=>q.index),[1,1,1,2,2,2])
+  edge.exchange = ()=>new Response(null,{status:403})
+  const failed = await read(requestState)
+  hidden(failed,'read_failed')
+  assert.deepEqual(failed.result._meta['com.runeditrun/error'].reasons,['refresh_denied'])
+  assert.deepEqual([issued.length,queries.length],[3,6])
+  assert.deepEqual(await retained(),original)
+})

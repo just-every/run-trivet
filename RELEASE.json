@@ -1,7 +1,7 @@
 {
-  "version": "0.1.22",
-  "previousVersion": "0.1.21",
-  "publicReleaseNotes": "Google Ads reports can renew access under the operator’s existing offline consent. Use trivet.campaign.read for closed or current months without replacing an hourly bearer. Current access-token installations keep their existing mode.",
+  "version": "0.1.23",
+  "previousVersion": "0.1.22",
+  "publicReleaseNotes": "Delegated agents can recover the original approved receipt on a permitted retry. Pending and refused replies withhold report values and receipts. Approval events expose class names without amounts or counts.",
   "migrations": [
     "0001_owner.sql",
     "0002_outbox.sql",
@@ -29,8 +29,10 @@
     "0024_decisions.sql",
     "0025_decision_actor.sql",
     "0026_budget_drafts.sql",
-    "0027_campaigns.sql"
+    "0027_campaigns.sql",
+    "0028_agent_review_version.sql",
+    "0029_agent_saved_authority.sql"
   ],
   "breaking": false,
-  "agentUpdateInstructions": "No migration or new agent grant is needed. Configure one OAuth mode as described in docs/google-reporting.md. Before reversal reconcile pending effects, verify delivery, drain calls and pause agents. Restore the v0.1.21 Worker and assets together on unchanged stores. Keep refresh-only reporting suspended on that version. Preserve private settings, withdrawals and Stop. Never replay campaign writes."
+  "agentUpdateInstructions": "Isolate agent access outside the Worker, drain calls and reconcile outstanding effects. Apply 0028 then 0029 once before switching all writers. Keep closed holds closed. For a retained return to 0.1.22 keep the old door isolated even under Stop. Never replay or rewind the schema. Follow OPERATIONS.md and correct forward if incompatible."
 }

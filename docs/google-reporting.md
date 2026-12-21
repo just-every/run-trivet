@@ -82,6 +82,15 @@ Checked against Google's public documentation on 2026-12-20 UTC.
 A failed report supplies no totals. Audit records the tool call and disposition.
 Check the report's own status even for a completed call.
 
+## Collect an approved report in v0.1.23
+
+Pass the original `requestState` with the same arguments. Each successful
+collection reads Google again and returns the original approval receipt.
+If the fresh report fails, the tool refuses with `read_failed` or `no_source`
+and safe reasons. Stop on `refresh_denied`. Never substitute the earlier
+figures. For any installation that has applied 0028 or 0029, follow the
+[0.1.23 cutover](../OPERATIONS.md#trivet-0123) instead of the earlier procedure below.
+
 ## Reverse and return with v0.1.22
 
 1. Stop scheduling. Follow steps 1–3 of [campaign recovery](campaigns.md#recover-an-interruption-or-return-to-v0114).

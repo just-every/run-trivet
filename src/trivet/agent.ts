@@ -79,7 +79,7 @@ function monthly(record: boolean) {
         try { checkSize(report,input) } catch (error) { throw invalid(error) }
       }
       try {
-        const saved = await save(ctx.db,input,report,{kind:'agent',...ctx.actor},id)
+        const saved = await save(ctx.db,input,report,{kind:'agent',...ctx.actor},id,ctx)
         return {result:{...saved,url:ctx.origin+'/app?id='+id},resources:[{uri:'trivet://decision/'+id,name:'Monthly comparison'}]}
       } catch (error) {
         if (error instanceof RevisionConflict) throw new ToolRefusal('revision_conflict','Replacement unavailable. Check Pause, current decision ID, account, month and campaign coverage before proceeding.',

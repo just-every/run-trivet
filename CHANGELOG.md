@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.23 · 2026-12-21
+
+Delegated agents can recover the original approved receipt on a permitted retry. Pending and refused replies withhold report values and receipts. Approval events expose class names without amounts or counts.
+
+Isolate agent access outside the Worker, drain calls and reconcile outstanding effects. Apply 0028 then 0029 once before switching all writers. Keep closed holds closed. For a retained return to 0.1.22 keep the old door isolated even under Stop. Never replay or rewind the schema. Follow OPERATIONS.md and correct forward if incompatible.
+
 ## 0.1.22 · 2026-12-20
 
 Google Ads reports can renew access under the operator’s existing offline consent. Use trivet.campaign.read for closed or current months without replacing an hourly bearer. Current access-token installations keep their existing mode.

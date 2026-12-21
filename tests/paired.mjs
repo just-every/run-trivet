@@ -30,9 +30,18 @@ export function paired(request, origin, keys) {
     Object.assign(context,{seq:payload.seq,revision:payload.revision})
   }
   // Keep the same signed credential across requests, role changes and Worker restarts.
-  async function credential(scope,sponsor=person,agentId=context.agentId) {
-    const token = await accessToken({...context,person:sponsor,agentId},{scope})
-    return (method,params={}) => post('/mcp',{jsonrpc:'2.0',id:1,method,params},{authorization:'Bearer '+token})
+  async function credential(scope,sponsor=person,agentId=context.agentId,lifetime=300) {
+    const jti = crypto.randomUUID(), exp = seconds()+lifetime
+    const token = await accessToken({...context,person:sponsor,agentId},{scope,jti,exp})
+    const send = (method,params={},headers={}) => post('/mcp',{jsonrpc:'2.0',id:1,method,params},{...headers,authorization:'Bearer '+token})
+    send.retire = async () => {
+      const iat = seconds()
+      const revocation = await signJws(pair.privateKey,kid,'rer-agent-access-revocation+jwt',{
+        iss:issuer,aud:origin,installation_id:installationId,business,token_id:jti,token_exp:exp,iat,exp:iat+60,
+      })
+      assert.equal((await post('/api/rer/agent-access/revoke',{revocation})).status,200)
+    }
+    return send
   }
   async function rpc(client,method,params={}) {
     const send = typeof client==='string' ? await credential(client) : client
