@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.27 · 2026-12-21
+
+Trivet checks that Business settings and policy belong to the same installation. Approved reads require both the original authority and the current caller through the final local check. A matching completed mutation can return its receipt without a second charge or action.
+
+Deliver matching signed settings before policy. Isolate reads and drain calls before switching. Keep affected traffic private even under Stop and during undo. Retain migrations through 0030 and rer 0.2.262. Follow docs/read-authority.md.
+
 ## 0.1.26 · 2026-12-21
 
 Use eligible Google Ads Cloud projects for monthly reports, separate campaign inspection and an authorised pause without a developer token. Existing private legacy settings remain compatible.

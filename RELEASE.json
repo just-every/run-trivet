@@ -1,7 +1,7 @@
 {
-  "version": "0.1.26",
-  "previousVersion": "0.1.25",
-  "publicReleaseNotes": "Use eligible Google Ads Cloud projects for monthly reports, separate campaign inspection and an authorised pause without a developer token. Existing private legacy settings remain compatible.",
+  "version": "0.1.27",
+  "previousVersion": "0.1.26",
+  "publicReleaseNotes": "Trivet checks that Business settings and policy belong to the same installation. Approved reads require both the original authority and the current caller through the final local check. A matching completed mutation can return its receipt without a second charge or action.",
   "migrations": [
     "0001_owner.sql",
     "0002_outbox.sql",
@@ -35,5 +35,5 @@
     "0030_google_pauses.sql"
   ],
   "breaking": false,
-  "agentUpdateInstructions": "No migration or new grant. Review existing access and pending approvals before switching. Retain 0030, rer 0.2.262, private configuration and audit. Refresh discovery and follow docs/google-connection.md."
+  "agentUpdateInstructions": "Deliver matching signed settings before policy. Isolate reads and drain calls before switching. Keep affected traffic private even under Stop and during undo. Retain migrations through 0030 and rer 0.2.262. Follow docs/read-authority.md."
 }

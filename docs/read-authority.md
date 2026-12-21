@@ -1,6 +1,6 @@
 # Business reads on a paired Trivet installation
 
-Worker topic for signed 0.1.26 (`387a6e7548068ce5d8d8043a5ab39854108d8ca4`), checked 2026-12-21T07:19:06Z.
+Trivet 0.1.27 updates the Worker. Keep rer 0.2.262 and the existing schema.
 
 ## Establish the match
 
@@ -40,12 +40,12 @@ A withheld answer omits the report, links and receipt. A refusal can still revea
 
 ## Isolation, undo and return
 
-1. Suspend scheduling and pause agents. Block user and agent traffic, approval decisions, subscriptions, jobs and outbound operations. Drain writers and outstanding calls. Preserve signed controls. Reconcile pending or uncertain operations by original identity, key and provider evidence. Defer reversal on unresolved effects.
+1. Suspend scheduling and pause agents. Block user and agent traffic, approval decisions, subscriptions, jobs and outbound operations. Drain writers and outstanding calls. Keep affected reads, holds, reviews and audit private even under Stop. Independent local operators may still see request details. Preserve signed controls. Reconcile pending or uncertain operations by original identity, key and provider evidence. Defer reversal on unresolved effects.
 2. Keep the same origin, configuration, D1 and migrations through 0030, including 0028 and 0029. Preserve claims, usage, evidence, receipts, erasures, reviews, holds, revocations, exclusions, expiry, both Pauses and Stop. For undo keep the retained signed 0.1.26 Worker and assets together in isolation for health only. Its read checks are older. Never rewind data or replay work.
-3. Return the matched candidate and assets together. Check settings before policy, retained controls, native rights, denials, original receipts and fresh authorised reads before reopening. Respect Stop. Resume alone grants nothing. No resource or rollout change is part of this topic.
+3. Return the matched 0.1.27 Worker and assets together. Check settings before policy, retained controls, native rights, denials, original receipts and fresh authorised reads before reopening. Respect Stop. Resume alone grants nothing. No resource or rollout change is part of this release.
 
 Build the retained source separately and set `TRIVET_PARENT_26` to its absolute `dist/server` path. After the candidate build run `node --experimental-strip-types --test tests/read-return.mjs tests/google-authority.test.mjs tests/receipt.test.mjs`. This uses disposable local D1, signed synthetic deliveries and simulated network edges. The previous build gets only a health request during undo.
 
 ## Integration
 
-The recorded Agent Door at `8f6d62fa569828ad87d1a920e490cfd1cd3a4f39` matched its public origin. [Base #984](https://github.com/runeditrun/base/commit/1435e2eb2884e97153e736e4d038c153f3d0a8d8) includes the intervening pipeline dependency on receipt accounting in `audit.ts` from `24e6ce5140a323c5caf5308c82c0aac4ebe01c6d`. Keep those files together. Preserve the Business settings theme import adaptation. No CLI or schema update is needed. Reconcile concurrent native guards and test expectations before regenerating the integrated source lock last.
+The recorded Agent Door at `8f6d62fa569828ad87d1a920e490cfd1cd3a4f39` matched its public origin. [Base #984](https://github.com/runeditrun/base/commit/1435e2eb2884e97153e736e4d038c153f3d0a8d8) includes the intervening pipeline dependency on receipt accounting in `audit.ts` from `24e6ce5140a323c5caf5308c82c0aac4ebe01c6d`. Keep those files together. Preserve the Business settings theme import adaptation. No CLI or schema update is needed.
