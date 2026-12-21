@@ -442,7 +442,9 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
       const network = adNetwork(env)
       const spend = async (rows: Campaign[], {from, to}: {from: string; to: string}, paged = false) => {
         const report = await spendWindow(network, rows, from, to, paged)
-        return results ? {...report, sourceResults: sourceResults(managedSpend(report, from, to), results, await campaignTags(ctx.db))} : report
+        if (!results) return report
+        const tags = await campaignTags(ctx.db)
+        return {...report, sourceResults: sourceResults(managedSpend(report, rows, tags, from, to), results, tags)}
       }
       if (args.id) {
         const row = await campaign(ctx,args.id)

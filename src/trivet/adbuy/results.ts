@@ -30,6 +30,8 @@ export interface Results { through: string; inquiries: Inquiry[] }
 
 export interface PaidSource {
   source: string; campaign: string; name?: string | null
+  /** Part or none when some spend under this tag is not in the answer, so its cost is not the full cost. */
+  coverage: 'whole' | 'part' | 'none'
   /** Currencies the network reports in, so silence can read as a zero where the network allows it. */
   currencies: string[]
   days: {day: string; currency: string; micros: bigint}[]
@@ -40,9 +42,12 @@ export interface PaidSpend {
   countedTo: string | null
   /** Days before this one are final at the network. */
   finalThrough: string
-  /** True when a day the provider leaves out is unknown instead of zero. */
-  sparse: boolean
+  /** Days the provider returned nothing for. */
   missingDays: string[]
+  /** Days whose campaigns do not add up to the account. A campaign absent on one has unknown cost, not zero. */
+  untiedDays: string[]
+  /** False when the campaigns do not add up to the account's own total for the window. */
+  tied: boolean
   sources: PaidSource[]
 }
 
@@ -102,10 +107,12 @@ const noCounts = {inquiries: null, funded: null, open: null, lost: null, outcome
 /** One line per currency. A null is unknown, and nothing is converted or netted across currencies. */
 function figures(spend: Map<string, bigint> | null, inquiries: Inquiry[] | null, spendComplete: boolean) {
   const {counts, contribution} = inquiries ? tally(inquiries) : {counts: noCounts, contribution: null}
+  // An inquiry without an outcome, or funded without its contribution, may have earned something.
+  const unsettled = Boolean(counts.contributionUnknown || counts.outcomeUnknown)
   const money = [...new Set([...spend?.keys() ?? [], ...contribution?.keys() ?? []])].sort().map(currency => {
-    const cost = spend && (spend.get(currency) ?? 0n), earned = contribution && (contribution.get(currency) ?? 0n)
+    const cost = spend && (spend.get(currency) ?? 0n), earned = contribution && (contribution.get(currency) ?? (unsettled ? null : 0n))
     return {currency, spendMicros: cost === null ? null : exact(cost), contributionMicros: earned === null ? null : exact(earned),
-      contributionLessSpendMicros: cost === null || earned === null || !spendComplete || counts.contributionUnknown ? null : exact(earned - cost)}
+      contributionLessSpendMicros: cost === null || earned === null || !spendComplete || unsettled ? null : exact(earned - cost)}
   })
   return {...counts, money}
 }
@@ -145,52 +152,58 @@ export function sourceResults(spend: PaidSpend, results: Results, knownTags: {so
   const weeks = weeksOf(from, to)
   const resultsReach = (week: {from: string; to: string}) =>
     results.through < week.from ? 'unknown' : results.through < later(week.to, -1) ? 'partial' : 'complete'
-  function spendReach(week: {from: string; to: string}, observed: boolean) {
-    if (!countedTo || week.from >= countedTo || !observed) return 'unknown'
-    if (spend.missingDays.some(date => date >= week.from && date < week.to)) return 'partial'
+  const whole = (item: PaidSource, start: string, end: string) => item.coverage === 'whole'
+    && !spend.missingDays.some(date => date >= start && date < end)
+    && !spend.untiedDays.some(date => date >= start && date < end && !item.days.some(entry => entry.day === date))
+  function cost(item: PaidSource | undefined, start: string, end: string) {
+    if (!item || item.coverage === 'none' || !countedTo || start >= countedTo) return null
+    const days = item.days.filter(entry => entry.day >= start && entry.day < end)
+    // Silence is a zero only where nothing is missing.
+    if (!days.length && !whole(item, start, end)) return null
+    return byCurrency([...item.currencies.map(currency => ({currency, micros: 0n})), ...days])
+  }
+  function spendReach(week: {from: string; to: string}, item: PaidSource | undefined) {
+    if (!item || !countedTo || !cost(item, week.from, week.to)) return 'unknown'
+    if (!whole(item, week.from, week.to)) return 'partial'
     return week.to <= countedTo && week.to <= spend.finalThrough ? 'final' : 'provisional'
   }
 
   const sources = [...matched].map(([id, inquiries]) => {
     const item = paid.get(id)
     const [source, campaign] = JSON.parse(id) as string[]
-    const cost = (start: string, end: string) => {
-      const days = item?.days.filter(entry => entry.day >= start && entry.day < end) ?? []
-      if (!item || !countedTo || start >= countedTo || (spend.sparse && !days.length)) return null
-      return byCurrency([...item.currencies.map(currency => ({currency, micros: 0n})), ...days])
-    }
-    const whole = (start: string, end: string) => !spend.missingDays.some(date => date >= start && date < end)
+    const complete = (start: string, end: string) => item !== undefined && whole(item, start, end)
     const arrived = (start: string, end: string) => inquiries.filter(entry => entry.day >= start && entry.day < end)
     return {
       source, campaign, ...(item?.name ? {name: item.name} : {}),
-      ...figures(cost(from, to), results.through < from ? null : inquiries, whole(from, to)),
+      ...figures(cost(item, from, to), results.through < from ? null : inquiries, complete(from, to)),
       weeks: weeks.filter(week => arrived(week.from, week.to).length || item?.days.some(entry => entry.day >= week.from && entry.day < week.to))
         .map(week => {
-          const reach = resultsReach(week), spent = cost(week.from, week.to)
-          return {...week, spendStatus: spendReach(week, spent !== null), resultsStatus: reach,
-            ...figures(spent, reach === 'unknown' ? null : arrived(week.from, week.to), whole(week.from, week.to)),
-            toDate: figures(cost(from, week.to), reach === 'unknown' ? null : arrived(from, week.to), whole(from, week.to))}
+          const reach = resultsReach(week)
+          return {...week, spendStatus: spendReach(week, item), resultsStatus: reach,
+            ...figures(cost(item, week.from, week.to), reach === 'unknown' ? null : arrived(week.from, week.to), complete(week.from, week.to)),
+            toDate: figures(cost(item, from, week.to), reach === 'unknown' ? null : arrived(from, week.to), complete(from, week.to))}
         }),
     }
   }).sort((a, b) => key(a.source, a.campaign) < key(b.source, b.campaign) ? -1 : 1)
 
   const attributed = [...matched.values()].flat(), unattributed = [...loose.values()]
-  const unread = [...matched.keys()].filter(id => !paid.has(id)).length
+  const daysMissing = spend.missingDays.length > 0 || spend.untiedDays.length > 0
+  const spendUnknown = !countedTo || countedTo <= from || !spend.tied || [...matched.keys()].some(id => paid.get(id)?.coverage !== 'whole')
   const everything = tally([...attributed, ...unattributed.flatMap(group => group.inquiries)]).counts
   const gaps = [
-    ...(!countedTo || unread ? ['spend_unknown'] : []),
-    ...(spend.missingDays.length ? ['spend_days_missing'] : []),
+    ...(spendUnknown ? ['spend_unknown'] : []),
+    ...(daysMissing ? ['spend_days_missing'] : []),
     ...(countedTo && results.through < later(countedTo < to ? countedTo : to, -1) ? ['results_behind_spend'] : []),
     ...(everything.open ? ['inquiries_open'] : []),
     ...(everything.outcomeUnknown ? ['outcome_unknown'] : []),
     ...(everything.contributionUnknown ? ['contribution_unknown'] : []),
     ...(unattributed.length ? ['results_unattributed'] : []),
   ]
-  const total = countedTo && paid.size ? byCurrency([...paid.values()].flatMap(item =>
-    [...item.currencies.map(currency => ({currency, micros: 0n})), ...item.days])) : null
+  const costs = [...paid.values()].map(item => cost(item, from, to)).filter(item => item !== null)
+  const total = costs.length ? byCurrency(costs.flatMap(item => [...item].map(([currency, micros]) => ({currency, micros})))) : null
   return {
     definition, window: {from, to, end: 'exclusive'}, resultsThrough: results.through, gaps, sources,
-    totals: figures(total, results.through < from ? null : attributed, !unread && !spend.missingDays.length),
+    totals: figures(total, results.through < from ? null : attributed, !spendUnknown && !daysMissing),
     unattributed: unattributed.map(({inquiries, ...group}) => ({...group, ...resultsOnly(inquiries)})),
     outsideWindow: resultsOnly(outside),
   }

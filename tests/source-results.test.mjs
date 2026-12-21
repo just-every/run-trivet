@@ -10,7 +10,7 @@ const line = (currency,spend,contribution,difference) => ({currency,spendMicros:
 
 test('mid-month, cost and results by paid source, with unattributed and unknown results kept apart',async t=>{
   const {call,database} = await campaignWorker(t,req=>network.fetch(req),'2027-03-24T08:00:00.000Z',true)
-  const buy = async (key,currency='USD') => (await call('campaigns:write','campaign.apply',{op:'create',launch:true,idempotency_key:key,campaign:{
+  const buy = async (key,currency='USD',purchase=key) => (await call('campaigns:write','campaign.apply',{op:'create',launch:true,idempotency_key:purchase,campaign:{
     key,name:key,currency,dailyBudgetMicros:usd(100),capMicros:usd(900),audience:{locations:['US']},
     creative:{headline:'Boiler service',body:'Book a visit.',destination:'https://example.com/book'}}})).campaign
   const search = await buy('search'), social = await buy('social'), dublin = await buy('dublin','EUR')
@@ -32,6 +32,8 @@ test('mid-month, cost and results by paid source, with unattributed and unknown 
   const read = (results,args=window) => call('campaigns:read','campaign.read',{...args,results})
   const answer = await read({through:'2027-03-21',inquiries})
   assert.deepEqual([answer.status,answer.rows.length],['partial',3])
+  const {sourceResults:_,...spendOnly} = answer
+  assert.deepEqual(await call('campaigns:read','campaign.read',window),spendOnly)
   const view = answer.sourceResults, of = (key,from=view) => from.sources.find(row=>row.campaign===key)
 
   // Search has cost 400 and returned nothing. Its February job stays outside this window.
@@ -57,6 +59,15 @@ test('mid-month, cost and results by paid source, with unattributed and unknown 
   const unknown = of('social',(await read({through:'2027-03-24',inquiries:later})).sourceResults)
   assert.deepEqual([unknown.funded,unknown.contributionUnknown,unknown.money],[2,1,[line('USD',usd(110),usd(180),null)]])
 
+  // Nothing known about what search earned, or whether it earned, is null and never a zero.
+  for (const outcome of ['funded',undefined]) {
+    const row = of('search',(await read({through:'2027-03-24',inquiries:[{id:'s1',day:'2027-03-11',source,campaign:'search',outcome}]})).sourceResults)
+    assert.deepEqual([row.inquiries,row.money],[1,[line('USD',usd(400),null,null)]])
+  }
+  // Spend after the network's last report is unknown, for each source and in total.
+  const ahead = (await read({through:'2027-03-24',inquiries},{from:'2027-03-26',to:'2027-04-01'})).sourceResults
+  assert.deepEqual([of('search',ahead).money,ahead.totals.money,ahead.gaps.includes('spend_unknown')],[[],[],true])
+
   // One campaign alone still recognises the others as paid, with their spend unread. So does a failed spend read.
   const alone = (await read({through:'2027-03-24',inquiries},{...window,id:search.id})).sourceResults
   assert.deepEqual([of('social',alone).inquiries,of('social',alone).money,of('search',alone).money[0].spendMicros],[2,[line('USD',null,usd(180),null)],usd(400)])
@@ -79,7 +90,16 @@ test('mid-month, cost and results by paid source, with unattributed and unknown 
 
   // The read informs. It does not hold the next purchase, and no inquiry reaches the database.
   assert.equal((await buy('next')).status,'active')
+  // A second campaign under the same tag: reading only one of them leaves that tag's cost incomplete.
+  await buy('search','USD','search-again')
+  const shared = (await read({through:'2027-03-24',inquiries},{...window,id:search.id})).sourceResults
+  assert.deepEqual([of('search',shared).money,of('search',shared).weeks[0].spendStatus],[[line('USD',usd(400),0,null)],'partial'])
+  assert.deepEqual(of('search',(await read({through:'2027-03-24',inquiries})).sourceResults).money,[line('USD',usd(400),0,usd(-400))])
   const db = await database()
+  const {results:audits} = await db.prepare("SELECT json_extract(row,'$.classes') AS classes FROM agent_door_audit WHERE json_extract(row,'$.tool')='trivet.campaign.read'").all()
+  const measured = new Set(audits.map(row=>row.classes))
+  for (const facts of [{kind:'advertising',measure:1},{kind:'personal',measure:1+inquiries.length}])
+    assert.ok(measured.has(JSON.stringify([{class:'sensitive',facts}])),JSON.stringify([...measured]))
   const {results:tables} = await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'").all()
   for (const {name} of tables)
     assert.doesNotMatch(JSON.stringify((await db.prepare(`SELECT * FROM "${name}"`).all()).results),/newsletter/,name)
@@ -88,11 +108,11 @@ test('mid-month, cost and results by paid source, with unattributed and unknown 
 test('the current Google Ads month joins by numeric campaign ID and leaves unreported days unknown',async t=>{
   const account = '1234567890', customer = {id:account,currencyCode:'USD',timeZone:'America/Los_Angeles'}
   const days = Array.from({length:12},(_,i)=>'2027-03-'+String(i+1).padStart(2,'0'))
-  let skip
+  let skip, omit
   const {call} = await campaignWorker(t,async req=>{
     const {query} = await req.json()
     if (!query.includes('metrics.')) return Response.json({results:[{customer}],totalResultsCount:'1'})
-    const rows = days.filter(day=>day!==skip).map(date=>({customer,segments:{date},metrics:{costMicros:'10000001'},
+    const rows = days.filter(day=>day!==skip && !(day===omit && query.includes('FROM campaign'))).map(date=>({customer,segments:{date},metrics:{costMicros:'10000001'},
       ...(query.includes('FROM campaign') ? {campaign:{id:'71',name:'Garden',status:'ENABLED',resourceName:`customers/${account}/campaigns/71`}} : {})}))
     return Response.json({results:rows,totalResultsCount:String(rows.length)})
   },'2027-03-13T20:00:00.000Z')
@@ -108,4 +128,10 @@ test('the current Google Ads month joins by numeric campaign ID and leaves unrep
   const sparse = await read()
   assert.deepEqual([sparse.sources[0].weeks[0].spendStatus,sparse.sources[0].money],['partial',[line('USD',110000011,usd(90),null)]])
   assert.ok(sparse.gaps.includes('spend_days_missing'))
+  // The account spent on this day and no campaign accounts for it, so the campaign's cost is not complete.
+  skip = undefined; omit = '2027-03-10'
+  const untied = await read()
+  assert.deepEqual([untied.sources[0].weeks[1].spendStatus,untied.sources[0].money,untied.totals.money],
+    ['partial',[line('USD',110000011,usd(90),null)],[line('USD',110000011,usd(90),null)]])
+  assert.ok(untied.gaps.includes('spend_days_missing'))
 })
