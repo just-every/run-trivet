@@ -30,7 +30,8 @@
     "specInputs": {
       "providerEffects": [
         "outbound-mail",
-        "google-ads-reporting"
+        "google-ads-reporting",
+        "google-ads-pause"
       ],
       "mail": {
         "providers": [
@@ -64,6 +65,8 @@
         "TRIVET_GOOGLE_ACCESS_TOKEN",
         "TRIVET_GOOGLE_CLIENT_ID",
         "TRIVET_GOOGLE_CLIENT_SECRET",
+        "TRIVET_GOOGLE_PAUSE_CUSTOMER_ID",
+        "TRIVET_GOOGLE_PAUSE_ACCESS_TOKEN",
         "TRIVET_GOOGLE_REFRESH_TOKEN"
       ],
       "surfaces": {

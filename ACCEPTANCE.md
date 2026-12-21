@@ -125,8 +125,8 @@ Core · target · **partial**
 2. On Microsoft Search and Meta, perform a supported change using the network's native campaign/ad group or campaign/ad set/ad identifiers. An unsupported field is identified before submission. The provider's effective delivery and review state remain visible separately from its configured state.
 3. If an agency edits the target after preview, the agent reads the changed value, recomputes the change under the same policy and checks current authority before applying a new revision. A partial batch reports each result. A timeout triggers readback against the original request and provider IDs. The agent resumes confirmed unapplied work and leaves any unconfirmed outcome open without creating a second campaign or budget change.
 
-**Evidence.** `tests/change.test.mjs` and `tests/adbuy-door.test.mjs`
-**Gap.** Campaigns are created, changed, paused, resumed and stopped at a network reached through the HTTP interface in docs/campaigns.md, under a hard cap, with readback and reconciliation of lost answers. Direct Google, Microsoft and Meta transports remain open.
+**Evidence.** `tests/change.test.mjs`, `tests/adbuy-door.test.mjs` and `tests/google-pause.test.mjs`
+**Gap.** Campaigns are created, changed, paused, resumed and stopped at a network reached through the HTTP interface in docs/campaigns.md, under a hard cap, with readback and reconciliation of lost answers. Direct Google status and pause have synthetic Worker coverage. Live proof, other direct Google changes and direct Microsoft and Meta transports remain open.
 
 #### ADS-RECOVER-001 — Contain and recover from campaign changes
 

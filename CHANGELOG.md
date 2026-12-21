@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.24 · 2026-12-21
+
+Inspect and pause one enabled Google Ads campaign directly with separate access. Verify the status independently and track unresolved pauses without resending.
+
+Apply 0030 once. Leave direct access off until separately authorised. Refresh discovery. Reconcile effects before reversal and retain stores, audit and pending requests. Follow docs/google-pause.md.
+
 ## 0.1.23 · 2026-12-21
 
 Delegated agents can recover the original approved receipt on a permitted retry. Pending and refused replies withhold report values and receipts. Approval events expose class names without amounts or counts.

@@ -18,6 +18,10 @@ An archive from a prerelease checkout can have a different migration schema and 
 
 ## Update and put back
 
+### Trivet 0.1.24
+
+From 0.1.23 keep the matched runtime and isolation controls below. Follow the [direct Google pause guide](docs/google-pause.md#upgrade-reversal-and-return). Apply 0030 once to preserve attempts across restarts. Keep the new connection disabled unless explicitly authorised. Reversal leaves Google status unchanged.
+
 ### Trivet 0.1.23
 
 Use rer 0.2.262 and the Worker copies of Agent Door and access revocation from Base `8f6d62fa569828ad87d1a920e490cfd1cd3a4f39` together. These steps take precedence over earlier reversal instructions.

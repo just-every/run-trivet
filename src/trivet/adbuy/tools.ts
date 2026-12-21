@@ -1,3 +1,4 @@
+import { googlePauseTools } from './google-pause.ts'
 import { googleMonth } from './google.ts'
 import { prepareBearerWrite, defineTool, ToolRefusal, type ToolContext, type ClassAndFacts } from '../../modules/agent-door/index.ts'
 import { withMoneyDisplay } from '../../modules/agent-door/page-words.ts'
@@ -429,5 +430,5 @@ export function campaignTools(env: Bindings) {
         ...(network.missing.length ? {needs: network.missing} : {})})
     },
   })
-  return [withMoneyDisplay(apply_, {money: {USD: 'minor'}, summary: {USD: 'major'}}), read]
+  return [withMoneyDisplay(apply_, {money: {USD: 'minor'}, summary: {USD: 'major'}}), read, ...googlePauseTools(env)]
 }

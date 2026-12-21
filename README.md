@@ -13,6 +13,10 @@ pnpm exec rer dev
 
 Open the private sign-in link printed by the command on this computer. Keep it out of logs and shared messages. Stop the local installation with `pnpm exec rer dev --stop`. For the offline deployment plan, backup and recovery see [Operations](OPERATIONS.md).
 
+## Stop waste on Google Ads
+
+[Inspect and pause one enabled campaign](docs/google-pause.md) by its exact client and campaign IDs without a broker. This requires separate access. Check the status again and verify actual delivery and cost independently.
+
 ## Before the first campaign
 
 Ask your [paired agent](docs/agents.md#save-a-first-budget) to propose a monthly budget and save its reasons. A proposal can recommend zero new spend even when past activity is unknown. Sign in at `/app` and open **Budget drafts** to review the amount, author and earlier revisions. Saving a proposal never starts an ad or authorises a payment.

@@ -124,6 +124,18 @@
       "binding": "TRIVET_GOOGLE_REFRESH_TOKEN",
       "environment": "TRIVET_GOOGLE_REFRESH_TOKEN",
       "optional": true
+    },
+    {
+      "binding": "TRIVET_GOOGLE_PAUSE_CUSTOMER_ID",
+      "environment": "TRIVET_GOOGLE_PAUSE_CUSTOMER_ID",
+      "optional": true,
+      "verifyStandIn": "1234567890"
+    },
+    {
+      "binding": "TRIVET_GOOGLE_PAUSE_ACCESS_TOKEN",
+      "environment": "TRIVET_GOOGLE_PAUSE_ACCESS_TOKEN",
+      "optional": true,
+      "verifyStandIn": "synthetic-pause"
     }
   ]
 }

@@ -1,5 +1,6 @@
 // A fake ad network at the paid edge, speaking docs/campaigns.md#the-network-interface.
 // Tests and agent conformance use it; it never reaches a real provider. Worker-compatible, no imports.
+let googleStatus = 'ENABLED'
 const campaigns = new Map()
 const requests = new Map()
 const spend = new Map()
@@ -28,6 +29,18 @@ async function handle(request) {
   if (!/^Bearer \S+$/.test(request.headers.get('authorization') ?? '')) return refuse(401, 'unauthorized', 'Missing bearer token.')
   const url = new URL(request.url), path = url.pathname, method = request.method
   const body = ['POST', 'PATCH'].includes(method) ? await request.json() : null
+  if (url.origin === 'https://googleads.googleapis.com') {
+    const customer = 'customers/1234567890', resourceName = customer+'/campaigns/71'
+    if (method === 'POST' && path === '/v26/'+customer+'/googleAds:search' && body.query.endsWith('WHERE campaign.id = 71'))
+      return json({totalResultsCount:'1',results:[{customer:{id:'1234567890',resourceName:customer,status:'ENABLED'},
+        campaign:{id:'71',resourceName,status:googleStatus}}]})
+    if (method === 'POST' && path === '/v26/'+customer+'/campaigns:mutate' &&
+        JSON.stringify(body) === JSON.stringify({operations:[{update:{resourceName,status:'PAUSED'},updateMask:'status'}]})) {
+      googleStatus = 'PAUSED'
+      return json({results:[{resourceName}]})
+    }
+    return refuse(400,'invalid','Unexpected Google request')
+  }
   if (method === 'GET' && path === '/spend') {
     if (failures[0] === 'spend') { failures.shift(); return json({ error: { message: 'Reporting is down' } }, 503) }
     const ids = (url.searchParams.get('campaigns') ?? '').split(',').filter(Boolean)

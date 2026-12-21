@@ -9,7 +9,7 @@ The owner sets these as deployment secrets (`--env-file`, never Git):
 - `TRIVET_AD_NETWORK`: `google`, `meta`, `microsoft` or `http`.
 - `TRIVET_AD_NETWORK_URL` and `TRIVET_AD_NETWORK_TOKEN`, for `http` only. These are the https address of a network or broker that speaks [the network interface](#the-network-interface) and the bearer token it issued for one ad account.
 
-Only HTTP supports campaign management. Direct Google reporting is separate. The no-argument campaign list's `connected` flag describes management. Meta and Microsoft still need an HTTP network.
+The no-argument campaign list’s `connected` flag describes HTTP broker management. [Direct Google pause](google-pause.md) requires separate access. Google reporting stays read-only. Meta and Microsoft still need an HTTP network.
 
 ## Read a Google Ads month
 

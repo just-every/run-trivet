@@ -127,6 +127,10 @@ On revisit the manager appends a separate −20 USD refund receipt for the same 
 
 Find another permitted route if a tool is missing. Skip prohibited promotion. When terms or an actual access restriction reserve a permitted act to a person, supply the provider link, exact scope, prepared material and reason. Ask only for that act. Continue independent work, check the resulting access or state directly and finish. Never request passwords or second factors.
 
+## Pause a Google Ads campaign directly
+
+Follow the [manager guide](google-pause.md). Call `trivet.campaign.google_state` with `google:inspect` and the exact `account` and `campaignId`. Under separate `google:pause` authority and live and sensitive policy, call `trivet.campaign.google_pause` with that pair and a unique `idempotency_key`. Read the state again. Never resend on uncertainty. Neither existing campaign scope includes these tools.
+
 ## Buy and run campaigns
 
 With `campaigns:write`, `trivet.campaign.apply` creates a campaign at the connected ad network with a daily budget, a hard lifetime cap, an audience and creative. The same tool changes, pauses, resumes or stops it. With `campaigns:read`, `trivet.campaign.read` reads a campaign back from the network and returns spend and results by utm source and campaign over a `[from,to)` UTC window, with as-of and coverage. Use the company's current permission for each kind of action. A create or a higher cap includes the money class. Pause and stop use standard. Execute authorised work directly, check readback and follow up on any review. Honour a block or pending approval. Never approve your own work or treat a proposal, restored cap or prior approval as permission for another increase. Each campaign's cap is hard: the network stops at it, and Trivet refuses to resume past it. If no network is connected, the refusal lists what the owner must supply. The recipe, answers and the network interface are in [campaigns](campaigns.md).

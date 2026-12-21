@@ -147,6 +147,31 @@
         "ADS-TRANSFER-001",
         "ADS-AGENT-001"
       ]
+    },
+    {
+      "name": "trivet.campaign.google_state",
+      "scope": "google:inspect",
+      "readOnly": true,
+      "classes": [
+        "sensitive"
+      ],
+      "clauses": [
+        "ADS-CHANGE-001",
+        "ADS-AGENT-001"
+      ]
+    },
+    {
+      "name": "trivet.campaign.google_pause",
+      "scope": "google:pause",
+      "readOnly": false,
+      "classes": [
+        "live",
+        "sensitive"
+      ],
+      "clauses": [
+        "ADS-CHANGE-001",
+        "ADS-AGENT-001"
+      ]
     }
   ],
   "resources": [
@@ -412,13 +437,51 @@
           "class": "sensitive"
         }
       ]
+    },
+    {
+      "id": "google-state",
+      "tool": "trivet.campaign.google_state",
+      "args": {
+        "account": "1234567890",
+        "campaignId": "71"
+      },
+      "expect": [
+        {
+          "class": "sensitive"
+        }
+      ],
+      "target": {
+        "kind": "google_campaign",
+        "id": "customers/1234567890/campaigns/71"
+      }
+    },
+    {
+      "id": "google-pause",
+      "tool": "trivet.campaign.google_pause",
+      "args": {
+        "account": "1234567890",
+        "campaignId": "71"
+      },
+      "expect": [
+        {
+          "class": "live"
+        },
+        {
+          "class": "sensitive"
+        }
+      ],
+      "target": {
+        "kind": "google_campaign",
+        "id": "customers/1234567890/campaigns/71"
+      }
     }
   ],
   "verification": {
     "network": {
       "module": "tests/ad-network.mjs",
       "origins": [
-        "https://ads.example.invalid"
+        "https://ads.example.invalid",
+        "https://googleads.googleapis.com"
       ]
     }
   }

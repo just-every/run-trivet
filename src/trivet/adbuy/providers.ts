@@ -5,7 +5,7 @@ import { NetworkFailure, type AdNetwork } from './network.ts'
 // These refusals cover campaign management. Google monthly reporting is read-only.
 const direct: Record<string, string[]> = {
   google: [
-    'an HTTP network for campaign management (TRIVET_AD_NETWORK=http)',
+    'for direct pause only see trivet.campaign.google_pause and docs/google-pause.md. For broker writes use an HTTP network for campaign management (TRIVET_AD_NETWORK=http)',
     'for reporting only, use trivet.campaign.read with account and month. The owner supplies a developer token, offline OAuth configuration or a current access token, customer ID and optional manager ID in Worker bindings',
   ],
   meta: [

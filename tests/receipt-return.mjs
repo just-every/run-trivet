@@ -33,7 +33,7 @@ test('upgrade populated 0.1.22, isolate the retained Worker, return without repl
   await before.prepare("UPDATE agent_door_approvals SET state='executing' WHERE id=?").bind(interrupted).run()
   const original = JSON.parse(await before.prepare('SELECT result FROM agent_door_approvals WHERE id=?').bind(approved).first('result'))
   const deltas = spec.migrations.slice(27)
-  assert.deepEqual(deltas.map(m=>m.name),['0028_agent_review_version.sql','0029_agent_saved_authority.sql'])
+  assert.deepEqual(deltas.map(m=>m.name),['0028_agent_review_version.sql','0029_agent_saved_authority.sql','0030_google_pauses.sql'])
   for (const {sql} of deltas) await before.batch(splitSqlStatements(sql).map(s=>before.prepare(s)))
   await restart()
   const db = await database()

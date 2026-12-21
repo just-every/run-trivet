@@ -30,9 +30,9 @@ export function paired(request, origin, keys) {
     Object.assign(context,{seq:payload.seq,revision:payload.revision})
   }
   // Keep the same signed credential across requests, role changes and Worker restarts.
-  async function credential(scope,sponsor=person,agentId=context.agentId,lifetime=300) {
+  async function credential(scope,sponsor=person,agentId=context.agentId,lifetime=300,audience=origin) {
     const jti = crypto.randomUUID(), exp = seconds()+lifetime
-    const token = await accessToken({...context,person:sponsor,agentId},{scope,jti,exp})
+    const token = await accessToken({...context,person:sponsor,agentId,origin:audience},{scope,jti,exp})
     const send = (method,params={},headers={}) => post('/mcp',{jsonrpc:'2.0',id:1,method,params},{...headers,authorization:'Bearer '+token})
     send.retire = async () => {
       const iat = seconds()
