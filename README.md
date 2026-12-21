@@ -15,6 +15,8 @@ Open the private sign-in link printed by the command on this computer. Keep it o
 
 ## Stop waste on Google Ads
 
+[Find campaigns by client and date](docs/google-inventory.md) with read-only access. Compare dated cost and delivery before selecting an exact pair.
+
 [Inspect and pause one enabled campaign](docs/google-pause.md) by its exact client and campaign IDs without a broker. This requires separate access. Check the status again and verify actual delivery and cost independently.
 
 ## Before the first campaign

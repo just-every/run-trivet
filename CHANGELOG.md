@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.25 · 2026-12-21
+
+Find Google Ads campaigns by client and completed local dates with a separate read grant. Compare dated delivery and exact costs, then verify a specific campaign under independent inspection authority.
+
+No migration. Refresh discovery and keep inventory access off until explicitly delegated. Drain calls and retain the same stores and private settings for reversal. Follow docs/google-inventory.md.
+
 ## 0.1.24 · 2026-12-21
 
 Inspect and pause one enabled Google Ads campaign directly with separate access. Verify the status independently and track unresolved pauses without resending.

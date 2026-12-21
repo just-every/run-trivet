@@ -16,7 +16,7 @@ export const missingGoogle = {
   ],
 }
 
-async function exchange(grant: Grant) {
+async function exchange(grant: Grant, inventory: boolean) {
   const start = Date.now()
   try {
     const response = await fetch('https://oauth2.googleapis.com/token', {
@@ -25,6 +25,7 @@ async function exchange(grant: Grant) {
       body:new URLSearchParams({grant_type:'refresh_token', ...grant}).toString(),
     })
     if (response.status !== 200) {
+      if (inventory && response.status === 429) throw new ReadFailure('rate_limited')
       if ([400,401,403].includes(response.status)) throw new ReadFailure('refresh_denied')
       throw new ReadFailure('refresh_failed')
     }
@@ -46,14 +47,20 @@ async function exchange(grant: Grant) {
 }
 
 // One report owns its bearer. Never share I/O, credentials or admission across Worker requests.
-export function googleReporting(env: Bindings, ctx: ToolContext, account: string) {
+export function googleReporting(env: Bindings, ctx: ToolContext, account: string,
+  inventoryGuard?: () => Promise<void>) {
   const login = env.TRIVET_GOOGLE_LOGIN_CUSTOMER_ID
   const developer = env.TRIVET_GOOGLE_DEVELOPER_TOKEN
   const access = env.TRIVET_GOOGLE_ACCESS_TOKEN
   const client_id = env.TRIVET_GOOGLE_CLIENT_ID
   const client_secret = env.TRIVET_GOOGLE_CLIENT_SECRET
   const refresh_token = env.TRIVET_GOOGLE_REFRESH_TOKEN
-  if (env.TRIVET_AD_NETWORK?.trim() !== 'google' || !accountId.test(env.TRIVET_GOOGLE_CUSTOMER_ID ?? '') ||
+  // Direct inventory has its own explicit admission and never routes through the broker.
+  const network = env.TRIVET_AD_NETWORK?.trim()
+  if (network !== 'google' && !(inventoryGuard && network === 'http')) return null
+  const pause = inventoryGuard ? env.TRIVET_GOOGLE_PAUSE_ACCESS_TOKEN?.trim() : undefined
+  if (pause && pause === access?.trim()) return null
+  if (!accountId.test(env.TRIVET_GOOGLE_CUSTOMER_ID ?? '') ||
       !developer?.trim() || (login !== undefined && !accountId.test(login))) return null
   let grant: Grant | undefined
   if (client_id !== undefined || client_secret !== undefined || refresh_token !== undefined) {
@@ -65,11 +72,12 @@ export function googleReporting(env: Bindings, ctx: ToolContext, account: string
   const url = `https://googleads.googleapis.com/${version}/customers/${account}/googleAds:search`
   const headers = {'Content-Type':'application/json', 'developer-token':developer,
     ...(login ? {'login-customer-id':login} : {})}
-  const secrets = [developer, login, access, client_id, client_secret, refresh_token]
+  const secrets = [developer, login, access, client_id, client_secret, refresh_token, pause]
     .filter((value): value is string => !!value)
     .flatMap(value => [value.trim(), encodeURIComponent(value.trim())])
   let admitted: string | undefined
   async function check() {
+    if (inventoryGuard) return inventoryGuard()
     const current = await campaignAuthority(ctx)
     if (!current) throw new ReadFailure('authority_changed')
     admitted ??= current
@@ -83,7 +91,8 @@ export function googleReporting(env: Bindings, ctx: ToolContext, account: string
     if (!bearer || bearer.expires <= Date.now()) {
       if (!grant || exchanges >= 2) throw new ReadFailure('access_denied')
       exchanges++
-      bearer = await exchange(grant)
+      bearer = await exchange(grant, !!inventoryGuard)
+      if (pause && bearer.access === pause) throw new ReadFailure('access_denied')
       secrets.push(bearer.access, encodeURIComponent(bearer.access))
       await check()
       if (bearer.expires <= Date.now()) throw new ReadFailure('refresh_failed')
@@ -98,6 +107,7 @@ export function googleReporting(env: Bindings, ctx: ToolContext, account: string
       bearer = undefined
       return search(body)
     }
+    if (inventoryGuard && response.status === 429) throw new ReadFailure('rate_limited')
     if (response.status !== 200) throw new ReadFailure([401,403].includes(response.status) ? 'access_denied' : 'provider_error')
     return response
   }

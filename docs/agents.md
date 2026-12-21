@@ -127,6 +127,10 @@ On revisit the manager appends a separate −20 USD refund receipt for the same 
 
 Find another permitted route if a tool is missing. Skip prohibited promotion. When terms or an actual access restriction reserve a permitted act to a person, supply the provider link, exact scope, prepared material and reason. Ask only for that act. Continue independent work, check the resulting access or state directly and finish. Never request passwords or second factors.
 
+## Find active Google Ads campaigns
+
+Use [client inventory](google-inventory.md) with `trivet.campaign.google_inventory` and separate `google:inventory` access. Supply `account`, `from` and `through` for 1–31 completed local days inclusive. Require complete, current evidence. Check missing days, delivery and conflicting statuses. Verify the exact pair independently under `google:inspect`.
+
 ## Pause a Google Ads campaign directly
 
 Follow the [manager guide](google-pause.md). Call `trivet.campaign.google_state` with `google:inspect` and the exact `account` and `campaignId`. Under separate `google:pause` authority and live and sensitive policy, call `trivet.campaign.google_pause` with that pair and a unique `idempotency_key`. Read the state again. Never resend on uncertainty. Neither existing campaign scope includes these tools.
@@ -168,7 +172,7 @@ Retrieve current authority and independent evidence through the company's author
 
 ## Discover tools for the current sponsor
 
-Call `tools/list` with the credential you will use. Keep the list private. Trivet’s ten operations require an active native owner or administrator, including planning, handover, budget, decision and campaign tools. An active member with every scope sees only `trivet.events.list`. Without `events:read` that member sees an empty list. Events still check visibility for each resource. Resource templates can remain visible by scope even when reading the record returns `resource_unavailable`.
+Call `tools/list` with the credential you will use. Keep the list private. Trivet’s business operations require an active native owner or administrator, including planning, handover, budget, decision and campaign tools. An active member with every scope sees only `trivet.events.list`. Without `events:read` that member sees an empty list. Events still check visibility for each resource. Resource templates can remain visible by scope even when reading the record returns `resource_unavailable`.
 
 | Observation | What to do |
 | --- | --- |

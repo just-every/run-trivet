@@ -172,6 +172,18 @@
         "ADS-CHANGE-001",
         "ADS-AGENT-001"
       ]
+    },
+    {
+      "name": "trivet.campaign.google_inventory",
+      "scope": "google:inventory",
+      "readOnly": true,
+      "classes": [
+        "sensitive"
+      ],
+      "clauses": [
+        "ADS-HISTORY-001",
+        "ADS-AGENT-001"
+      ]
     }
   ],
   "resources": [
@@ -437,6 +449,24 @@
           "class": "sensitive"
         }
       ]
+    },
+    {
+      "id": "google-inventory",
+      "tool": "trivet.campaign.google_inventory",
+      "args": {
+        "account": "1234567890",
+        "from": "2025-05-01",
+        "through": "2025-05-02"
+      },
+      "expect": [
+        {
+          "class": "sensitive"
+        }
+      ],
+      "target": {
+        "kind": "google_client",
+        "id": "customers/1234567890"
+      }
     },
     {
       "id": "google-state",

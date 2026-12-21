@@ -1,7 +1,7 @@
 {
-  "version": "0.1.24",
-  "previousVersion": "0.1.23",
-  "publicReleaseNotes": "Inspect and pause one enabled Google Ads campaign directly with separate access. Verify the status independently and track unresolved pauses without resending.",
+  "version": "0.1.25",
+  "previousVersion": "0.1.24",
+  "publicReleaseNotes": "Find Google Ads campaigns by client and completed local dates with a separate read grant. Compare dated delivery and exact costs, then verify a specific campaign under independent inspection authority.",
   "migrations": [
     "0001_owner.sql",
     "0002_outbox.sql",
@@ -35,5 +35,5 @@
     "0030_google_pauses.sql"
   ],
   "breaking": false,
-  "agentUpdateInstructions": "Apply 0030 once. Leave direct access off until separately authorised. Refresh discovery. Reconcile effects before reversal and retain stores, audit and pending requests. Follow docs/google-pause.md."
+  "agentUpdateInstructions": "No migration. Refresh discovery and keep inventory access off until explicitly delegated. Drain calls and retain the same stores and private settings for reversal. Follow docs/google-inventory.md."
 }

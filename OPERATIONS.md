@@ -18,6 +18,10 @@ An archive from a prerelease checkout can have a different migration schema and 
 
 ## Update and put back
 
+### Trivet 0.1.25
+
+Keep the matched runtime and existing stores from 0.1.24. No migration. Refresh discovery. Delegate `google:inventory` separately for direct interval reports. Follow [reversal and return](docs/google-inventory.md#reversal-and-return) with the retained build.
+
 ### Trivet 0.1.24
 
 From 0.1.23 keep the matched runtime and isolation controls below. Follow the [direct Google pause guide](docs/google-pause.md#upgrade-reversal-and-return). Apply 0030 once to preserve attempts across restarts. Keep the new connection disabled unless explicitly authorised. Reversal leaves Google status unchanged.

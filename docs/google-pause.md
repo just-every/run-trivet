@@ -1,5 +1,7 @@
 # Pause one Google Ads campaign
 
+If you only know the client, [find and verify a campaign](google-inventory.md) under separate read authority first.
+
 Use this when a manager has identified waste and has authority to pause that specific campaign. Confirm that Trivet manages the campaign or has explicit takeover authority. Coordinate with the previous executor, automatic rules and any broker first. Reconcile pending changes. A different writer could resume it.
 
 ## Manager procedure

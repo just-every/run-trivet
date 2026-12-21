@@ -34,6 +34,15 @@ async function handle(request) {
     if (method === 'POST' && path === '/v26/'+customer+'/googleAds:search' && body.query.endsWith('WHERE campaign.id = 71'))
       return json({totalResultsCount:'1',results:[{customer:{id:'1234567890',resourceName:customer,status:'ENABLED'},
         campaign:{id:'71',resourceName,status:googleStatus}}]})
+    if (method === 'POST' && path === '/v26/'+customer+'/googleAds:search' && body.searchSettings?.returnTotalResultsCount) {
+      const client = {id:'1234567890',resourceName:customer,status:'ENABLED',currencyCode:'USD',timeZone:'America/Chicago'}
+      if (body.query.endsWith(' FROM customer')) return json({totalResultsCount:'1',results:[{customer:client}]})
+      if (body.query.includes("segments.date BETWEEN '2025-05-01' AND '2025-05-02'"))
+        return json({totalResultsCount:'1',results:[{customer:client,
+          campaign:{id:'71',resourceName,status:googleStatus,name:'Garden'},
+          ...(body.query.endsWith('campaign.id, segments.date') ? {segments:{date:'2025-05-01'}} : {}),
+          metrics:{costMicros:'5700001',clicks:'4',impressions:'91',conversions:0}}]})
+    }
     if (method === 'POST' && path === '/v26/'+customer+'/campaigns:mutate' &&
         JSON.stringify(body) === JSON.stringify({operations:[{update:{resourceName,status:'PAUSED'},updateMask:'status'}]})) {
       googleStatus = 'PAUSED'
