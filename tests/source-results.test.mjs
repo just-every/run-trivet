@@ -1,0 +1,111 @@
+// A manager checks what each paid source brought back before spending more, through the signed /mcp door
+// of the built Worker. Only the ad networks are simulated.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import network from './ad-network.mjs'
+import { campaignWorker, Response } from './campaign-worker.mjs'
+
+const usd = amount => amount * 1e6
+const line = (currency,spend,contribution,difference) => ({currency,spendMicros:spend,contributionMicros:contribution,contributionLessSpendMicros:difference})
+
+test('mid-month, cost and results by paid source, with unattributed and unknown results kept apart',async t=>{
+  const {call,database} = await campaignWorker(t,req=>network.fetch(req),'2027-03-24T08:00:00.000Z',true)
+  const buy = async (key,currency='USD') => (await call('campaigns:write','campaign.apply',{op:'create',launch:true,idempotency_key:key,campaign:{
+    key,name:key,currency,dailyBudgetMicros:usd(100),capMicros:usd(900),audience:{locations:['US']},
+    creative:{headline:'Boiler service',body:'Book a visit.',destination:'https://example.com/book'}}})).campaign
+  const search = await buy('search'), social = await buy('social'), dublin = await buy('dublin','EUR')
+  for (const [campaign,day,amount] of [[search,'2027-03-01',300],[search,'2027-03-09',60],[search,'2027-03-16',40],
+    [social,'2027-03-02',90],[social,'2027-03-23',20],[dublin,'2027-03-10',50]])
+    network.deliver(campaign.networkId,day,{spendMicros:usd(amount),clicks:4,conversions:1})
+  network.setClock('2027-03-24T08:00:00.000Z','2027-03-22')
+  const {source} = search
+  const inquiries = [
+    {id:'q1',day:'2027-03-04'},
+    {id:'q2',day:'2027-03-05',source:'newsletter',campaign:'spring',outcome:'funded',contributionMicros:usd(210),currency:'USD'},
+    {id:'q3',day:'2027-03-09',source,campaign:'social',outcome:'funded',contributionMicros:usd(180),currency:'USD'},
+    {id:'q4',day:'2027-03-11',source,campaign:'search',outcome:'lost'},
+    {id:'q5',day:'2027-03-12',source,campaign:'dublin',outcome:'funded',contributionMicros:usd(70),currency:'EUR'},
+    {id:'q6',day:'2027-03-15',source,campaign:'social',outcome:'open'},
+    {id:'q7',day:'2027-02-20',source,campaign:'search',outcome:'funded',contributionMicros:usd(95),currency:'USD'},
+  ]
+  const window = {from:'2027-03-01',to:'2027-04-01'}
+  const read = (results,args=window) => call('campaigns:read','campaign.read',{...args,results})
+  const answer = await read({through:'2027-03-21',inquiries})
+  assert.deepEqual([answer.status,answer.rows.length],['partial',3])
+  const view = answer.sourceResults, of = (key,from=view) => from.sources.find(row=>row.campaign===key)
+
+  // Search has cost 400 and returned nothing. Its February job stays outside this window.
+  assert.deepEqual([of('search').inquiries,of('search').funded,of('search').lost,of('search').money],[1,0,1,[line('USD',usd(400),0,usd(-400))]])
+  assert.deepEqual([of('social').inquiries,of('social').funded,of('social').open,of('social').money],[2,1,1,[line('USD',usd(110),usd(180),usd(70))]])
+  assert.deepEqual(of('dublin').money,[line('EUR',usd(50),usd(70),usd(20))])
+  assert.deepEqual(view.totals.money,[line('EUR',usd(50),usd(70),usd(20)),line('USD',usd(510),usd(180),usd(-330))])
+  assert.deepEqual(view.unattributed.map(row=>[row.reason,row.source,row.campaign,row.inquiries,row.funded,row.outcomeUnknown]),
+    [['no_tag',null,null,1,0,1],['tag_not_matched','newsletter','spring',1,1,0]])
+  assert.deepEqual([view.outsideWindow.inquiries,view.outsideWindow.contribution],[1,[{currency:'USD',contributionMicros:usd(95)}]])
+  assert.deepEqual(view.gaps,['results_behind_spend','inquiries_open','outcome_unknown','results_unattributed'])
+
+  // Week by week: the first 300 went out before anything came back, and the last week's results are unknown, not zero.
+  assert.deepEqual(of('search').weeks.map(week=>[week.from,week.to,week.spendStatus,week.resultsStatus,week.inquiries,week.toDate.money[0].spendMicros]),
+    [['2027-03-01','2027-03-08','final','complete',0,usd(300)],['2027-03-08','2027-03-15','final','complete',1,usd(360)],
+      ['2027-03-15','2027-03-22','final','complete',0,usd(400)]])
+  const last = of('social').weeks.at(-1)
+  assert.deepEqual([last.from,last.spendStatus,last.resultsStatus,last.inquiries,last.money],['2027-03-22','provisional','unknown',null,[line('USD',usd(20),null,null)]])
+
+  // The open job funds with its contribution still unknown: no difference is claimed until it is known.
+  const later = structuredClone(inquiries)
+  Object.assign(later[5],{outcome:'funded'})
+  const unknown = of('social',(await read({through:'2027-03-24',inquiries:later})).sourceResults)
+  assert.deepEqual([unknown.funded,unknown.contributionUnknown,unknown.money],[2,1,[line('USD',usd(110),usd(180),null)]])
+
+  // One campaign alone still recognises the others as paid, with their spend unread. So does a failed spend read.
+  const alone = (await read({through:'2027-03-24',inquiries},{...window,id:search.id})).sourceResults
+  assert.deepEqual([of('social',alone).inquiries,of('social',alone).money,of('search',alone).money[0].spendMicros],[2,[line('USD',null,usd(180),null)],usd(400)])
+  assert.ok(alone.gaps.includes('spend_unknown'))
+  network.failNext('spend')
+  const failed = await read({through:'2027-03-24',inquiries})
+  assert.deepEqual([failed.status,of('search',failed.sourceResults).money,of('search',failed.sourceResults).inquiries],['read_failed',[],1])
+
+  for (const [results,field,args] of [
+    [{through:'2027-03-24',inquiries:[inquiries[0],inquiries[0]]},'results.inquiries[1].id'],
+    [{through:'2027-03-24',inquiries:[{id:'x',day:'2027-03-03',outcome:'open',contributionMicros:1,currency:'USD'}]},'results.inquiries[0].contributionMicros'],
+    [{through:'2027-03-24',inquiries:[{id:'x',day:'2027-03-25'}]},'results.inquiries[0].day'],
+    [{through:'2027-04-24',inquiries:[]},'results.through'],
+    [{through:'2027-03-24',inquiries:[]},'results',{}],
+  ]) {
+    const refused = await read(results,args)
+    assert.deepEqual([refused.code,refused.field],['invalid_arguments',field])
+  }
+  assert.equal((await call('decisions:read','campaign.read',{...window,results:{through:'2027-03-24',inquiries}})).code,'insufficient_scope')
+
+  // The read informs. It does not hold the next purchase, and no inquiry reaches the database.
+  assert.equal((await buy('next')).status,'active')
+  const db = await database()
+  const {results:tables} = await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'").all()
+  for (const {name} of tables)
+    assert.doesNotMatch(JSON.stringify((await db.prepare(`SELECT * FROM "${name}"`).all()).results),/newsletter/,name)
+})
+
+test('the current Google Ads month joins by numeric campaign ID and leaves unreported days unknown',async t=>{
+  const account = '1234567890', customer = {id:account,currencyCode:'USD',timeZone:'America/Los_Angeles'}
+  const days = Array.from({length:12},(_,i)=>'2027-03-'+String(i+1).padStart(2,'0'))
+  let skip
+  const {call} = await campaignWorker(t,async req=>{
+    const {query} = await req.json()
+    if (!query.includes('metrics.')) return Response.json({results:[{customer}],totalResultsCount:'1'})
+    const rows = days.filter(day=>day!==skip).map(date=>({customer,segments:{date},metrics:{costMicros:'10000001'},
+      ...(query.includes('FROM campaign') ? {campaign:{id:'71',name:'Garden',status:'ENABLED',resourceName:`customers/${account}/campaigns/71`}} : {})}))
+    return Response.json({results:rows,totalResultsCount:String(rows.length)})
+  },'2027-03-13T20:00:00.000Z')
+  const results = {through:'2027-03-12',inquiries:[
+    {id:'g1',day:'2027-03-10',source:'google',campaign:'71',outcome:'funded',contributionMicros:usd(90),currency:'USD'},
+    {id:'g2',day:'2027-03-11',source:'google',campaign:'Garden',outcome:'funded',contributionMicros:usd(500),currency:'USD'}]}
+  const read = async () => (await call('campaigns:read','campaign.read',{account,currentMonth:true,results})).sourceResults
+  const view = await read()
+  assert.deepEqual([view.window.to,view.sources[0].name,view.sources[0].funded,view.sources[0].money],
+    ['2027-03-13','Garden',1,[line('USD',120000012,usd(90),usd(90)-120000012)]])
+  assert.deepEqual([view.sources[0].weeks.length,view.unattributed[0].reason],[2,'tag_not_matched'])
+  skip = '2027-03-03'
+  const sparse = await read()
+  assert.deepEqual([sparse.sources[0].weeks[0].spendStatus,sparse.sources[0].money],['partial',[line('USD',110000011,usd(90),null)]])
+  assert.ok(sparse.gaps.includes('spend_days_missing'))
+})

@@ -3,13 +3,15 @@ import { prepareBearerWrite, defineTool, ToolRefusal, type ToolContext, type Cla
 import { withMoneyDisplay } from '../../modules/agent-door/page-words.ts'
 import { canonical } from '../../modules/agent-door/policy/document.ts'
 import type { Bindings } from '../../auth.server'
-import { campaignAuthority, permit } from '../authority.ts'
+import { campaignAuthority, facts, permit } from '../authority.ts'
 import { NetworkFailure, type AdNetwork, type CampaignSpec, type DesiredStatus, type NetworkCampaign } from './network.ts'
 import { adNetwork } from './providers.ts'
 import { audienceSchema, creativeSchema, campaignSchema, changeSchema, changed, FieldError, minorUnits, newCampaign, publicUrl } from './spec.ts'
 import { pendingReduction, statuses, summary, type Intent } from './review.ts'
 import { spendWindow } from './spend.ts'
-import { beginChange, failChange, deleteCampaign, hash, insertCampaign, listCampaigns, pendingCampaigns, loadCampaign, markPending, newer, observationIssue, flagObservation, observe, view, type Campaign, type PendingChange } from './store.ts'
+import { managedSpend, googleSpend } from './paid-spend.ts'
+import { parseResults, resultsSchema, sourceResults } from './results.ts'
+import { beginChange, failChange, deleteCampaign, hash, insertCampaign, listCampaigns, pendingCampaigns, loadCampaign, campaignTags, markPending, newer, observationIssue, flagObservation, observe, view, type Campaign, type PendingChange } from './store.ts'
 
 const ops = ['create', 'change', 'pause', 'resume', 'stop'] as const
 type Op = typeof ops[number]
@@ -371,30 +373,46 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
       + 'Start with cursor "pending" and optional pageSize only for retained unresolved writes. Follow nextCursor until null. Check pending and hasPendingChange together. No broker call or proof of delivery, settlement, available funds or safe retry. Read each id separately to reconcile. '
       + 'id alone: compare brokerConfiguration and its differences, version and as_of with saved campaign intent. Configuration cannot prove placement or settlement. Check read, pending, uncertainty, network_state, drift and effectiveCapMicros. Only rely on confirmed headroomMicros. '
       + 'from and to (UTC dates, to exclusive): spend, impressions, clicks and conversions by utm source and campaign, by day, with as_of, coverage and '
-      + 'status complete, partial (reasons), no_source or read_failed. A 0 under complete is a real zero.',
+      + 'status complete, partial (reasons), no_source or read_failed. A 0 under complete is a real zero. '
+      + 'Before new money, add results (one row per inquiry from your own records) to from and to, account and currentMonth, or account, month and daily=true. '
+      + 'sourceResults then sets what each paid source has cost beside its inquiries, funded jobs and contribution, by week and to date, any day of the month. '
+      + 'Read gaps and unattributed first. null is unknown. Nothing is saved as a record.',
     scope: 'campaigns:read', readOnly: true, classes: ['sensitive'], clauses: [...clauses, 'ADS-HISTORY-001'],
     inputSchema: {type: 'object', additionalProperties: false, properties: {
       id, createKey: {type:'string',minLength:1,maxLength:200}, cursor: {type:'string',pattern:'^([a-f0-9]{64}|pending(:[a-f0-9]{64})?)$'},
       pageSize: {type:'integer',minimum:1,maximum:500}, from: date, to: date, account: {type: 'string', pattern: '^[0-9]{10}$'},
       currentMonth: {type: 'boolean', const:true}, daily: {type: 'boolean'},
-      month: {type: 'string', pattern: '^[1-9][0-9]{3}-(0[1-9]|1[0-2])$'},
+      month: {type: 'string', pattern: '^[1-9][0-9]{3}-(0[1-9]|1[0-2])$'}, results: resultsSchema,
     }},
     outputSchema: {type: 'object'}, untrusted: true,
-    classify(_args, ctx) { permit(ctx.person); return [{class: 'sensitive', facts: {kind: 'advertising', measure: 1}}] },
-    async run(args, ctx) {
+    classify(args, ctx) {
       permit(ctx.person)
+      const results = parseResults(args.results)
+      return results ? facts(1 + results.inquiries.length) : [{class: 'sensitive', facts: {kind: 'advertising', measure: 1}}]
+    },
+    async run({results: supplied, ...args}, ctx) {
+      permit(ctx.person)
+      const results = parseResults(supplied)
+      if (results && !args.from && !args.to && args.currentMonth !== true && !(args.month && args.daily === true))
+        throw new ToolRefusal('invalid_arguments', 'Send results with from and to, with account and currentMonth, or with account, month and daily=true.', {field: 'results'})
+      type GoogleReport = Awaited<ReturnType<typeof googleMonth>>
+      const withResults = async (report: GoogleReport) => {
+        if (!results) return report
+        const spend = googleSpend(report)
+        return {...report, sourceResults: spend && sourceResults(spend, results, await campaignTags(ctx.db))}
+      }
       const pendingCursor = typeof args.cursor === 'string' && args.cursor.startsWith('pending') ? args.cursor : null
       if (pendingCursor && Object.keys(args).some(key => key !== 'cursor' && key !== 'pageSize'))
         throw new ToolRefusal('invalid_arguments','Supply the pending cursor with optional pageSize alone.')
       if (args.currentMonth !== undefined) {
         if (args.currentMonth !== true || typeof args.account !== 'string' || Object.keys(args).length !== 2)
           throw new ToolRefusal('invalid_arguments', 'Supply only account and currentMonth=true for provisional Google Ads spend.')
-        return reportResult(ctx,await googleMonth(env, ctx, args.account, {currentMonth:true}, reader))
+        return reportResult(ctx,await withResults(await googleMonth(env, ctx, args.account, {currentMonth:true}, reader)))
       }
       if (args.account !== undefined || args.month !== undefined || args.daily !== undefined) {
         if (typeof args.account !== 'string' || typeof args.month !== 'string' || Object.keys(args).some(key => !['account','month','daily'].includes(key)))
           throw new ToolRefusal('invalid_arguments', 'Supply account and month with optional daily for Google Ads.')
-        return reportResult(ctx,await googleMonth(env, ctx, args.account, {month:args.month,daily:args.daily === true}, reader))
+        return reportResult(ctx,await withResults(await googleMonth(env, ctx, args.account, {month:args.month,daily:args.daily === true}, reader)))
       }
       const window = windowOf(args)
       const admitted = await campaignAuthority(ctx)
@@ -422,15 +440,19 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
       if (args.cursor && !await loadCampaign(ctx.db,String(args.cursor)))
         throw new ToolRefusal('invalid_arguments','Unknown campaign cursor. Start again without cursor.')
       const network = adNetwork(env)
+      const spend = async (rows: Campaign[], {from, to}: {from: string; to: string}, paged = false) => {
+        const report = await spendWindow(network, rows, from, to, paged)
+        return results ? {...report, sourceResults: sourceResults(managedSpend(report, from, to), results, await campaignTags(ctx.db))} : report
+      }
       if (args.id) {
         const row = await campaign(ctx,args.id)
         await checkDispatch()
-        return checked(window ? await spendWindow(network,[row],window.from,window.to) : await reconcile(network,row,ctx,admitted))
+        return checked(window ? await spend([row],window) : await reconcile(network,row,ctx,admitted))
       }
       const {campaigns,nextCursor} = await listCampaigns(ctx.db,args.cursor as string | undefined,Number(args.pageSize ?? 500))
       if (window) {
         await checkDispatch()
-        const page = await spendWindow(network,campaigns,window.from,window.to,Boolean(args.cursor || nextCursor))
+        const page = await spend(campaigns,window,Boolean(args.cursor || nextCursor))
         return checked({...page,nextCursor})
       }
       return checked({campaigns: campaigns.map(row => view(row)), nextCursor, network: network.name, connected: !network.missing.length,

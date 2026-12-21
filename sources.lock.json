@@ -117,7 +117,7 @@
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "3db72f7028d708f24e1822aa0cfd5d105374d193dc2ef57bea8ab82b72691b56",
+      "sha256": "1a37b16fa73ac5fc7362bb0c0bdee39d41db1a8f37a0ba9cf3339ca58b225625",
       "executable": false
     },
     "docs/budget.md": {
@@ -125,7 +125,7 @@
       "executable": false
     },
     "docs/campaigns.md": {
-      "sha256": "34e95d233c002d4e4460c0a924cb214ac15ea08684792d80ba5521cd21759350",
+      "sha256": "de2176da0022709114c0a3c95c5ee321bf834ceae00d312c3443efffe71d156f",
       "executable": false
     },
     "docs/change.md": {
@@ -2292,8 +2292,16 @@
       "sha256": "32de1b9b15487faf1a93e110f9adaa9801404aa1dc66422c04c43342e0f93879",
       "executable": false
     },
+    "src/trivet/adbuy/paid-spend.ts": {
+      "sha256": "bbefb2cad8253d891b908817499e0658f5915a174a44bd86280c521d89b4668f",
+      "executable": false
+    },
     "src/trivet/adbuy/providers.ts": {
       "sha256": "27e00a1e13cc90bdb16437d9c494bac036e80d1bcc3c00cdfdba8f8f7364171a",
+      "executable": false
+    },
+    "src/trivet/adbuy/results.ts": {
+      "sha256": "ac429473da9958cc19c5b754e55c82d6a3a65768d3ce3a0f72430fee89cb1fe1",
       "executable": false
     },
     "src/trivet/adbuy/review.ts": {
@@ -2309,15 +2317,15 @@
       "executable": false
     },
     "src/trivet/adbuy/store.ts": {
-      "sha256": "d3a242f85f31102b7efb2185971616953e4aabe6d7bf873f01ffe83d9e6d220b",
+      "sha256": "7d43f309a4320c4659d213d9c2a293f3dcda6dcae5c771baa0740ca40cd8a14f",
       "executable": false
     },
     "src/trivet/adbuy/tools.ts": {
-      "sha256": "2b83c55af046560ff24f7bc6b7e400db25912cea438776654e7ce247f6d03264",
+      "sha256": "29047a07594c7760ab5b930f2049b760078a3f83b2eee0f580e3edcb2a6a268c",
       "executable": false
     },
     "src/trivet/agent.ts": {
-      "sha256": "9cb287b56198baefc6304f2fa09dda8cc2767778b1e75c2ce3fa3e06becb065f",
+      "sha256": "907ce6e3d667e0d9437904f73f4dd7ef275b1f038ea0304bc66b9e5d9b87e43b",
       "executable": false
     },
     "src/trivet/authority.ts": {
@@ -2832,6 +2840,10 @@
       "sha256": "22419467f704374c1d6f02718b3b264fbd2c575419e6e5350114b68fda5d1984",
       "executable": false
     },
+    "tests/source-results.test.mjs": {
+      "sha256": "4354599cc1ca01eeaf456dc4619fa3063d946a45d2184767798e1029ee3e93e4",
+      "executable": false
+    },
     "tests/transfer.test.mjs": {
       "sha256": "345a414834d0f55a581365836c3f6e3bb92a53a492625725fe05967c4e9ecd04",
       "executable": false
@@ -2849,7 +2861,7 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "9f2999125ffd1fa611c1799a22bcfde794e2402f728a1d42e6bcdbdf1aa8bba0",
+      "sha256": "1c646f40b4b1846f12a0d58acb56ff04176a2a749bc66dd069996464a016bd69",
       "executable": false
     },
     "vite.config.ts": {

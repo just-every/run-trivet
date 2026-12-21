@@ -70,6 +70,19 @@ These figures are provisional. Google can revise costs. Keep budget choices
 separate and never submit these rows to decision tools. Discard the read to
 undo it. After local month end, request a fresh closed month below.
 
+## Check paid sources before spending more
+
+Any day of the month, set what each paid source has cost beside what it has brought back. Use `trivet.campaign.read` with `campaigns:read`, a window and `results` built from your own inquiry records.
+
+```json
+{"name":"trivet.campaign.read","arguments":{"from":"2027-03-01","to":"2027-04-01","results":{"through":"2027-03-23","inquiries":[
+  {"id":"q3","day":"2027-03-09","source":"ads.example.com","campaign":"social","outcome":"funded","contributionMicros":180000000,"currency":"USD"},
+  {"id":"q4","day":"2027-03-11","source":"ads.example.com","campaign":"search","outcome":"lost"},
+  {"id":"q1","day":"2027-03-04"}]}}}
+```
+
+Include every inquiry, paid or not, with the tags recorded when it arrived. Leave out what you do not know. Read `sourceResults.gaps` first, then `sources`, their `weeks` and `unattributed`. [Fields and limits](campaigns.md#read-results-by-paid-source) are in the campaign guide. The read changes nothing and blocks nothing. Whether to buy, change, pause or wait for more results is your decision under company policy.
+
 ## Compare a closed month
 
 On an owner-connected account call `trivet.campaign.read` with `campaigns:read` and only `{"account":"1234567890","month":"2024-02"}`. Check the [Google monthly read](campaigns.md#read-a-google-ads-month) for status, variance, unavailable fields and `comparisonReasons`. When present, copy the contents of `comparison` unchanged into the top level of the decision arguments. It supplies `account`, `month`, `currency`, `timeZone`, `extracted`, `controlMicros` and `historyCsv`. Keep this source privately for revisions. The decision tools accept caller-supplied data and cannot authenticate a copied report.

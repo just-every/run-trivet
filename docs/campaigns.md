@@ -242,6 +242,28 @@ For the [synthetic journey](../tests/campaign-review.test.mjs), build v0.1.17 at
   - `no_source`: `network_not_connected` (with `needs`), `no_campaigns` or `no_campaign_in_window`.
   - `read_failed`: there is no usable figure. Retry an unavailable read. For `invalid_spend_row`, investigate duplicate campaign days or rows outside the requested campaigns or window. For `spend_out_of_range`, narrow the selection so totals fit in safe integer micros.
 
+### Read results by paid source
+
+Add `results` to a spend read to see cost, inquiries, funded jobs and contribution for each paid source, by week and to date. The month can still be open. The ordinary spend fields stay the same and the answer gains `sourceResults`.
+
+| Spend read | Window | Tag to send |
+| --- | --- | --- |
+| `{from, to}`, optionally `id` | Up to 366 UTC days, so every week so far fits in one read | The `utm_source` and `utm_campaign` Trivet put on the ad |
+| `{account, currentMonth: true}` | Finished account-local days this month | `source` of `google` and the numeric campaign ID as `campaign` |
+| `{account, month, daily: true}` | One closed account month | The same Google tag |
+
+`results.through` is the last day your inquiry records are complete for. `results.inquiries` has one row per inquiry, up to 5,000: `id`, `day`, and where known `source`, `campaign`, `outcome` (`open`, `funded` or `lost`), `contributionMicros` and `currency`. Contribution is what a funded job left after its own costs and before advertising. Use opaque IDs and no names, addresses or phone numbers. Company policy sees a sensitive read of personal records, with a measure of one plus the number of rows.
+
+- **Matching.** An inquiry counts for a source only when both tags match exactly. `unattributed` groups the rest by `no_tag` or `tag_not_matched` and shows the tag, so a misspelling is visible. Nothing is shared out among sources.
+- **Dates.** An inquiry counts in the week it arrived. When it funds later, send the new outcome and that week changes. Rows outside the window are totalled in `outsideWindow`. Weeks run seven days from the first day of the window. A week with neither spend nor an inquiry is left out.
+- **Money.** `money` has one line per currency with `spendMicros`, `contributionMicros` and `contributionLessSpendMicros`. Currencies are never converted or added together.
+- **Unknowns.** `null` means unknown. The difference is `null` when a funded job has no contribution yet, when spend was not read, or when Google left out days. A week after `through` has `resultsStatus: "unknown"` and null counts. `spendStatus` is `final`, `provisional`, `partial` or `unknown`.
+- **Gaps.** `gaps` lists what could still change the picture: `spend_unknown`, `spend_days_missing`, `results_behind_spend`, `inquiries_open`, `outcome_unknown`, `contribution_unknown` and `results_unattributed`. Check the spend read's own `status` and `reasons` too.
+
+A tag shows which ad an inquiry came through. It does not prove the ad caused the job, and Trivet cannot verify the rows you send. It does not save them as records, so send the full set each time. If company policy holds the read for approval, the private approval can keep the request and report. For a paged list, a source on another page appears with unknown spend. If a managed spend read fails, results still group by known campaign with unknown spend. If a Google read fails, `sourceResults` is null.
+
+The [synthetic journey](../tests/source-results.test.mjs) runs on the built Worker with `node --test tests/source-results.test.mjs`.
+
 ### Verify the ad at the broker
 
 With `campaigns:read`, call `trivet.campaign.read` over `/mcp` with `{"id":"<Trivet ID>"}`.

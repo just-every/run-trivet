@@ -47,6 +47,11 @@ export async function listCampaigns(db: D1Database, cursor: string | undefined, 
   return {campaigns,nextCursor:results.length > size ? campaigns.at(-1)!.id : null}
 }
 
+/** Every source and campaign tag Trivet has bought under, so a result can match a campaign outside the current page. */
+export async function campaignTags(db: D1Database) {
+  return (await db.prepare('SELECT DISTINCT source,utm AS campaign FROM trivet_campaigns').all<{source: string; campaign: string}>()).results
+}
+
 type PendingRow = Pick<Campaign,'id'|'revision'|'pending'|'updated'> & {
   intentStatus: DesiredStatus; uncertainty: string | null; hasPendingChange: number | null
 }
