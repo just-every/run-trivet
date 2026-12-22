@@ -1,7 +1,7 @@
 {
-  "version": "0.1.29",
-  "previousVersion": "0.1.28",
-  "publicReleaseNotes": "Any day of the month, an agent can see what each paid source has cost beside the inquiries, funded jobs and contribution it brought. Add results, one row per inquiry from the company's own records, to a trivet.campaign.read spend read. The answer gains sourceResults, by week and to date, for managed campaigns and Google Ads. Unknown figures are null, currencies stay separate, and inquiries with an unmatched tag or outside the window are listed. A read without results answers as before.",
+  "version": "0.1.30",
+  "previousVersion": "0.1.29",
+  "publicReleaseNotes": "Any day of the month, an agent can record whether to keep, change, pause or stop a campaign it bought, with its reasons and the figures behind the call. trivet.campaign.decide reads the spend and hard cap from the ad network and sets the company's inquiry results beside them. The owner reads each campaign's cost, results, latest decision and what is still unknown on a new Campaigns page. The campaign list adds the total committed per currency, to compare with the budget before buying more. A job refunded after it was funded can be sent as refunded, so its cost still counts. An unknown cost or refund is null, never zero. A refused call now lists every wrong place at once.",
   "migrations": [
     "0001_owner.sql",
     "0002_outbox.sql",
@@ -32,8 +32,9 @@
     "0027_campaigns.sql",
     "0028_agent_review_version.sql",
     "0029_agent_saved_authority.sql",
-    "0030_google_pauses.sql"
+    "0030_google_pauses.sql",
+    "0031_campaign_decisions.sql"
   ],
   "breaking": false,
-  "agentUpdateInstructions": "Refresh tools/list, then read Check paid sources before spending more in docs/agents.md. Send every inquiry each time, with opaque IDs and no names, addresses or phone numbers. Check that sourceResults is in the answer, because 0.1.28 ignores results without a refusal. Read gaps and unattributed before the figures. With results, company policy sees a sensitive read of personal records measured as one plus the rows, so a rule with a max can hold or block it. Trivet does not save the rows, but a read held for approval keeps the request and report. A tag does not prove the ad caused the job. Nothing here holds or approves spending. No migration or new scope. Keep rer 0.2.262 and migrations through 0030. The 0.1.28 holds still apply. Reload open editors, hold affected approvals, actions and paid reads, isolate reads and writes externally through Stop, undo and return, and follow docs/policy-limits.md. Keep signed 0.1.28 on the same stores and bindings for undo."
+  "agentUpdateInstructions": "Apply migration 0031_campaign_decisions.sql before the new Worker serves. Campaign reads by id, the campaign list and the Campaigns page need it. Refresh tools/list, then read Decide on a campaign you bought and Keep campaigns inside a budget and report the week in docs/agents.md, and Carry outcomes from a CRM in docs/campaigns.md. trivet.campaign.decide needs campaigns:write and an idempotency_key. Company policy sees a sensitive action on personal records measured as one plus the inquiry rows, so a rule with a max can hold or block it. A decision changes nothing at the ad network. Carry it out with trivet.campaign.apply under current policy and read the campaign back. Only totals by tag are saved, but a decision held for approval keeps the request with its rows. Different on purpose: a new write with a top-level argument its tool does not declare is refused as undeclared_arguments before anything runs, so remove it and send again with the same key. A read with one still answers and names it in _notice. Send refunded for a funded job that was paid back. 0.1.29 refuses that outcome. No new scope. Keep rer 0.2.262 and migrations through 0031. The 0.1.28 holds still apply. Reload open editors, hold affected approvals, actions and paid reads, isolate reads and writes externally through Stop, undo and return, and follow docs/policy-limits.md. For undo, keep the migrated store, reject held decisions, and deploy signed 0.1.29 with the unchanged 0031 file added, on the same stores and bindings. Plain 0.1.29 is refused. Follow Trivet 0.1.30 in OPERATIONS.md."
 }
