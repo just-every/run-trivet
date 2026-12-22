@@ -117,7 +117,7 @@
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "30473aaae8483fdb110098c73db1a23712f120f114658add8afcb29905928dbc",
+      "sha256": "cc71ac0c102b84c6d4889f02c48cb36700a8f7469ee20e426bcc480a51171aba",
       "executable": false
     },
     "docs/budget.md": {
@@ -125,7 +125,7 @@
       "executable": false
     },
     "docs/campaigns.md": {
-      "sha256": "7c6a2e040bd9cf339a50e9227aa0ce91cedd5a061b338e73aad1bc5d4a2f2906",
+      "sha256": "be7a47facd624d42c44b5a133f90a97dcc9445cceb0c9100da8cfe272bab9ab8",
       "executable": false
     },
     "docs/change.md": {
@@ -2309,7 +2309,7 @@
       "executable": false
     },
     "src/trivet/adbuy/results.ts": {
-      "sha256": "5ef66ad9bc3304033f86c1425582ed70923ccbfa2e6b2dd5b82844aeeab9181d",
+      "sha256": "226d813f85501aaad3eeb27f7770f91ac735547b97ddcf13bdfd1086a146091e",
       "executable": false
     },
     "src/trivet/adbuy/review.ts": {
@@ -2849,7 +2849,7 @@
       "executable": false
     },
     "tests/source-results.test.mjs": {
-      "sha256": "d52177b5e8fc72dbf9d5565eeac7f8318626c00e2a9c705bb908fa607eff93df",
+      "sha256": "eaf1d609e0feaf39a6a32845714c9ac576b6c658077043af9630ee591732f78e",
       "executable": false
     },
     "tests/transfer.test.mjs": {

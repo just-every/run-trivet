@@ -252,17 +252,40 @@ Add `results` to a spend read to see cost, inquiries, funded jobs and contributi
 | `{account, currentMonth: true}` | Finished account-local days this month | `source` of `google` and the numeric campaign ID as `campaign` |
 | `{account, month, daily: true}` | One closed account month | The same Google tag |
 
-`results.through` is the last day your inquiry records are complete for. `results.inquiries` has one row per inquiry, up to 5,000: `id`, `day`, and where known `source`, `campaign`, `outcome` (`open`, `funded` or `lost`), `contributionMicros` and `currency`. Contribution is what a funded job left after its own costs and before advertising. Use opaque IDs and no names, addresses or phone numbers. Company policy sees a sensitive read of personal records, with a measure of one plus the number of rows.
+`results.through` is the last day your inquiry records are complete for. `results.inquiries` has one row per inquiry, up to 5,000: `id`, `day`, and where known `source`, `campaign`, `outcome` (`open`, `funded`, `lost` or `refunded`), `contributionMicros` and `currency`. Contribution is what a funded job left after its own costs and before advertising. [Carry outcomes from a CRM](#carry-outcomes-from-a-crm) shows how a deal becomes a row. Use opaque IDs and no names, addresses or phone numbers. Company policy sees a sensitive read of personal records, with a measure of one plus the number of rows.
 
 - **Matching.** An inquiry counts for a source only when both tags match exactly. `unattributed` groups the rest by `no_tag` or `tag_not_matched` and shows the tag, so a misspelling is visible. Nothing is shared out among sources.
 - **Dates.** An inquiry counts in the week it arrived. When it funds later, send the new outcome and that week changes. Rows outside the window are totalled in `outsideWindow`. Weeks run seven days from the first day of the window. A week with neither spend nor an inquiry is left out.
 - **Money.** `money` has one line per currency with `spendMicros`, `contributionMicros` and `contributionLessSpendMicros`. Currencies are never converted or added together.
-- **Unknowns.** `null` means unknown. Contribution is `null`, not 0, when none is known and an inquiry has no outcome or a funded job has no contribution yet. The difference is `null` in those cases, when some spend under the tag was not read, and when Google left out days or its campaigns do not add up to the account. Otherwise it covers inquiries up to `resultsThrough`. A week after `through` has `resultsStatus: "unknown"` and null counts. `spendStatus` is `final`, `provisional`, `partial` or `unknown`.
+- **Unknowns.** `null` means unknown. Contribution is `null`, not 0, when none is known and an inquiry has no outcome or a funded or refunded job has no contribution yet. The difference is `null` in those cases, when some spend under the tag was not read, and when Google left out days or its campaigns do not add up to the account. Otherwise it covers inquiries up to `resultsThrough`. A week after `through` has `resultsStatus: "unknown"` and null counts. `spendStatus` is `final`, `provisional`, `partial` or `unknown`.
 - **Gaps.** `gaps` lists what could still change the picture: `spend_unknown`, `spend_days_missing`, `results_behind_spend`, `inquiries_open`, `outcome_unknown`, `contribution_unknown` and `results_unattributed`. `spend_days_missing` includes days whose Google campaigns do not add up to the account. Check the spend read's own `status` and `reasons` too.
 
 A tag shows which ad an inquiry came through. It does not prove the ad caused the job, and Trivet cannot verify the rows you send. It does not save them as records, so send the full set each time. If company policy holds the read for approval, the private approval can keep the request and report. Several campaigns can share one tag. If this read covers only some of them, because of `id`, paging or an unconfirmed purchase, the spend shown is what was read and the difference is `null`. A source on another page appears with unknown spend once an inquiry carries its tag. If a managed spend read fails, results still group by known campaign with unknown spend. If a Google read fails, `sourceResults` is null.
 
 The [synthetic journey](../tests/source-results.test.mjs) runs on the built Worker with `node --test tests/source-results.test.mjs`.
+
+### Carry outcomes from a CRM
+
+Any CRM or list works. You read the deals there and send the rows here. Trivet needs no connection to it.
+
+1. **Keep the tags.** Have the landing form save `utm_source` and `utm_campaign` from the page address on the inquiry or its deal. Copy them unchanged. Never fill a missing tag from a name or a guess.
+2. **Make one row per deal.** Use the deal ID as `id` every time and the day the inquiry first arrived as `day`, in UTC for a `{from, to}` read. One customer asking twice about one job is one row. Leave out rows later than `through`.
+3. **Send how the deal stands now.**
+
+| The deal | `outcome` | `contributionMicros` |
+| --- | --- | --- |
+| Undecided, or reopened after a win or loss | `open` | Leave out |
+| Won | `funded` | Value less the job's own costs |
+| Won, then part refunded | `funded` | What was kept less the costs |
+| Won, then refunded in full or cancelled | `refunded` | Minus the costs already paid, or `0` if there were none |
+| Lost before any sale | `lost` | Leave out |
+
+Many CRMs show a refunded deal only as lost, with the refund in the closing reason. Read that reason. Sent as `lost`, the money already spent on the job disappears and its source looks better than it was. A `refunded` job is not counted in `funded`, and its cost stays in the contribution.
+
+Contribution is in millionths. An amount in cents is multiplied by 10,000. For a value of USD 9,000 and costs of USD 6,200, send `2800000000`. Leave it out when you do not know the value or the cost. An empty value that a CRM stores as `0` is unknown too.
+
+4. **Correct by sending everything again.** Read all the deals and send the full set with the same IDs. The changed deal replaces its earlier figures. Sending only the changed deals leaves the rest out of the answer.
+5. **Record the new call.** If the correction changes your mind, use [`trivet.campaign.decide`](#record-a-decision) with a fresh key. Earlier decisions keep the figures they were made on, so `{id}` shows both. Then [move the budget](#move-a-fixed-budget-between-campaigns).
 
 ### Record a decision
 

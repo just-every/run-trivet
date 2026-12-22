@@ -6,17 +6,18 @@ const tag = {type: 'string', maxLength: 200}
 /** Results the company holds, one row per inquiry. Trivet joins and returns them without saving them as records. */
 export const resultsSchema = {
   type: 'object', additionalProperties: false, required: ['through', 'inquiries'],
-  description: 'First-party results to set beside spend. One row per inquiry from every source, paid or not. Dates use the same calendar as the spend read.',
+  description: 'First-party results to set beside spend. One row per inquiry from every source, paid or not. Send the full current set each time: nothing is kept from an earlier read, so a changed row corrects the figures and is never added twice. Dates use the same calendar as the spend read.',
   properties: {
     through: {...day, description: 'Last day your inquiry records are complete for. Later days read as unknown.'},
     inquiries: {type: 'array', maxItems: 5000, items: {type: 'object', additionalProperties: false, required: ['id', 'day'], properties: {
-      id: {type: 'string', minLength: 1, maxLength: 200, description: 'Your own opaque ID, unique per inquiry. No names or addresses.'},
+      id: {type: 'string', minLength: 1, maxLength: 200, description: 'Your own opaque ID, unique per inquiry. Use the deal ID when your CRM keeps one deal for a customer who asked twice. No names or addresses.'},
       day: {...day, description: 'Day the inquiry arrived.'},
       source: {...tag, description: 'utm_source recorded on it. Use google for a Google Ads read. Omit if none was recorded.'},
       campaign: {...tag, description: 'utm_campaign recorded on it. Use the numeric campaign ID for a Google Ads read. Omit if none was recorded.'},
-      outcome: {type: 'string', enum: ['open', 'funded', 'lost'], description: 'Omit when unknown.'},
+      outcome: {type: 'string', enum: ['open', 'funded', 'lost', 'refunded'],
+        description: 'Where it stands now. funded: won and still standing, a part refund included. refunded: won, then given back in full or cancelled. open: undecided, or reopened. Omit when unknown.'},
       contributionMicros: {type: 'integer', minimum: Number.MIN_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER,
-        description: 'Funded only: what the job left after its own costs and before advertising, in millionths. Omit when unknown.'},
+        description: 'Funded or refunded only: what the job left after its own costs and before advertising, in millionths. Negative when costs exceed what was kept, as after a full refund with costs already paid. Omit when the value or the cost is unknown.'},
       currency: {type: 'string', pattern: '^[A-Z]{3}$', description: 'Currency of contributionMicros.'},
     }}},
   },
@@ -24,7 +25,7 @@ export const resultsSchema = {
 
 interface Inquiry {
   id: string; day: string; source?: string; campaign?: string
-  outcome?: 'open' | 'funded' | 'lost'; contributionMicros?: number; currency?: string
+  outcome?: 'open' | 'funded' | 'lost' | 'refunded'; contributionMicros?: number; currency?: string
 }
 export interface Results { through: string; inquiries: Inquiry[] }
 
@@ -68,7 +69,7 @@ export function parseResults(value: unknown): Results | null {
     seen.add(item.id)
     if (!real(item.day) || item.day > results.through) refuse('day must be a real date on or before through.', at('day'))
     if (item.contributionMicros === undefined) return
-    if (item.outcome !== 'funded') refuse('Contribution belongs to a funded inquiry.', at('contributionMicros'))
+    if (item.outcome !== 'funded' && item.outcome !== 'refunded') refuse('Contribution belongs to a funded or refunded inquiry.', at('contributionMicros'))
     if (!item.currency) refuse('Contribution needs its currency.', at('currency'))
   })
   return results
@@ -91,8 +92,8 @@ function tally(inquiries: Inquiry[]) {
   const known = inquiries.filter(item => item.contributionMicros !== undefined)
   const contribution = byCurrency(known.map(item => ({currency: item.currency!, micros: BigInt(item.contributionMicros!)})))
   return {
-    counts: {inquiries: inquiries.length, funded: count('funded'), open: count('open'), lost: count('lost'), outcomeUnknown: count(),
-      contributionUnknown: count('funded') - known.length},
+    counts: {inquiries: inquiries.length, funded: count('funded'), open: count('open'), lost: count('lost'), refunded: count('refunded'), outcomeUnknown: count(),
+      contributionUnknown: count('funded') + count('refunded') - known.length},
     contribution,
   }
 }
@@ -102,12 +103,12 @@ function resultsOnly(inquiries: Inquiry[]) {
   return {...counts, contribution: [...contribution].map(([currency, micros]) => ({currency, contributionMicros: exact(micros)}))}
 }
 
-const noCounts = {inquiries: null, funded: null, open: null, lost: null, outcomeUnknown: null, contributionUnknown: null}
+const noCounts = {inquiries: null, funded: null, open: null, lost: null, refunded: null, outcomeUnknown: null, contributionUnknown: null}
 
 /** One line per currency. A null is unknown, and nothing is converted or netted across currencies. */
 function figures(spend: Map<string, bigint> | null, inquiries: Inquiry[] | null, spendComplete: boolean) {
   const {counts, contribution} = inquiries ? tally(inquiries) : {counts: noCounts, contribution: null}
-  // An inquiry without an outcome, or funded without its contribution, may have earned something.
+  // An inquiry without an outcome, or funded or refunded without its contribution, may have earned or cost something.
   const unsettled = Boolean(counts.contributionUnknown || counts.outcomeUnknown)
   const money = [...new Set([...spend?.keys() ?? [], ...contribution?.keys() ?? []])].sort().map(currency => {
     const cost = spend && (spend.get(currency) ?? 0n), earned = contribution && (contribution.get(currency) ?? (unsettled ? null : 0n))
@@ -126,7 +127,7 @@ function weeksOf(from: string, to: string) {
 const definition = 'Each inquiry counts once, in the week it arrived, under the paid source whose exact source and campaign tag it carries. '
   + 'A later funding or refund updates that week on the next read. Weeks run seven days from the first day of the window, and only weeks '
   + 'with spend or an inquiry are listed. toDate runs from the start of the window to the end of that week. '
-  + 'Contribution is what the caller supplied. A tag records exposure and does not prove the ad caused the job. null is unknown.'
+  + 'A refunded job is not counted as funded, and what it cost stays in contribution. Contribution is what the caller supplied. A tag records exposure and does not prove the ad caused the job. null is unknown.'
 
 /** What each paid source has cost beside what the supplied inquiries say it brought back. */
 export function sourceResults(spend: PaidSpend, results: Results, knownTags: {source: string; campaign: string}[]) {
