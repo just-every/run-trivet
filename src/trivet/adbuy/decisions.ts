@@ -3,7 +3,7 @@ import { runningPair } from '../../modules/agent-door/pairing.ts'
 import { managedSpend } from './paid-spend.ts'
 import { sourceResults, type Results } from './results.ts'
 import type { spendWindow } from './spend.ts'
-import type { Campaign, view } from './store.ts'
+import type { Campaign, CampaignTag, view } from './store.ts'
 
 export const decisionChoices = ['keep', 'change', 'pause', 'stop'] as const
 export type DecisionChoice = typeof decisionChoices[number]
@@ -15,12 +15,12 @@ export interface CampaignDecision {
 /** The figures a decision rests on. Spend comes from the network, results from the caller. A null is unknown. */
 export function decisionEvidence(row: Campaign, state: {read: string; reasons?: string[]; campaign: ReturnType<typeof view>},
   report: Awaited<ReturnType<typeof spendWindow>>, window: {from: string; to: string}, results: Results | null,
-  tags: {source: string; campaign: string}[]) {
+  tags: CampaignTag[]) {
   const {revision, status, pending, uncertainty, drift, currency, dailyBudgetMicros, capMicros, headroomMicros, capReached, network_state} = state.campaign
   // Inquiries from other Trivet campaigns are known to belong elsewhere. They are not a gap in this one.
   const elsewhere = new Set(tags.filter(tag => tag.source !== row.source || tag.campaign !== row.key).map(tag => JSON.stringify([tag.source, tag.campaign])))
   const inquiries = results?.inquiries.filter(item => !elsewhere.has(JSON.stringify([item.source?.trim(), item.campaign?.trim()])))
-  const joined = results && sourceResults(managedSpend(report, window.from, window.to), {through: results.through, inquiries: inquiries!},
+  const joined = results && sourceResults(managedSpend(report, [row], tags, window.from, window.to), {through: results.through, inquiries: inquiries!},
     [{source: row.source, campaign: row.key}])
   const {weeks: _weeks, ...line} = joined?.sources[0] ?? {weeks: null}
   return {
