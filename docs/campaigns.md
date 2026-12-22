@@ -264,6 +264,20 @@ A tag shows which ad an inquiry came through. It does not prove the ad caused th
 
 The [synthetic journey](../tests/source-results.test.mjs) runs on the built Worker with `node --test tests/source-results.test.mjs`.
 
+### Record a decision
+
+`trivet.campaign.decide` saves the call on one campaign with the figures behind it. It needs `campaigns:write`, so an agent that can buy can also say why it kept or stopped. Company policy sees a sensitive action on personal records, measured as one plus the number of inquiry rows.
+
+- Send `id`, `choice` (`keep`, `change`, `pause` or `stop`), `reasons`, `from`, `to` and an `idempotency_key`. Every choice except `stop` also needs `revisit`, a date from today on. The window can still be open.
+- Add `results` in [the same form as the read](#read-results-by-paid-source). Leave it out when the company has no inquiry records. Results then read as null. An empty list says there were no inquiries.
+- Trivet reads the spend and the campaign itself. `evidence.spend.totals` has one line per currency, or null when the network gave no figures. `evidence.campaign` holds the hard cap, lifetime spend, delivery status and any drift. `evidence.results.source` sets inquiries and funded jobs beside that cost. If several campaigns share this source and tag, spend covers all of them because their inquiries cannot be told apart.
+- Check `evidence.results.gaps`, `unattributed` and `otherCampaigns` (rows tagged for other Trivet campaigns). Only totals are saved, never the inquiry rows.
+- The record is not an action. Carry it out with `trivet.campaign.apply` under current policy and read the campaign back.
+
+`trivet.campaign.read` with `{id}` returns the latest 20 `decisions`, newest first. The campaign list adds `decisions`, the latest one for each listed `campaign` ID with its `choice` and `revisit` date. A campaign without one is absent. A saved decision never changes. Record a new one with a fresh key. After a lost reply, repeat the identical call and key, or read the `id`.
+
+These records are separate from the closed-month comparisons in `trivet.decision.list` and at `/app`, and are not shown there. They need migration `0031_campaign_decisions.sql`. An older build ignores that table.
+
 ### Verify the ad at the broker
 
 With `campaigns:read`, call `trivet.campaign.read` over `/mcp` with `{"id":"<Trivet ID>"}`.

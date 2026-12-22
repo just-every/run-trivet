@@ -11,7 +11,8 @@ import { pendingReduction, statuses, summary, type Intent } from './review.ts'
 import { spendWindow } from './spend.ts'
 import { managedSpend, googleSpend } from './paid-spend.ts'
 import { parseResults, resultsSchema, sourceResults } from './results.ts'
-import { beginChange, failChange, deleteCampaign, hash, insertCampaign, listCampaigns, pendingCampaigns, loadCampaign, campaignTags, markPending, newer, observationIssue, flagObservation, observe, view, type Campaign, type PendingChange } from './store.ts'
+import { campaignDecisions, decisionChoices, decisionEvidence, latestDecisions, savedDecision, saveDecision, type DecisionChoice } from './decisions.ts'
+import { beginChange, failChange, deleteCampaign, hash, insertCampaign, listCampaigns, pendingCampaigns, loadCampaign, campaignTags, markPending, taggedCampaigns, newer, observationIssue, flagObservation, observe, view, type Campaign, type PendingChange } from './store.ts'
 
 const ops = ['create', 'change', 'pause', 'resume', 'stop'] as const
 type Op = typeof ops[number]
@@ -312,6 +313,75 @@ function reportResult<T>(ctx: ToolContext, result: T) {
   return {result}
 }
 
+const nextStep: Record<DecisionChoice, string> = {
+  keep: 'Nothing changes at the network. Read results again on the revisit date and record a new decision.',
+  change: 'This record changes nothing at the network. Use trivet.campaign.apply with op change, this id and the current revision, then read the id again.',
+  pause: 'This record does not pause delivery. Use trivet.campaign.apply with op pause and this id, then read the id until network_state.status is paused.',
+  stop: 'This record does not stop delivery. Use trivet.campaign.apply with op stop and this id, then read the id until network_state.status is stopped.',
+}
+
+function decisionInput(args: Record<string, unknown>) {
+  const refuse = (field: string, message: string): never => { throw new ToolRefusal('invalid_arguments', message, {field}) }
+  const window = windowOf(args) ?? refuse('from', 'A decision needs the from and to of the window it judges.')
+  const results = parseResults(args.results)
+  const choice = args.choice as DecisionChoice, reasons = (args.reasons as string).trim()
+  if (!reasons || reasons.includes('\0')) refuse('reasons', 'Give the reasons for this decision.')
+  const revisit = args.revisit as string | undefined ?? null
+  if (revisit === null && choice !== 'stop') refuse('revisit', 'Set the date to look at this campaign again. Only stop can leave it out.')
+  if (revisit !== null && (!day.test(revisit) || !Number.isFinite(Date.parse(revisit)) || new Date(revisit).toISOString().slice(0, 10) !== revisit
+    || revisit < new Date().toISOString().slice(0, 10))) refuse('revisit', 'revisit must be a real date, today or later.')
+  return {window, results, choice, reasons, revisit}
+}
+
+/** Records the call on one campaign with the figures behind it. It never acts at the network. */
+function decideTool(env: Bindings) {
+  return defineTool({
+    name: 'trivet.campaign.decide', title: 'Record a decision on a paid campaign',
+    description: 'Record whether to keep, change, pause or stop a campaign bought with trivet.campaign.apply, any day of the month. Give its id, the from and to window you judged '
+      + '(UTC dates, to exclusive), reasons, a revisit date (optional for stop) and results, the same inquiry rows as trivet.campaign.read. '
+      + 'Trivet reads the spend and hard cap from the network and saves them with the totals of your results, never the inquiry rows. null is unknown. Omit results when you have no inquiry records. '
+      + 'Needs an idempotency_key. It does not change the campaign: follow next. Read decisions back with trivet.campaign.read and id alone.',
+    scope: 'campaigns:write', readOnly: false, classes: ['sensitive'], clauses: ['ADS-DECISION-001', 'ADS-AGENT-001'],
+    inputSchema: {type: 'object', additionalProperties: false, required: ['id', 'choice', 'reasons', 'from', 'to'], properties: {
+      id, choice: {type: 'string', enum: [...decisionChoices]}, reasons: {type: 'string', minLength: 1, maxLength: 3000},
+      revisit: date, from: date, to: date, results: resultsSchema,
+    }},
+    outputSchema: {type: 'object'}, untrusted: true,
+    async classify(args, ctx, completed) {
+      permit(ctx.person)
+      if (completed) return [...completed]
+      const {results} = decisionInput(args)
+      await campaign(ctx, args.id)
+      return facts(1 + (results?.inquiries.length ?? 0))
+    },
+    async summary(args, ctx) {
+      const {window, results, choice, reasons, revisit} = decisionInput(args), row = await campaign(ctx, args.id)
+      return {target: {id: row.id, name: row.spec.name}, items: ['Decision: ' + choice, 'Window: ' + window.from + ' to ' + window.to + ' (exclusive)',
+        'Inquiries supplied: ' + (results ? results.inquiries.length : 'none, results unknown'), 'Revisit: ' + (revisit ?? 'not set'), 'Reasons: ' + reasons,
+        'Record only. No change at the network.']}
+    },
+    async run(args, ctx) {
+      permit(ctx.person)
+      if (!ctx.idempotencyKey) throw new ToolRefusal('idempotency_key_required', 'Recording a campaign decision needs an idempotency_key.')
+      const {window, results, choice, reasons, revisit} = decisionInput(args)
+      const decisionId = await hash('trivet.campaign.decide', ctx.person.id, ctx.agent.id, ctx.idempotencyKey)
+      const request = await hash(canonical({id: args.id, ...window, results, choice, reasons, revisit}))
+      const answer = (decision: Awaited<ReturnType<typeof saveDecision>>) => ({result: {state: 'recorded', providerWrites: 0, decision, next: nextStep[choice]}})
+      const saved = await savedDecision(ctx.db, decisionId, request)
+      if (saved) return answer(saved)
+      const admitted = await campaignAuthority(ctx)
+      if (!admitted) throw new ToolRefusal('authority_changed', 'Campaign authority is no longer current.')
+      const network = adNetwork(env)
+      const state = await reconcile(network, await campaign(ctx, args.id), ctx, admitted)
+      const row = await campaign(ctx, args.id)
+      const report = await spendWindow(network, await taggedCampaigns(ctx.db, row.source, row.key), window.from, window.to)
+      const evidence = decisionEvidence(row, state, report, window, results, await campaignTags(ctx.db))
+      if (await campaignAuthority(ctx) !== admitted) throw new ToolRefusal('authority_changed', 'Authority changed before this decision was saved. Nothing was recorded.')
+      return answer(await saveDecision(ctx, request, {id: decisionId, campaign: row.id, recorded: new Date().toISOString(), choice, reasons, revisit, evidence}))
+    },
+  })
+}
+
 export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<void>) {
   // The door passes the same arguments object from summary to run in each
   // admission (including the fresh approval check). Keep that exact snapshot
@@ -371,6 +441,7 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
       + 'account (10 digits) and month (YYYY-MM), optionally daily=true for observed local dates and daily controls: reconcile direct Google Ads spend in a closed account month, with exact decimal-string micros. Spread comparison into trivet.decision.compare with evidenceCsv, asOf, windowDays and qualification. Check unavailable fields and comparisonReasons. '
       + 'No arguments: list Trivet campaigns. For list and window reads pass nextCursor as cursor until null. Optional pageSize up to 500. campaign_page totals cover that page only. createKey alone: locate this agent’s local create by its original idempotency key. After a lost create read by ID to reconcile, then by ID again. Never buy again to get a receipt. '
       + 'Start with cursor "pending" and optional pageSize only for retained unresolved writes. Follow nextCursor until null. Check pending and hasPendingChange together. No broker call or proof of delivery, settlement, available funds or safe retry. Read each id separately to reconcile. '
+      + 'id alone also returns decisions saved with trivet.campaign.decide, newest first. The list adds the latest decision and revisit date per campaign. '
       + 'id alone: compare brokerConfiguration and its differences, version and as_of with saved campaign intent. Configuration cannot prove placement or settlement. Check read, pending, uncertainty, network_state, drift and effectiveCapMicros. Only rely on confirmed headroomMicros. '
       + 'from and to (UTC dates, to exclusive): spend, impressions, clicks and conversions by utm source and campaign, by day, with as_of, coverage and '
       + 'status complete, partial (reasons), no_source or read_failed. A 0 under complete is a real zero. '
@@ -449,7 +520,8 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
       if (args.id) {
         const row = await campaign(ctx,args.id)
         await checkDispatch()
-        return checked(window ? await spend([row],window) : await reconcile(network,row,ctx,admitted))
+        return checked(window ? await spend([row],window)
+          : {...await reconcile(network,row,ctx,admitted), decisions: await campaignDecisions(ctx.db,row.id)})
       }
       const {campaigns,nextCursor} = await listCampaigns(ctx.db,args.cursor as string | undefined,Number(args.pageSize ?? 500))
       if (window) {
@@ -457,9 +529,9 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
         const page = await spend(campaigns,window,Boolean(args.cursor || nextCursor))
         return checked({...page,nextCursor})
       }
-      return checked({campaigns: campaigns.map(row => view(row)), nextCursor, network: network.name, connected: !network.missing.length,
+      return checked({campaigns: campaigns.map(row => view(row)), decisions: await latestDecisions(ctx.db,campaigns.map(row => row.id)), nextCursor, network: network.name, connected: !network.missing.length,
         ...(network.missing.length ? {needs: network.missing} : {})})
     },
   })
-  return [withMoneyDisplay(apply_, {money: {USD: 'minor'}, summary: {USD: 'major'}}), read]
+  return [withMoneyDisplay(apply_, {money: {USD: 'minor'}, summary: {USD: 'major'}}), read, decideTool(env)]
 }

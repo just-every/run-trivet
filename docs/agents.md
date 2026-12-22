@@ -83,6 +83,18 @@ Any day of the month, set what each paid source has cost beside what it has brou
 
 Include every inquiry, paid or not, with the tags recorded when it arrived. Leave out what you do not know. Read `sourceResults.gaps` first, then `sources`, their `weeks` and `unattributed`. [Fields and limits](campaigns.md#read-results-by-paid-source) are in the campaign guide. The read changes nothing and blocks nothing. Whether to buy, change, pause or wait for more results is your decision under company policy.
 
+## Decide on a campaign you bought
+
+Any day of the month, record whether to keep, change, pause or stop a campaign bought with `trivet.campaign.apply`. Use `trivet.campaign.decide` with `campaigns:write`, a unique `idempotency_key` and the same window and `results` you just read.
+
+```json
+{"name":"trivet.campaign.decide","arguments":{"id":"<Trivet ID>","choice":"stop","from":"2027-03-01","to":"2027-03-08",
+  "reasons":"USD 140 brought two inquiries and no funded job.","idempotency_key":"spring-week-1",
+  "results":{"through":"2027-03-07","inquiries":[{"id":"q1","day":"2027-03-02","source":"ads.example.com","campaign":"spring-search","outcome":"lost"}]}}}
+```
+
+Check `decision.evidence` before acting on it, then follow `next`. The record changes nothing at the network. To stop, call `trivet.campaign.apply` with `op:"stop"` under current policy, then read the `id` until `network_state.status` is `stopped`. That read also returns `decisions`. [Fields and limits](campaigns.md#record-a-decision) are in the campaign guide. For a closed Google Ads month, use the comparison below.
+
 ## Compare a closed month
 
 On an owner-connected account call `trivet.campaign.read` with `campaigns:read` and only `{"account":"1234567890","month":"2024-02"}`. Check the [Google monthly read](campaigns.md#read-a-google-ads-month) for status, variance, unavailable fields and `comparisonReasons`. When present, copy the contents of `comparison` unchanged into the top level of the decision arguments. It supplies `account`, `month`, `currency`, `timeZone`, `extracted`, `controlMicros` and `historyCsv`. Keep this source privately for revisions. The decision tools accept caller-supplied data and cannot authenticate a copied report.
@@ -207,7 +219,7 @@ When `initialize` advertises `tools.listChanged`, use `subscriptions/listen` wit
 
 Only two scopes ingest history in this version. `decisions:write` saves both source exports along with the monthly decision. `transfer:import` serves both import and restore through `trivet.transfer.ingest`. It returns the revised handover to its caller without writing the installation. The read-only hint on this calculation describes its lack of local mutations. The top-level `importScopes` array in [seed.json](../seed.json) lists both scopes.
 
-`campaigns:write` buys and changes campaigns at the connected network. `campaigns:read` reads them back and reads their spend. `decisions:read` covers comparison previews, the list, comparison count and decision resources. `planning:read` covers the preparation jobs above. `budgets:read` covers draft tools and resources for readback. `events:read` exposes only visible events and also requires the corresponding resource scope for a decision or budget event. None grants historical ingestion.
+`campaigns:write` buys and changes campaigns at the connected network. It also records decisions on them. `campaigns:read` reads them back and reads their spend. `decisions:read` covers comparison previews, the list, comparison count and decision resources. `planning:read` covers the preparation jobs above. `budgets:read` covers draft tools and resources for readback. `events:read` exposes only visible events and also requires the corresponding resource scope for a decision or budget event. None grants historical ingestion.
 
 Version 0.1.0 used `operations:read` for preparation **and** transfer import and restore. That scope is retired here. Check the installed tool declarations and obtain current grants for the work. Never substitute the old combined grant for planning.
 

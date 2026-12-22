@@ -137,6 +137,18 @@
       ]
     },
     {
+      "name": "trivet.campaign.decide",
+      "scope": "campaigns:write",
+      "readOnly": false,
+      "classes": [
+        "sensitive"
+      ],
+      "clauses": [
+        "ADS-DECISION-001",
+        "ADS-AGENT-001"
+      ]
+    },
+    {
       "name": "trivet.transfer.ingest",
       "scope": "transfer:import",
       "readOnly": true,
@@ -441,6 +453,25 @@
       "id": "spend",
       "tool": "trivet.campaign.read",
       "args": {
+        "from": "2027-03-01",
+        "to": "2027-03-08"
+      },
+      "expect": [
+        {
+          "class": "sensitive"
+        }
+      ]
+    },
+    {
+      "id": "campaign-decide",
+      "tool": "trivet.campaign.decide",
+      "args": {
+        "id": {
+          "$from": "campaign",
+          "pointer": "/campaign/id"
+        },
+        "choice": "stop",
+        "reasons": "No funded job against the cost so far.",
         "from": "2027-03-01",
         "to": "2027-03-08"
       },

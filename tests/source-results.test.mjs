@@ -105,6 +105,61 @@ test('mid-month, cost and results by paid source, with unattributed and unknown 
     assert.doesNotMatch(JSON.stringify((await db.prepare(`SELECT * FROM "${name}"`).all()).results),/newsletter/,name)
 })
 
+test('a first campaign is judged and stopped mid-month, with the decision and its figures saved',async t=>{
+  const {call,policy,restart,database} = await campaignWorker(t,req=>network.fetch(req),'2027-05-08T09:00:00.000Z',true)
+  const read = args => call('campaigns:read','campaign.read',args)
+  const write = (name,args) => call('campaigns:write','campaign.'+name,args)
+  const buy = async key => (await write('apply',{op:'create',launch:true,idempotency_key:key,campaign:{key,name:key,currency:'USD',
+    dailyBudgetMicros:usd(20),capMicros:usd(140),audience:{locations:['US']},
+    creative:{headline:'Boiler service',body:'Book a visit.',destination:'https://example.com/book'}}})).campaign
+  const first = await buy('first'), other = await buy('other'), {id,source} = first
+  network.deliver(first.networkId,'2027-05-02',{spendMicros:usd(200)})
+  network.setClock('2027-05-08T09:00:00.000Z','2027-05-06')
+  const inquiries = [
+    {id:'private-1',day:'2027-05-03',source,campaign:'first',outcome:'funded',contributionMicros:usd(70),currency:'EUR'},
+    {id:'private-2',day:'2027-05-04',source,campaign:'first',outcome:'lost'},
+    {id:'private-3',day:'2027-05-04',source,campaign:'other',outcome:'open'},
+    {id:'private-4',day:'2027-05-05'}]
+  const stop = {id,choice:'stop',reasons:'The cap is spent and no dollar came back.',from:'2027-05-01',to:'2027-05-08',
+    results:{through:'2027-05-07',inquiries},idempotency_key:'week-1'}
+  const {decision,state,providerWrites} = await write('decide',stop)
+  assert.deepEqual([state,providerWrites,decision.choice,decision.revisit],['recorded',0,'stop',null])
+  const {spend,campaign,results} = decision.evidence
+  // The network stopped at the hard cap. Dollars out and euros back are never netted.
+  assert.deepEqual([spend.totals,campaign.capMicros,campaign.capReached],[[{currency:'USD',spendMicros:usd(140),spend:'140.00'}],usd(140),true])
+  assert.deepEqual([results.source.inquiries,results.source.funded,results.source.money],
+    [2,1,[line('EUR',0,usd(70),usd(70)),line('USD',usd(140),0,usd(-140))]])
+  assert.deepEqual([results.otherCampaigns,results.unattributed[0].reason,results.gaps],[1,'no_tag',['outcome_unknown','results_unattributed']])
+
+  // The record does not act. The stop is a separate write, confirmed at the network and kept beside the decision.
+  assert.equal(network.campaign(first.networkId).status,'active')
+  assert.equal((await write('apply',{op:'stop',id,idempotency_key:'stop'})).campaign.status,'stopped')
+  await restart()
+  const back = await read({id})
+  assert.deepEqual([back.read,back.campaign.network_state.status,back.decisions],['complete','stopped',[decision]])
+  assert.deepEqual((await write('decide',stop)).decision,decision)
+  assert.equal((await write('decide',{...stop,reasons:'Changed.'})).code,'idempotency_conflict')
+
+  // Without inquiry records or a spend answer the figures stay unknown, never zero.
+  network.failNext('spend')
+  const keep = {id:other.id,choice:'keep',reasons:'Too early.',revisit:'2027-05-15',from:'2027-05-01',to:'2027-05-08',idempotency_key:'other-1'}
+  const unknown = (await write('decide',keep)).decision.evidence
+  assert.deepEqual([unknown.spend.status,unknown.spend.totals,unknown.results],['read_failed',null,null])
+  assert.deepEqual((await read({})).decisions.map(row=>[row.campaign,row.choice,row.revisit]),[[other.id,'keep','2027-05-15'],[id,'stop',null]])
+
+  for (const [change,code,field] of [[{revisit:undefined},'invalid_arguments','revisit'],[{revisit:'2027-05-07'},'invalid_arguments','revisit'],
+    [{id:'0'.repeat(64)},'unknown_campaign']]) {
+    const refused = await write('decide',{...keep,...change,idempotency_key:crypto.randomUUID()})
+    assert.deepEqual([refused.code,refused.field],[code,field])
+  }
+  assert.equal((await call('campaigns:read','campaign.decide',keep)).code,'insufficient_scope')
+  await policy(true)
+  assert.equal((await write('decide',{...keep,idempotency_key:'paused'})).code,'agents_paused')
+  const saved = await (await database()).prepare('SELECT * FROM trivet_campaign_decisions').all()
+  assert.equal(saved.results.length,2)
+  assert.doesNotMatch(JSON.stringify(saved.results),/private-/)
+})
+
 test('the current Google Ads month joins by numeric campaign ID and leaves unreported days unknown',async t=>{
   const account = '1234567890', customer = {id:account,currencyCode:'USD',timeZone:'America/Los_Angeles'}
   const days = Array.from({length:12},(_,i)=>'2027-03-'+String(i+1).padStart(2,'0'))

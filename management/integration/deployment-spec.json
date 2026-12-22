@@ -186,6 +186,12 @@
       "name": "0030_google_pauses.sql",
       "sha256": "80b4173e1db3fede56f214afa1e09de903a25ce49ff2bc8e71f75dea83e8192f",
       "sql": "-- Never reuse a dispatch, even after the door's receipt retention window.\n-- Attribution stays in the native audit, linked by operation.\nCREATE TABLE trivet_google_pauses (\n  request TEXT PRIMARY KEY,\n  operation TEXT NOT NULL,\n  resource TEXT NOT NULL,\n  started TEXT NOT NULL,\n  response TEXT,\n  confirmed TEXT\n);\nCREATE UNIQUE INDEX trivet_google_pending ON trivet_google_pauses(resource) WHERE confirmed IS NULL\n  AND coalesce(response,'') NOT IN ('invalid_request','rate_limited','access_denied');\nCREATE INDEX trivet_google_history ON trivet_google_pauses(resource);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0031_campaign_decisions.sql",
+      "sha256": "4da96eceb5f31ae73fd18a9b21291baf86ef484ffba7b4f39f97838ba5728359",
+      "sql": "CREATE TABLE trivet_campaign_decisions (\n  id TEXT PRIMARY KEY,\n  campaign TEXT NOT NULL,\n  request TEXT NOT NULL,\n  recorded TEXT NOT NULL,\n  choice TEXT NOT NULL CHECK(choice IN ('keep','change','pause','stop')),\n  reasons TEXT NOT NULL,\n  revisit TEXT,\n  evidence TEXT NOT NULL CHECK(json_valid(evidence)),\n  actor TEXT NOT NULL,\n  actor_id TEXT NOT NULL\n);\nCREATE INDEX trivet_campaign_decisions_campaign ON trivet_campaign_decisions(campaign);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

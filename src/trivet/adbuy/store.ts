@@ -53,6 +53,11 @@ export async function campaignTags(db: D1Database) {
   return (await db.prepare('SELECT id,source,utm AS campaign,created FROM trivet_campaigns').all<CampaignTag>()).results
 }
 
+/** Every campaign bought under one source and campaign tag. Results join on that tag, so their spend has to as well. */
+export async function taggedCampaigns(db: D1Database, source: string, key: string) {
+  return (await db.prepare(`SELECT ${columns} FROM trivet_campaigns WHERE source=? AND utm=?`).bind(source,key).all<Row>()).results.map(parse)
+}
+
 type PendingRow = Pick<Campaign,'id'|'revision'|'pending'|'updated'> & {
   intentStatus: DesiredStatus; uncertainty: string | null; hasPendingChange: number | null
 }
