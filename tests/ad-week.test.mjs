@@ -1,4 +1,4 @@
-// A paid-advertising agent's working week, Monday 1 to Friday 5 March 2032, on the built Worker through /mcp.
+// A paid-advertising agent's working week, Monday 1 to Friday 5 March 2032, and the Monday after, on the built Worker through /mcp.
 // Larkfield Heating and Cooling is invented. Lee owns it and gave the agent 1,500 dollars for March. Dana logs inquiries,
 // often a day or two late. Only the ad network is simulated. The script takes four parts besides the agent's:
 // the network (spend, a review hold, one lost answer), customers (inquiries and jobs), Dana (when they are logged)
@@ -39,14 +39,14 @@ const delivered = {
 }
 // Each customer: the day they got in touch, and what Dana's record says from the day in each key on.
 const job = contribution => ({outcome:'funded',...(contribution === undefined ? {} : {contributionMicros:usd(contribution),currency:'USD'})})
-const open = {outcome:'open'}, lost = {outcome:'lost'}
+const open = {outcome:'open'}, lost = {outcome:'lost'}, refunded = contribution => ({...job(contribution),outcome:'refunded'})
 const customers = [
   ...Array.from({length:15},(_,i) => {
     const day = i < 4 ? 1 : i < 9 ? 2 : 3
     return {id:'t'+(i+1),day,ad:'tuneup',record:{[day+1]:open,...(i === 14 ? {} : {[i < 9 ? 4 : 5]:lost})}}
   }),
-  {id:'r1',day:1,ad:'repair',record:{2:open,4:job(420)}},
-  {id:'r2',day:2,ad:'repair',record:{4:open,5:job()}},          // logged two days late, funded with no figure yet
+  {id:'r1',day:1,ad:'repair',record:{2:open,4:job(420),8:refunded(-180)}},   // handed back over the weekend, after 180 dollars of parts
+  {id:'r2',day:2,ad:'repair',record:{4:open,5:job(),8:refunded()}},          // logged two days late, funded with no figure yet, then refunded
   {id:'r3',day:4,ad:'repair',record:{5:open}},
   {id:'h1',day:2,ad:'installs',record:{3:open}},
   {id:'p1',day:2,record:{3:open,5:job(160)}},                    // rang the office, so no tag
@@ -184,15 +184,34 @@ test('an agent runs a week of paid ads inside 1,500 dollars and its owner reads 
   const page = await lee(new URL(held.url).pathname+new URL(held.url).search)
   assert.match(page,/can cost up to \$1,473\.00/)
   const part = name => page.slice(page.indexOf(name+' ')).split(' Earlier decisions (')[0]
-  assert.match(part('Emergency repair'),/Running .*Keep Two funded jobs.* Cost \$213\.00 Inquiries 3 Funded jobs 2 Contribution so far \$420\.00 Contribution less cost so far Unknown .*1 funded job has no contribution figure yet\. 1 inquiry matches no campaign, 1 funded/)
+  assert.match(part('Emergency repair'),/Running .*Keep Two funded jobs.* Cost \$213\.00 Inquiries 3 Funded jobs 2 Refunded jobs 0 Contribution so far \$420\.00 Contribution less cost so far Unknown .*1 funded job has no contribution figure yet\. 1 inquiry matches no campaign, 1 funded/)
   assert.match(part('Heat pump installs'),/Cost \$219\.00 Inquiries 1 Funded jobs 0 .*1 inquiry still open/)
   assert.match(part('Spring tune-up'),/Stopped .*Stop Final cost.* Cost \$123\.00 Inquiries 15 Funded jobs 0/)
   assert.match(part('Rebate check'),/Held for review by the network .*Government programme claims.* Cost \$0\.00/)
   // Monday's decision had no inquiry records. It still says so.
-  assert.match(page,/gave no date\. Cost \$0\.00 Inquiries Unknown Funded jobs Unknown Contribution so far Unknown/)
+  assert.match(page,/gave no date\. Cost \$0\.00 Inquiries Unknown Funded jobs Unknown Refunded jobs Unknown Contribution so far Unknown/)
   assert.match(await lee('/app?budgets'),/Open Campaigns for actual spend and results/)
   assert.equal((await worker.unsigned('/app?campaigns')).status,303)
   // Four purchases, the cut that lost its answer, one stop and one raise. Nothing was sent twice.
   assert.deepEqual(writes.map(write => write.split(' ')[0]),['POST','POST','POST','POST','PATCH','POST','PATCH'])
+
+  // The Monday after. Both repair jobs were refunded, one with its cost known. The stopped tune-up gets a late charge of 2 dollars.
+  network.deliver(campaigns.tuneup.networkId,date(5),{spendMicros:usd(2),clicks:1,impressions:30})
+  source = await morning(8)
+  assert.deepEqual([source('repair'),source('tuneup')],[[3,0,0,213,-180,null],[15,0,14,125,0,-125]])
+  await read({id:id('tuneup')})
+  assert.deepEqual(await committed(),[1475,1350,125])
+  const refund = await decide('repair','pause','Both jobs were refunded. One cost 180 dollars in parts and Dana has no figure for the other.',date(9))
+  assert.equal((await apply({op:'pause',id:id('repair'),idempotency_key:'pause-repair'})).campaign.network_state.status,'paused')
+  // A pause can be lifted, so its whole cap stays committed.
+  assert.deepEqual(await committed(),[1475,1350,125])
+  const after = await lee(new URL(refund.url).pathname+new URL(refund.url).search)
+  assert.match(after,/can cost up to \$1,475\.00/)
+  const repair = after.slice(after.indexOf('Emergency repair ')).split(' Heat pump installs ')[0]
+  assert.match(repair,/Paused .*Funded jobs 0 Refunded jobs 2 Contribution so far -\$180\.00 Contribution less cost so far Unknown .*1 refunded job has no contribution figure yet/)
+  // Friday's decision keeps the figures it was made on.
+  assert.match(repair,/Earlier decisions .*Two funded jobs.* Funded jobs 2 Refunded jobs 0 Contribution so far \$420\.00/)
+  assert.equal((await worker.owner('/app?campaigns&after=unknown')).status,404)
+  assert.deepEqual(writes.slice(7),['POST /campaigns/'+campaigns.repair.networkId+'/status'])
   note('Agent calls: '+calls)
 })

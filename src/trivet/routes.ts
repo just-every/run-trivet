@@ -12,7 +12,7 @@ import { page, workspacePage } from './page.ts'
 import { save } from './record.ts'
 import { campaignsView } from './adbuy/page.ts'
 import { campaignDecisions } from './adbuy/decisions.ts'
-import { commitments, listCampaigns } from './adbuy/store.ts'
+import { campaignTags, commitments, listCampaigns, loadCampaign } from './adbuy/store.ts'
 
 const headers = {
   'cache-control':'private, no-store',
@@ -59,10 +59,15 @@ export async function workspace(request: Request, env: Bindings, actor: {id:stri
   if (request.method !== 'GET') return new Response(null,{status:405,headers})
   const list = await recent(env.DB)
   if (params.has('campaigns')) {
-    const {campaigns,nextCursor} = await listCampaigns(env.DB,params.get('after') ?? undefined,50)
+    // A decision links to its own campaign, which can be older than the first page.
+    const id = params.get('campaigns'), after = params.get('after')
+    const linked = id ? await loadCampaign(env.DB,id) : null
+    if (id && !linked || after && !await loadCampaign(env.DB,after)) return new Response('Unknown campaign',{status:404,headers})
+    const {campaigns,nextCursor} = await listCampaigns(env.DB,after || undefined,50)
+    if (linked && !campaigns.some(row => row.id === linked.id)) campaigns.unshift(linked)
     const [latest] = await draftChains(env.DB)
     return html(workspacePage(name,campaignsView(campaigns,await campaignDecisions(env.DB,campaigns.map(row => row.id)),
-      await commitments(env.DB),latest?.[0],nextCursor),'campaigns',list.length > 0))
+      await commitments(env.DB),await campaignTags(env.DB),latest?.[0],nextCursor),'campaigns',list.length > 0))
   }
   const drafts = params.has('budgets')
   if (params.has('budget') || drafts || (!list.length && !params.has('new') && !params.has('id'))) {

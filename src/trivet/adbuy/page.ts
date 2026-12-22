@@ -1,9 +1,9 @@
 import { amount, escape } from '../close/format.ts'
 import { proposedAmount } from '../budget/proposal.ts'
 import type { Revision } from '../budget/drafts.ts'
-import type { CampaignDecision } from './decisions.ts'
+import { decisionsKept, type CampaignDecision } from './decisions.ts'
 import type { NetworkStatus } from './network.ts'
-import type { Campaign, Commitment } from './store.ts'
+import { pastEnd, type Campaign, type CampaignTag, type Commitment } from './store.ts'
 
 const when = (iso: string) => `<time datetime="${escape(iso)}">${escape(iso.replace('T',' ').slice(0,16))} UTC</time>`
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
@@ -13,16 +13,21 @@ const calls = {keep:'Keep',change:'Change',pause:'Pause',stop:'Stop'}
 const unknown = 'Unknown'
 
 /** What the figures behind a decision leave open. An empty record says so and is never shown as a zero. */
-function open({spend,results}: CampaignDecision['evidence']) {
+function open({spend,results}: CampaignDecision['evidence'], sharing: number) {
   const line = results?.source, loose = results?.unattributed ?? []
-  const unmatched = loose.reduce((sum,group) => sum+group.inquiries,0), funded = loose.reduce((sum,group) => sum+group.funded,0)
+  // A decision saved before refunds were counted has no refunded field.
+  const sum = (key: 'inquiries'|'funded'|'refunded') => loose.reduce((total,group) => total+(group[key] ?? 0),0)
+  const kind = !line?.refunded ? 'funded' : !line.funded ? 'refunded' : 'funded or refunded'
+  const unmatched = sum('inquiries'), won = (['funded','refunded'] as const).filter(sum).map(key => `, ${sum(key)} ${key}`).join('')
   return [
     ...(!spend.totals ? ['The network gave no cost for this decision'] : spend.reasons.includes('provisional') ? ['Recent cost can still change'] : []),
+    ...(spend.reasons.includes('campaign_unconfirmed') ? ['Cost leaves out a campaign the network has not confirmed'] : []),
+    ...(sharing > 1 ? [`Cost and results cover all ${sharing} campaigns that share this tag, so count them once`] : []),
     ...(!results ? ['No inquiry records were supplied'] : ['Inquiries counted through '+results.through]),
     ...(line?.open ? [count(line.open,'inquiry','inquiries')+' still open'] : []),
     ...(line?.outcomeUnknown ? [count(line.outcomeUnknown,'inquiry has','inquiries have')+' no recorded outcome'] : []),
-    ...(line?.contributionUnknown ? [count(line.contributionUnknown,'funded job has','funded jobs have')+' no contribution figure yet'] : []),
-    ...(unmatched ? [count(unmatched,'inquiry matches','inquiries match')+' no campaign'+(funded ? ', '+funded+' funded' : '')] : []),
+    ...(line?.contributionUnknown ? [count(line.contributionUnknown,kind+' job has',kind+' jobs have')+' no contribution figure yet'] : []),
+    ...(unmatched ? [count(unmatched,'inquiry matches','inquiries match')+' no campaign'+won] : []),
   ]
 }
 
@@ -33,48 +38,52 @@ function figures({evidence}: CampaignDecision) {
   const tally = (value?: number|null) => value ?? unknown
   return `<dl>${([
     ['Cost',spend.totals ? spend.totals.map(row => money(row.spendMicros,row.currency)).join('<br>') : unknown],
-    ['Inquiries',tally(line?.inquiries)],['Funded jobs',tally(line?.funded)],
+    ['Inquiries',tally(line?.inquiries)],['Funded jobs',tally(line?.funded)],['Refunded jobs',tally(line?.refunded)],
     ['Contribution so far',amounts('contributionMicros')],['Contribution less cost so far',amounts('contributionLessSpendMicros')],
   ] as const).map(([label,value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>`
 }
 
-function decision(row: CampaignDecision) {
+function decision(row: CampaignDecision, tagged: CampaignTag[]) {
   const {window} = row.evidence
+  const sharing = tagged.filter(({created}) => created < row.recorded && created < window.to).length
   return `<h3>${calls[row.choice]}</h3>
     <p class="rationale">${escape(row.reasons)}</p>
     ${figures(row)}
-    <p class="note">Cost and inquiries from ${escape(window.from)}, before ${escape(window.to)}. ${open(row.evidence).map(escape).join('. ')}.</p>
+    <p class="note">Cost and inquiries from ${escape(window.from)}, before ${escape(window.to)}. ${open(row.evidence,sharing).map(escape).join('. ')}.</p>
     <p class="byline">${escape(row.actor)} · ${when(row.recorded)}${row.revisit ? ' · Look again '+escape(row.revisit) : ''}</p>`
 }
 
-function section(c: Campaign, decisions: CampaignDecision[]) {
+function section(c: Campaign, decisions: CampaignDecision[], tags: CampaignTag[]) {
   const o = c.observed, [latest,...earlier] = decisions
-  const pending = c.pending ?? (o?.pendingChange ? 'change' : null)
+  const pending = [...new Set([c.pending,o?.pendingChange && 'change'])].filter(op => typeof op === 'string')
+  const asked = o?.pendingChange?.set.capMicros, cap = (micros: number) => money(micros,c.spec.currency)
+  const tagged = tags.filter(tag => tag.source === c.source && tag.campaign === c.key)
   return `<section class="campaign" id="${escape(c.id)}">
     <h2>${escape(c.spec.name)}</h2>
-    <p><strong>${o ? delivery[o.status] : 'Not confirmed by the network'}</strong>${pending ? ` · A ${escape(pending)} is not confirmed yet` : ''}${o?.uncertainty ? ' · The last network answer conflicts with an earlier one' : ''}
-      · ${o ? `${money(o.spentMicros,c.spec.currency)} spent of a ${money(c.spec.capMicros,c.spec.currency)} cap · Last read ${when(c.observedAt!)}`
-        : `Cap ${money(c.spec.capMicros,c.spec.currency)} · Spend unknown`}</p>
+    <p><strong>${!o ? 'Not confirmed by the network' : o.status === 'active' && pastEnd(c) ? 'Ended '+escape(o.endDate) : delivery[o.status]}</strong>${pending.map(op => ` · A ${escape(op)} is not confirmed yet`).join('')}${o?.uncertainty ? ' · The last network answer conflicts with an earlier one' : ''}
+      · ${o ? `${cap(o.spentMicros)} spent of a ${cap(c.spec.capMicros)} cap${asked === undefined ? '' : ` · A ${cap(asked)} cap was requested`}${
+        o.capMicros === c.spec.capMicros ? '' : ` · The network has a ${cap(o.capMicros)} cap`} · Last read ${when(c.observedAt!)}`
+        : `Cap ${cap(c.spec.capMicros)} · Spend unknown`}</p>
     ${o?.review ? `<p>Network note: ${escape(o.review)}</p>` : ''}
-    ${latest ? decision(latest) : '<p>No decision recorded yet. Cost and results are not measured here.</p>'}
-    ${earlier.length ? `<details><summary>Earlier decisions (${earlier.length})</summary>${earlier.map(decision).join('')}</details>` : ''}
+    ${latest ? decision(latest,tagged) : '<p>No decision recorded yet, so results are unknown.</p>'}
+    ${earlier.length ? `<details><summary>Earlier decisions (${decisions.length < decisionsKept ? '' : 'latest '}${earlier.length})</summary>${earlier.map(row => decision(row,tagged)).join('')}</details>` : ''}
   </section>`
 }
 
 function commitment(c: Commitment) {
-  return `<p>All campaigns together can cost up to <strong>${money(c.committedMicros,c.currency)}</strong>. ${[
-    ...(c.openCampaigns ? [`${money(c.openCapMicros,c.currency)} is the full cap of ${count(c.openCampaigns,'campaign','campaigns')} that can still spend.`] : []),
+  return `<p>Together, the ${escape(c.currency)} campaigns bought here can cost up to <strong>${money(c.committedMicros,c.currency)}</strong>. ${[
+    ...(c.openCampaigns ? [`${money(c.openCapMicros,c.currency)} is the full cap of ${count(c.openCampaigns,'campaign','campaigns')} not confirmed as ended.`] : []),
     ...(c.closedCampaigns ? [`${money(c.closedSpentMicros,c.currency)} was spent by ${count(c.closedCampaigns,'ended campaign','ended campaigns')}, last read ${when(c.closedReadSince!)}. A late charge can still add to it.`] : []),
   ].join(' ')}</p>`
 }
 
 /** What the agent bought, decided and measured, for the owner. It reads saved records and calls no network. */
-export function campaignsView(campaigns: Campaign[], decisions: CampaignDecision[], commitments: Commitment[], proposal: Revision|undefined, next: string|null) {
+export function campaignsView(campaigns: Campaign[], decisions: CampaignDecision[], commitments: Commitment[], tags: CampaignTag[], proposal: Revision|undefined, next: string|null) {
   if (!campaigns.length) return '<h1 class="draft-title">Campaigns</h1><p>No campaigns bought through Trivet yet.</p>'
   return `<h1 class="draft-title">Campaigns</h1>
     <p class="overline">Saved figures. Each decision keeps the ones it was made on.</p>
     ${commitments.map(commitment).join('')}
     ${proposal ? `<p><a href="/app?budget=${escape(proposal.id)}">Latest budget proposal and the reasons for it</a> · ${escape(proposal.month)} · ${escape(proposedAmount(proposal))}</p>` : ''}
-    ${campaigns.map(c => section(c,decisions.filter(row => row.campaign === c.id))).join('')}
+    ${campaigns.map(c => section(c,decisions.filter(row => row.campaign === c.id),tags)).join('')}
     ${next ? `<p><a href="/app?campaigns&amp;after=${escape(next)}">Older campaigns</a></p>` : ''}`
 }

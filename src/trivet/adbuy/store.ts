@@ -58,10 +58,14 @@ export async function taggedCampaigns(db: D1Database, source: string, key: strin
   return (await db.prepare(`SELECT ${columns} FROM trivet_campaigns WHERE source=? AND utm=?`).bind(source,key).all<Row>()).results.map(parse)
 }
 
+/** Its last day was over when the network last answered. Network days are UTC. */
+export const pastEnd = ({observed, observedAt}: Campaign) =>
+  Boolean(observed?.endDate && observedAt!.slice(0, 10) > observed.endDate)
+
 /**
- * The most the campaigns can cost in total, per currency, whatever happens next. One that can still spend counts
- * its whole cap, the highest of the saved, requested and network figures. One the network has ended counts
- * what it had spent when last read.
+ * The most the campaigns bought here can cost in total, per currency. One that can still spend counts its whole
+ * cap, the highest of the saved, requested and network figures. One the network has ended counts what it had
+ * spent when last read, which a late charge can still raise.
  */
 export interface Commitment {
   currency: string; openCampaigns: number; openCapMicros: number
@@ -76,7 +80,7 @@ export async function commitments(db: D1Database) {
       closedCampaigns: 0, closedSpentMicros: 0, closedReadSince: null, committedMicros: 0})
     const total = totals.get(currency)!
     const settled = o && !c.pending && !o.pendingChange && !o.uncertainty
-    if (settled && (o.status === 'stopped' || o.endDate && c.observedAt!.slice(0, 10) > o.endDate)) {
+    if (settled && (o.status === 'stopped' || pastEnd(c))) {
       total.closedCampaigns++
       total.closedSpentMicros += o.spentMicros
       if (!total.closedReadSince || c.observedAt! < total.closedReadSince) total.closedReadSince = c.observedAt

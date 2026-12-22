@@ -101,7 +101,7 @@ A cap limits one campaign. For the company's budget, call `trivet.campaign.read`
 
 At the end of the week, read `{from, to, results}` for the month so far, then record a decision on each campaign so that its saved figures are current. Give the owner the `url` from any of those answers. **Campaigns** shows what each one cost and brought in, what is unknown and why you decided as you did. Put what you ask for next week in the `rationale` of a [budget proposal](#save-a-first-budget), with `previousId` when the month already has one. The page links to the latest proposal. Asking there grants no money.
 
-The [synthetic week](../tests/ad-week.test.mjs) follows four campaigns from Monday to Friday inside 1,500 dollars, with an early overspend, late inquiries, a review hold and a lost answer.
+The [synthetic week](../tests/ad-week.test.mjs) follows four campaigns from Monday to Friday inside 1,500 dollars, with an early overspend, late inquiries, a review hold and a lost answer. On the Monday after, two jobs are refunded and a stopped campaign gets a late charge.
 
 ## Compare a closed month
 

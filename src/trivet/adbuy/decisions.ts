@@ -61,11 +61,14 @@ export async function saveDecision(ctx: ToolContext, request: string, decision: 
   return saved
 }
 
-/** The latest 20 decisions on each campaign, newest first. */
+/** How many decisions a read returns for one campaign. Older ones stay saved. */
+export const decisionsKept = 20
+
+/** The latest decisions on each campaign, newest first. */
 export async function campaignDecisions(db: D1Database, campaigns: string[]) {
   return (await db.prepare(`SELECT ${columns} FROM (SELECT *,rowid AS saved,row_number() OVER (PARTITION BY campaign ORDER BY rowid DESC) AS age
-    FROM trivet_campaign_decisions WHERE campaign IN (SELECT value FROM json_each(?))) WHERE age<=20 ORDER BY saved DESC`)
-    .bind(JSON.stringify(campaigns)).all<Row>()).results.map(parse)
+    FROM trivet_campaign_decisions WHERE campaign IN (SELECT value FROM json_each(?))) WHERE age<=? ORDER BY saved DESC`)
+    .bind(JSON.stringify(campaigns),decisionsKept).all<Row>()).results.map(parse)
 }
 
 /** The latest call on each campaign, so a returning agent sees what is due without opening every one. */

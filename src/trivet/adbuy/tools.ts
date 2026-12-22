@@ -367,7 +367,7 @@ function decideTool(env: Bindings) {
       const decisionId = await hash('trivet.campaign.decide', ctx.person.id, ctx.agent.id, ctx.idempotencyKey)
       const request = await hash(canonical({id: args.id, ...window, results, choice, reasons, revisit}))
       const answer = (decision: Awaited<ReturnType<typeof saveDecision>>) => ({result: {state: 'recorded', providerWrites: 0, decision,
-        url: ctx.origin + '/app?campaigns#' + decision.campaign, next: nextStep[choice]}})
+        url: ctx.origin + '/app?campaigns=' + decision.campaign + '#' + decision.campaign, next: nextStep[choice]}})
       const saved = await savedDecision(ctx.db, decisionId, request)
       if (saved) return answer(saved)
       const admitted = await campaignAuthority(ctx)
@@ -443,12 +443,12 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
       + 'No arguments: list Trivet campaigns. For list and window reads pass nextCursor as cursor until null. Optional pageSize up to 500. campaign_page totals cover that page only. createKey alone: locate this agent’s local create by its original idempotency key. After a lost create read by ID to reconcile, then by ID again. Never buy again to get a receipt. '
       + 'Start with cursor "pending" and optional pageSize only for retained unresolved writes. Follow nextCursor until null. Check pending and hasPendingChange together. No broker call or proof of delivery, settlement, available funds or safe retry. Read each id separately to reconcile. '
       + 'id alone also returns decisions saved with trivet.campaign.decide, newest first. The list adds the latest decision and revisit date per campaign. '
-      + 'It also adds commitments per currency: committedMicros is the most all campaigns can cost in total, open caps plus what ended campaigns had spent when last read. Check it against the company budget before raising a cap. '
+      + 'It also adds commitments per currency: committedMicros is the most the campaigns bought here can cost in total, open caps plus what ended campaigns had spent when last read. A late charge can still add to it, and other ads in the account are not counted. Check it against the company budget before raising a cap. '
       + 'id alone: compare brokerConfiguration and its differences, version and as_of with saved campaign intent. Configuration cannot prove placement or settlement. Check read, pending, uncertainty, network_state, drift and effectiveCapMicros. Only rely on confirmed headroomMicros. '
       + 'from and to (UTC dates, to exclusive): spend, impressions, clicks and conversions by utm source and campaign, by day, with as_of, coverage and '
       + 'status complete, partial (reasons), no_source or read_failed. A 0 under complete is a real zero. '
       + 'Before new money, add results (one row per inquiry from your own records) to from and to, account and currentMonth, or account, month and daily=true. '
-      + 'sourceResults then sets what each paid source has cost beside its inquiries, funded jobs and contribution, by week and to date, any day of the month. '
+      + 'sourceResults then sets what each paid source has cost beside its inquiries, funded and refunded jobs and contribution, by week and to date, any day of the month. '
       + 'Read gaps and unattributed first. null is unknown. Nothing is saved as a record.',
     scope: 'campaigns:read', readOnly: true, classes: ['sensitive'], clauses: [...clauses, 'ADS-HISTORY-001'],
     inputSchema: {type: 'object', additionalProperties: false, properties: {
