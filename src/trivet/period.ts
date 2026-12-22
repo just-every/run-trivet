@@ -2,7 +2,8 @@ import { accountId } from './account.ts'
 import { PlainError } from './source-error.ts'
 import type { Submission } from './model.ts'
 
-export const csvLimit = 350000
+/** One CSV of one closed month. The comparison made from it must still fit in one stored row, see checkSize. */
+export const csvLimit = 1_000_000
 
 function date(value: string) {
   return /^\d{4}-\d\d-\d\d$/.test(value) && Number.isFinite(Date.parse(value)) &&

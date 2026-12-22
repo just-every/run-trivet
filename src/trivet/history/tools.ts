@@ -2,13 +2,11 @@ import { runningPair } from '../../modules/agent-door/pairing.ts'
 import { defineTool, prepareBearerWrite, ToolRefusal, type JsonSchemaObject, type ToolContext } from '../../modules/agent-door/index.ts'
 import { retire } from '../../modules/agent-door/retired-refs.ts'
 import { facts, invalid, permit } from '../authority.ts'
-import { coverage } from '../decision/coverage.ts'
-import type { Report, Submission } from '../model.ts'
-import { csvLimit } from '../period.ts'
-import { mostMonths, yearOf, type Month } from './year.ts'
+import type { Imported, Submission } from '../model.ts'
+import { fileLimit, mostMonths, yearOf, type Month } from './year.ts'
 
 const text = {type:'string',minLength:1,maxLength:300}
-const csv = {type:'string',minLength:1,maxLength:csvLimit}
+const csv = {type:'string',minLength:1}
 const importId = {type:'string',pattern:'^[a-f0-9]{64}$'}
 const files = {
   account:text,currency:text,timeZone:{...text,description:'The time zone of the ad account, such as America/Chicago.'},
@@ -18,60 +16,55 @@ const files = {
   source:{...text,maxLength:200,description:'Where the files come from, such as "Google Ads, downloaded by the agency".'},
   notes:{type:'string',minLength:1,maxLength:1000,description:'What a later reader must know about the old figures, such as conversions counted twice. Shown beside every month.'},
   accountCsv:{...csv,description:`Google Ads account report by month, with Month and Cost. Up to ${mostMonths} months.`},
-  historyCsv:{...csv,description:'Google Ads campaign report as downloaded in .csv, with Campaign ID, Campaign, Month or Day, Cost, Clicks, Impr. and Conversions. Title and total rows can stay.'},
+  historyCsv:{...csv,description:`Google Ads campaign report as downloaded in .csv, with Campaign ID, Campaign, Month or Day, Cost, Clicks, Impr. and Conversions. Title and total rows can stay. The three files together can hold ${fileLimit.toLocaleString('en-US')} characters, or about 1,700,000 if a person must approve the import.`},
   evidenceCsv:{...csv,description:'Inquiries, jobs and money received for the whole time, in the same columns as trivet.decision.compare. Leave a date blank if nobody knows it.'},
 }
 const schema = {type:'object',properties:files,additionalProperties:false,required:Object.keys(files).filter(key => key !== 'notes')} satisfies JsonSchemaObject
 const shared = {classes:['sensitive' as const],clauses:['ADS-HISTORY-001','ADS-EVIDENCE-001','ADS-AGENT-001'],outputSchema:{type:'object'},untrusted:true}
 
+type Year = ReturnType<typeof yearOf>
+// The door asks for the size, the summary and the result of one call. Two years of files are worked out once for all three.
+const worked = new WeakMap<Record<string,unknown>,Year>()
 function read(args: Record<string,unknown>, ctx: ToolContext) {
   permit(ctx.person)
-  try { return yearOf(args) } catch (error) { throw invalid(error) }
+  try {
+    const year = worked.get(args) ?? yearOf(args)
+    worked.set(args,year)
+    return year
+  } catch (error) { throw invalid(error) }
 }
-type Year = ReturnType<typeof read>
+const measure = (year: Year) => facts(year.months.reduce((sum,{records}) => sum+records+1,0))
 const hex = async (value: unknown) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value)))),
   n => n.toString(16).padStart(2,'0')).join('')
 
 type Status = 'new'|'saved'|'already_saved'|'differs'
-type Saved = {id: string; month: string; imported: string|null; sources: string}
+type Saved = {id: string; month: string; imported: string|null}
 // The day a file was downloaded does not make it a different file.
 const same = (a: Submission, b: Submission) => (['historyCsv','evidenceCsv','controlMicros','currency','timeZone','windowDays','qualification'] as const)
   .every(key => a[key] === b[key])
 
 /** What Trivet already holds for these months. A month that has a comparison is never written again. */
 async function held(db: D1Database, year: Year) {
-  const {results} = await db.prepare(`SELECT id,month,json_extract(snapshot,'$.imported.id') AS imported,sources FROM trivet_decisions
+  const {results} = await db.prepare(`SELECT id,month,json_extract(snapshot,'$.imported.id') AS imported FROM trivet_decisions
     WHERE account=? AND month IN (SELECT value FROM json_each(?)) ORDER BY rowid DESC`)
     .bind(year.account,JSON.stringify(year.months.map(row => row.month))).all<Saved>()
+  const inputs = new Map(year.months.map(row => [row.month,row.input])), matches = new Set<string>()
+  // Read the saved files a few months at a time, because all of them together can be as large as the ones sent.
+  for (let i = 0; i < results.length; i += 6) {
+    const page = await db.prepare('SELECT id,month,sources FROM trivet_decisions WHERE id IN (SELECT value FROM json_each(?))')
+      .bind(JSON.stringify(results.slice(i,i+6).map(saved => saved.id))).all<{id: string; month: string; sources: string}>()
+    for (const saved of page.results) if (same(JSON.parse(saved.sources),inputs.get(saved.month)!)) matches.add(saved.id)
+  }
   return new Map(year.months.map(row => {
-    const rows = results.filter(saved => saved.month === row.month)
-    const match = rows.find(saved => same(JSON.parse(saved.sources),row.input))
+    const rows = results.filter(saved => saved.month === row.month), match = rows.find(saved => matches.has(saved.id))
     return [row.month,{status:(match ? 'already_saved' : rows.length ? 'differs' : 'new') as Status,saved:match ?? rows[0]}]
   }))
-}
-
-/** One line a month, to set beside the old tool's own totals. Money is in millionths. */
-function line({month,report,row}: Month) {
-  const {period,history,evidence,campaigns} = report
-  const data = coverage(period.currency,history,evidence), sum = (values: (number|null)[]) =>
-    values.includes(null) ? null : values.reduce<number>((total,value) => total+value!,0)
-  return {
-    month,campaigns:campaigns.length,spendMicros:history.spend,accountMicros:period.controlMicros,differenceMicros:history.variance,
-    ...(history.incompleteSpend ? {incompleteSpend:true} : {}),
-    reportedConversions:sum(history.campaigns.map(campaign => campaign.conversions)),
-    qualified:data.matchedQualified+data.unresolvedQualified,qualifiedWithCampaign:data.matchedQualified,
-    won:[...evidence.attributed,...evidence.unresolved].reduce((total,{totals}) => total+totals.won,0),
-    received:[...data.values].map(([currency,{matched,unresolved}]) =>
-      ({currency,micros:Number(matched.net+unresolved.net),withCampaignMicros:Number(matched.net)})),
-    withheld:[...(evidence.exceptions ?? []).map(({kind,reason,rows}) => ({kind,reason,rows:rows.map(row)})),
-      ...(evidence.withheldQualified ?? []).map(({reason,rows}) => ({kind:'qualified',reason,rows:rows.map(row)}))],
-  }
 }
 
 function answer(year: Year, held: Map<string,{status: Status; saved?: {id: string; imported: string|null}}>) {
   const months = year.months.map(row => {
     const found = held.get(row.month)!
-    return {...line(row),status:found.status,...(found.saved ? {id:found.saved.id,importId:found.saved.imported} : {})}
+    return {...row.line,status:found.status,...(found.saved ? {id:found.saved.id,importId:found.saved.imported} : {})}
   })
   const total = (key: 'spendMicros'|'accountMicros'|'differenceMicros'|'qualified'|'won') => months.reduce((sum,row) => sum+row[key],0)
   return {
@@ -87,7 +80,7 @@ export const historyPreview = defineTool({
   ...shared,name:'trivet.history.preview',scope:'decisions:read',readOnly:true,title:'Preview past months from another tool',
   description:'Check up to 24 closed months of Google Ads files and sales at once, without saving. Returns one line a month to set beside the old tool’s totals, the rows it could not use by their row number in your file, and what it left out: months that are not over, and inquiries nobody dated, which count in no month. reportedConversions is Google’s own count and can hold one web form twice, so say it in notes. status is new, already_saved or differs (another comparison holds that month and stays as it is). Then send the same arguments to trivet.history.import. Guide: docs/move-in.md.',
   inputSchema:schema,
-  classify(args,ctx) { return facts(read(args,ctx).months.reduce((sum,{report}) => sum+report.evidence.matches.length+1,0)) },
+  classify(args,ctx) { return measure(read(args,ctx)) },
   async run(args,ctx) { const year = read(args,ctx); return {result:answer(year,await held(ctx.db,year))} },
 })
 
@@ -106,8 +99,9 @@ async function save(ctx: ToolContext, year: Year, rows: Month[]) {
   const {db,actor,person} = ctx, recorded = new Date(ctx.now()).toISOString()
   const key = ['trivet.history.import',person.id,ctx.agent.id,ctx.idempotencyKey], id = await hex(key)
   const columns = 'INSERT INTO trivet_decisions(id,recorded,actor,account,month,snapshot,sources,actor_id) SELECT ?,?,?,?,?,?,?,? WHERE'
-  const saved = await Promise.all(rows.map(async ({month,input,report}) => ({month,id:await hex([...key,month]),values:[recorded,actor.label,input.account,month,
-    JSON.stringify({...report,imported:{id,...year.imported}} satisfies Report),JSON.stringify(input),person.id]})))
+  const imported = `,"imported":${JSON.stringify({id,...year.imported} satisfies Imported)}}`
+  const saved = await Promise.all(rows.map(async ({month,input,snapshot}) => ({month,id:await hex([...key,month]),values:[recorded,actor.label,input.account,month,
+    snapshot.slice(0,-1)+imported,JSON.stringify(input),person.id]})))
   const [first,...others] = saved
   const events = await Promise.all(saved.map(async row => {
     const uri = 'trivet://decision/'+row.id, eventId = 'trivet-record-'+row.id
@@ -153,7 +147,7 @@ export const historyImport = defineTool({
   inputSchema:{type:'object',properties:{...files,undo:importId},additionalProperties:false},
   async classify(args,ctx) {
     permit(ctx.person)
-    if (typeof args.undo !== 'string') return facts(read(args,ctx).months.reduce((sum,{report}) => sum+report.evidence.matches.length+1,0))
+    if (typeof args.undo !== 'string') return measure(read(args,ctx))
     if (Object.keys(args).length !== 1) throw new ToolRefusal('invalid_arguments','Send undo alone.',{field:'undo'})
     // Repeating a finished undo finds nothing left, and must still reach its saved answer.
     return [{class:'destructive',facts:{measure:Math.max(1,(await importMonths(ctx.db,args.undo)).filter(row => row.removable).length)}}]
@@ -165,7 +159,7 @@ export const historyImport = defineTool({
     }
     const year = read(args,ctx), {months} = year
     return {target:{name:'Google Ads '+year.account},items:[`${months.length} past months, ${months[0].month} to ${months.at(-1)!.month}`,
-      usd(months.reduce((sum,{report}) => sum+report.history.spend,0),year.currency)+' of past spend','From '+year.imported.source,'Past figures only. No ads change.']}
+      usd(months.reduce((sum,{line}) => sum+line.spendMicros,0),year.currency)+' of past spend','From '+year.imported.source,'Past figures only. No ads change.']}
   },
   async run(args,ctx) {
     permit(ctx.person)

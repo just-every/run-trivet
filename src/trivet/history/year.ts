@@ -1,5 +1,6 @@
 import { accountId } from '../account.ts'
 import { parseCsv, writeRows } from '../csv.ts'
+import { coverage } from '../decision/coverage.ts'
 import { scope, undatedNote } from '../evidence/scope.ts'
 import { day, micros, readSource } from '../evidence/source.ts'
 import type { Imported, Report, Submission } from '../model.ts'
@@ -9,12 +10,21 @@ import { reconcile } from '../store.ts'
 import { calendar, googleDate, headings, totalLabel, unknown } from './rows.ts'
 
 // Files that cover many months become one ordinary comparison a month, with the rows of that month only.
-export type Month = {month: string; input: Submission; report: Report; row: (evidenceRow: number) => number}
+// The comparison is kept as the text that will be stored. Two years of them as objects would fill the Worker's memory.
+export type Month = {month: string; input: Submission; snapshot: string; line: ReturnType<typeof lineOf>; records: number}
 export type Left = {month: string; reason: 'month_not_over'|'no_campaign_rows'; controlMicros: number|null; historyRows: number; evidenceRows: number}
 export const mostMonths = 24
+/** What one call can carry in all three files. Measured on the built Worker: 24 months in 3.7 million characters import inside a
+ * 70 MB heap and 5.9 million need 110 MB, of the 128 MB a Worker has for everything. */
+export const fileLimit = 4_000_000
 const refuse = (source: Source, message: string) => new SourceError(source,message,true)
 
 const listed = (rows: number[]) => rows.slice(0,20).join(', ')+(rows.length > 20 ? ` and ${rows.length-20} more` : '')
+const put = <T>(months: Map<string,T[]>, month: string, row: T) => {
+  const rows = months.get(month)
+  if (rows) rows.push(row)
+  else months.set(month,[row])
+}
 const monthOf = (value = '') => {
   const date = googleDate(value.trim())
   return calendar(date.slice(0,7)).length && (date.length === 7 || Number.isFinite(day(date))) ? date.slice(0,7) : ''
@@ -52,7 +62,7 @@ function historyMonths(csv: string) {
   for (const [i,cells] of table.slice(start+1).entries()) {
     const found = new Set(dates.map(index => monthOf(cells[index])))
     const [month] = found, id = unknown(cells[campaign]?.trim() ?? '')
-    if (found.size === 1 && month) months.set(month,[...months.get(month) ?? [],cells])
+    if (found.size === 1 && month) put(months,month,cells)
     // The totals of the whole file belong to no month. The account report is the control. A row with a campaign ID is never one.
     else if (id ? !totalLabel(id) : !/^(total|filtered total)/i.test(cells[0]?.trim() ?? '')) unread.push(start+i+2)
   }
@@ -87,7 +97,7 @@ function evidenceMonths(csv: string, account: string, asOf: string) {
   for (const [i,row] of rows.entries()) {
     const found = dated.get(root(i))!
     if (!found.size || undatable.has(row)) undated.push(row)
-    else for (const month of found) months.set(month,[...months.get(month) ?? [],row.row])
+    else for (const month of found) put(months,month,row.row)
   }
   // A receipt repeated for several contacts is one payment. If its amounts disagree, nobody knows which is right.
   const received = new Map<string,Map<string,number|null>>()
@@ -102,6 +112,24 @@ function evidenceMonths(csv: string, account: string, asOf: string) {
   })}}
 }
 
+/** One line a month, to set beside the old tool's own totals. Money is in millionths. */
+function lineOf(report: Report, sales: number[]) {
+  const {period,history,evidence,campaigns} = report, row = (evidenceRow: number) => sales[evidenceRow-2]
+  const data = coverage(period.currency,history,evidence), sum = (values: (number|null)[]) =>
+    values.includes(null) ? null : values.reduce<number>((total,value) => total+value!,0)
+  return {
+    month:period.month,campaigns:campaigns.length,spendMicros:history.spend,accountMicros:period.controlMicros,differenceMicros:history.variance,
+    ...(history.incompleteSpend ? {incompleteSpend:true} : {}),
+    reportedConversions:sum(history.campaigns.map(campaign => campaign.conversions)),
+    qualified:data.matchedQualified+data.unresolvedQualified,qualifiedWithCampaign:data.matchedQualified,
+    won:[...evidence.attributed,...evidence.unresolved].reduce((total,{totals}) => total+totals.won,0),
+    received:[...data.values].map(([currency,{matched,unresolved}]) =>
+      ({currency,micros:Number(matched.net+unresolved.net),withCampaignMicros:Number(matched.net)})),
+    withheld:[...(evidence.exceptions ?? []).map(({kind,reason,rows}) => ({kind,reason,rows:rows.map(row)})),
+      ...(evidence.withheldQualified ?? []).map(({reason,rows}) => ({kind:'qualified',reason,rows:rows.map(row)}))],
+  }
+}
+
 export function yearOf(args: Record<string,unknown>) {
   const text = (key: string, max: number, optional = false) => {
     const value = args[key]
@@ -112,6 +140,8 @@ export function yearOf(args: Record<string,unknown>) {
   }
   const account = accountId(text('account',120)!), currency = text('currency',120)!.toUpperCase()
   const extracted = text('extracted',120)!, source = text('source',200)!, notes = text('notes',1000,true)
+  const size = ['accountCsv','historyCsv','evidenceCsv'].reduce((sum,key) => sum+String(args[key] ?? '').length,0), most = fileLimit.toLocaleString('en-US')
+  if (size > fileLimit) throw new PlainError(`The three files hold ${size.toLocaleString('en-US')} characters and one call carries ${most}. Send the campaign report in two parts by month, each with the same account report and sales file. Months without campaign rows are left out and listed.`)
   const totals = controls(String(args.accountCsv ?? ''),account,currency)
   const history = historyMonths(String(args.historyCsv ?? '')), evidence = evidenceMonths(String(args.evidenceCsv ?? ''),account,text('asOf',120)!)
   const months: Month[] = [], left: Left[] = []
@@ -132,7 +162,8 @@ export function yearOf(args: Record<string,unknown>) {
       if (!(error instanceof SourceError)) throw error
       throw refuse(error.source,`${month}: ${error.plain ? error.message : 'the rows could not be reconciled.'}`)
     }
-    months.push({month,input,report,row:row => sales[row-2]})
+    months.push({month,input,snapshot:JSON.stringify(report),line:lineOf(report,sales),records:report.evidence.matches.length})
+    history.months.delete(month)
   }
   if (!months.length) throw new PlainError('No closed month in these files has campaign rows.')
   const imported: Omit<Imported,'id'> = {source,...(notes ? {notes} : {}),

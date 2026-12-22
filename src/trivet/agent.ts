@@ -22,6 +22,7 @@ import { applyReview, type ReviewInput } from './decision/review.ts'
 
 const text = {type:'string', minLength:1, maxLength:300}
 const csv = {...text, maxLength:csvLimit}
+const input = {...text, maxLength:350_000}
 const properties = {
   account:text, month:text, currency:text, timeZone:text, extracted:text, asOf:text, qualification:text,
   controlMicros:{type:'integer',minimum:0}, windowDays:{type:'integer',minimum:1,maximum:3650},
@@ -164,7 +165,7 @@ const planning = defineTool({
   description:'Preview a private budget with job budget and {"op":"propose","proposal":{...}} as JSON, evaluate observations or reconcile receipts. Transfer import and restore require trivet.transfer.ingest. Supply a job name and its JSON document from docs/<job>.md. Does not apply changes or contact providers.',
   scope:'planning:read',readOnly:true,classes:['sensitive'],
   clauses:['ADS-BUDGET-001','ADS-CHANGE-001','ADS-CREATIVE-001','ADS-RECOVER-001','ADS-SIGNAL-001','ADS-TRANSFER-001','ADS-AGENT-001'],
-  inputSchema:{type:'object',properties:{job:{type:'string',enum:jobNames},input:csv},required:['job','input'],additionalProperties:false},
+  inputSchema:{type:'object',properties:{job:{type:'string',enum:jobNames},input},required:['job','input'],additionalProperties:false},
   outputSchema:{type:'object'},untrusted:true,
   classify(args,ctx) {
     permit(ctx.person)
@@ -180,7 +181,7 @@ const transfer = defineTool({
   name:'trivet.transfer.ingest',title:'Import campaign evidence or restore a handover',
   description:'Pass the import or restore document from docs/transfer.md as JSON in input. Returns caller-held state. No installation or provider changes.',
   scope:'transfer:import',readOnly:true,classes:['sensitive'],clauses:['ADS-TRANSFER-001','ADS-AGENT-001'],
-  inputSchema:{type:'object',properties:{input:csv},required:['input'],additionalProperties:false},
+  inputSchema:{type:'object',properties:{input},required:['input'],additionalProperties:false},
   outputSchema:{type:'object'},untrusted:true,
   classify(args,ctx) { permit(ctx.person); return facts(new TextEncoder().encode(String(args.input)).byteLength) },
   async run(args,ctx) {

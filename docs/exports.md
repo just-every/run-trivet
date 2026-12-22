@@ -1,6 +1,6 @@
 # Export formats
 
-Use UTF-8, comma separators and double quotes around fields containing commas or line breaks. Each source may contain up to 350,000 characters. Honour the company's retention and access rules. Source records stay with the private comparison. Never place a real export in Git.
+Use UTF-8, comma separators and double quotes around fields containing commas or line breaks. For one month, each source may contain up to 1,000,000 characters, and the saved comparison up to 1,800,000 bytes. To send many months at once, see [Move in](move-in.md#bring-the-history-in). Honour the company's retention and access rules. Source records stay with the private comparison. Never place a real export in Git.
 
 ## Google Ads
 

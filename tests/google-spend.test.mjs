@@ -320,7 +320,7 @@ test('Daily reads keep explicit zeros and exact large micros without offering an
   const zero = await read()
   assert.equal(zero.daily.days[0].spendMicros,'0')
   assert.match(zero.comparison.historyCsv,/0\.000000,0,"",0\.0000001,/)
-  rows[0].campaign.name='x'.repeat(350000)
+  rows[0].campaign.name='x'.repeat(1_000_000)
   const large = await read()
   assert.deepEqual(large.comparisonReasons,['history_csv_limit'])
   assert.equal(large.comparison,undefined)

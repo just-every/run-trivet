@@ -153,7 +153,7 @@
       "executable": false
     },
     "docs/exports.md": {
-      "sha256": "06580c52e3f6fc59a30f6c160e8fa2ae7ec51e9645f65a92bc84f89b19ed2aa3",
+      "sha256": "602123b1a5ceec82f83885e7d65f72b1cb20865a67e9678523ea0334effb2d92",
       "executable": false
     },
     "docs/first-budget.md": {
@@ -2361,7 +2361,7 @@
       "executable": false
     },
     "src/trivet/agent.ts": {
-      "sha256": "1fc9e079c1ac76b8510168e92d02bef7f67fdad12ad6d37d81fd0ad20be58f4e",
+      "sha256": "112cec19df8671352803bbd6b477e19d053dc4449ef3ddcce918133209e9686d",
       "executable": false
     },
     "src/trivet/authority.ts": {
@@ -2382,6 +2382,14 @@
     },
     "src/trivet/budget/drafts.ts": {
       "sha256": "a24dafcbd56a4aade78f0c9d1bac3d3c0c3ae4406417b771d2a4a71a159ee55f",
+      "executable": false
+    },
+    "src/trivet/budget/month-left.ts": {
+      "sha256": "40ffc5b3d445674e15a85c48119dff2e7846a90a8efacc3091eff96b18a74222",
+      "executable": false
+    },
+    "src/trivet/budget/outlook.ts": {
+      "sha256": "f23561f55c86886c57e813ea42d66b4f6d73bc1dba5f14eb0e15de4c923cf2f0",
       "executable": false
     },
     "src/trivet/budget/outside.ts": {
@@ -2501,7 +2509,7 @@
       "executable": false
     },
     "src/trivet/csv.ts": {
-      "sha256": "8027df17ed36e94d25abb86377eb2186d703a73f29f751a94dcab17886ba1e9b",
+      "sha256": "f85e04702f2d2737ae8d4c283625ec72a88cdbb57515ca9809678a9639de3957",
       "executable": false
     },
     "src/trivet/decision.ts": {
@@ -2557,7 +2565,7 @@
       "executable": false
     },
     "src/trivet/form.ts": {
-      "sha256": "423cc3d18341a05593a8828565763b3c73e162c5f57baf38498e0add842fd9c1",
+      "sha256": "83f452295a474ae6ea43202633e64ed95478b33c13a2027fe1dfa72a11a33f75",
       "executable": false
     },
     "src/trivet/history.ts": {
@@ -2585,11 +2593,11 @@
       "executable": false
     },
     "src/trivet/history/tools.ts": {
-      "sha256": "f112926cb91c508c59adec8ea5792fcd835b2035de3edbaa6d9341575ed7f661",
+      "sha256": "461657801e8d133f14430660f72f35af47d516eff281016294d058c9ab89ba8a",
       "executable": false
     },
     "src/trivet/history/year.ts": {
-      "sha256": "fc94030f0ebad3354517d4e40e9c9064fc9d8121c8753fbff018c701b2cd5785",
+      "sha256": "801a5048f1095f2ac3ed09d4f93f291c32ed80100806359d3e4a07bd1a714fcc",
       "executable": false
     },
     "src/trivet/model.ts": {
@@ -2601,7 +2609,7 @@
       "executable": false
     },
     "src/trivet/period.ts": {
-      "sha256": "e0d97301d248acc75f66c275977a469fb6ce25c688a4c3c14f3dd4f04af293da",
+      "sha256": "a1e63180751938bf0df795b059394e20fd86a3be517ee7642900f015b54fe52b",
       "executable": false
     },
     "src/trivet/planning.ts": {
@@ -2829,7 +2837,7 @@
       "executable": false
     },
     "tests/google-spend.test.mjs": {
-      "sha256": "0d20efdbd1b328b9b05acbf94ccd45773e2cfbc860bd2f5816e879cfd980025e",
+      "sha256": "87809eaac9e2fc593df004e36ae802305731341c7b629a74089d9e6f25617ee0",
       "executable": false
     },
     "tests/history.test.mjs": {
@@ -2846,6 +2854,10 @@
     },
     "tests/incremental-typecheck.test.mjs": {
       "sha256": "a11d6b89e7219137540c7052683c5f4d9ba7ddf16f66d34c1f56ae34029c0a95",
+      "executable": false
+    },
+    "tests/month-budget.test.mjs": {
+      "sha256": "047f1b5f88e41db9c38df30116072b8b417824d85ee49a1e60128d28979a0327",
       "executable": false
     },
     "tests/month.mjs": {

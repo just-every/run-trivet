@@ -1,5 +1,5 @@
 import { SourceError, type Source } from './source-error.ts'
-import { submission } from './period.ts'
+import { csvLimit, submission } from './period.ts'
 
 export async function fieldsFrom(request: Request) {
   if (!request.body || !request.headers.get('content-type')?.startsWith('multipart/form-data;'))
@@ -11,7 +11,7 @@ export async function fieldsFrom(request: Request) {
     const part = await reader.read()
     if (part.done) break
     length += part.value.byteLength
-    if (length > 1600000) { await reader.cancel(); throw Error('Use exports for one account and month only.') }
+    if (length > 5*csvLimit) { await reader.cancel(); throw Error('Use exports for one account and month only.') }
     chunks.push(new Uint8Array(part.value).buffer)
   }
   return new Response(new Blob(chunks), {headers:request.headers}).formData()
@@ -34,8 +34,8 @@ export async function readForm(request: Request) {
   return {data, async validate() {
     for (const key of ['historyCsv','evidenceCsv'] as const) data[key] = await csv(key)
     for (const key of ['historyCsv','evidenceCsv'] as const) {
-      if (!data[key].trim() || data[key].length > 350000 || data[key].includes('\0'))
-        throw new SourceError(key,'Supply CSV data within 350,000 characters.')
+      if (!data[key].trim() || data[key].length > csvLimit || data[key].includes('\0'))
+        throw new SourceError(key,`Supply CSV data within ${csvLimit.toLocaleString('en-US')} characters.`)
     }
     if (!/^\d+(\.\d{1,6})?$/.test(values.control)) throw Error('Enter the account spend as a positive decimal or zero.')
     return submission({...data,controlMicros:Math.round(Number(values.control)*1e6)})
