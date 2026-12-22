@@ -113,7 +113,7 @@
       "executable": false
     },
     "deploy.json": {
-      "sha256": "3dea6bc1cdf679f9567901bd766a11f25a8baf3f1f2fd07ea8603f819cb1adcb",
+      "sha256": "023e81f2efd1ebdf4143cd7de4c854fc7a99db18988c8d4d6390243d6b90f830",
       "executable": false
     },
     "docs/agents.md": {
@@ -221,7 +221,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "79da8d9398c6efe39384d0de14c340c88783f7c86591925822aa2e921f467aec",
+      "sha256": "c0f2c10f6f7cd2b4b66f8b2e2bd769c3f3c8a61860d7a37d842043adb3e6b191",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -2261,7 +2261,7 @@
       "executable": false
     },
     "src/server.ts": {
-      "sha256": "6c0bff6edfb1ef87aaaae11c5cdd578890085fbe9b41c248097603c8484cb66d",
+      "sha256": "344b89d47cd9bc9e53046b1709b47271eea974fd8b3b3a56efe0a35203e93307",
       "executable": false
     },
     "src/site/docs.ts": {
@@ -2933,7 +2933,7 @@
       "executable": false
     },
     "wrangler.jsonc": {
-      "sha256": "fc569879ad725462554c58f0f288fcb88057529b3780766f47d3727e36e39ba2",
+      "sha256": "6f603af17310605832915aa39856bda5da1df50d723d730afcc6f5342018ca99",
       "executable": false
     }
   }

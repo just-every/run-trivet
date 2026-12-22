@@ -228,7 +228,9 @@
     "TRIVET_GOOGLE_PAUSE_ACCESS_TOKEN",
     "TRIVET_GOOGLE_REFRESH_TOKEN"
   ],
-  "schedules": [],
+  "schedules": [
+    "23 * * * *"
+  ],
   "queueConsumers": [],
   "healthPath": "/health",
   "recovery": "Freeze writes and preserve the exact signed source and private configuration. Use the local archive or the approved hosted D1 recovery procedure for the installation type. Verify access, saved comparisons and exports before serving traffic. See OPERATIONS.md.",

@@ -14,6 +14,11 @@
       "migrations_dir": "migrations/core"
     }
   ],
+  "triggers": {
+    "crons": [
+      "23 * * * *"
+    ]
+  },
   "vars": {
     "AUTH_ORIGIN": "",
     "AUTH_LOCAL": "false",

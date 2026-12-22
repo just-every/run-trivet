@@ -7,6 +7,7 @@ import { staticAssetResponse } from './base/static-assets'
 import { deploymentHealth } from './base/deployment-health'
 import { lobbyResponse } from './base/lobby'
 import { setupStateResponse } from './base/setup-state'
+import { expireReplayCalls } from './modules/agent-door/index.ts'
 import { agentDoor } from './trivet/agent.ts'
 import { business, authResponse, operatorAuth, runtimeBindings, type Bindings } from './auth.server'
 import { identity } from './identity'
@@ -46,5 +47,9 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     const lobby = await lobbyResponse(request, runtimeBindings(env), identity, undefined, request => operatorAuth(runtimeBindings(env)).getSession(request))
     if (lobby) return lobby
     return rejectedResponse(request, await dispatch(request, () => api.fetch(request, env, execution), async () => noTransform(await start.fetch(request))))
+  },
+  // Without this, files in a call nobody decided stay stored until the next agent call.
+  async scheduled(_controller, env) {
+    await expireReplayCalls({ options: { db: env.DB }, now: Date.now })
   },
 } satisfies ExportedHandler<Bindings>)

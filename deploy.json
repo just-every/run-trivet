@@ -10,6 +10,9 @@
       "binding": "DB"
     }
   ],
+  "crons": [
+    "23 * * * *"
+  ],
   "originVar": "AUTH_ORIGIN",
   "publicOriginSetting": "PUBLIC_ORIGIN",
   "vars": {
