@@ -59,6 +59,20 @@ test('mid-month, cost and results by paid source, with unattributed and unknown 
   const unknown = of('social',(await read({through:'2027-03-24',inquiries:later})).sourceResults)
   assert.deepEqual([unknown.funded,unknown.contributionUnknown,unknown.money],[2,1,[line('USD',usd(110),usd(180),null)]])
 
+  // A won deal is refunded after its costs were paid. Sending the full set again corrects it: no longer a customer,
+  // its cost still counted, and never added to what it earned before. Reopened, it is undecided and earns nothing yet.
+  const corrected = async change => {
+    const {contributionMicros,currency,...deal} = inquiries[2]
+    const set = inquiries.map(row=>row.id==='q3' ? {...deal,...change} : row)
+    return of('social',(await read({through:'2027-03-24',inquiries:set})).sourceResults)
+  }
+  const refunded = await corrected({outcome:'refunded',contributionMicros:usd(-120),currency:'USD'})
+  assert.deepEqual([refunded.inquiries,refunded.funded,refunded.refunded,refunded.money],[2,0,1,[line('USD',usd(110),usd(-120),usd(-230))]])
+  const unpriced = await corrected({outcome:'refunded'})
+  assert.deepEqual([unpriced.refunded,unpriced.contributionUnknown,unpriced.money],[1,1,[line('USD',usd(110),null,null)]])
+  const reopened = await corrected({outcome:'open'})
+  assert.deepEqual([reopened.funded,reopened.refunded,reopened.open,reopened.money],[0,0,2,[line('USD',usd(110),0,usd(-110))]])
+
   // Nothing known about what search earned, or whether it earned, is null and never a zero.
   for (const outcome of ['funded',undefined]) {
     const row = of('search',(await read({through:'2027-03-24',inquiries:[{id:'s1',day:'2027-03-11',source,campaign:'search',outcome}]})).sourceResults)

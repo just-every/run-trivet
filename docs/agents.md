@@ -81,7 +81,7 @@ Any day of the month, set what each paid source has cost beside what it has brou
   {"id":"q1","day":"2027-03-04"}]}}}
 ```
 
-Include every inquiry, paid or not, with the tags recorded when it arrived. Leave out what you do not know. Read `sourceResults.gaps` first, then `sources`, their `weeks` and `unattributed`. [Fields and limits](campaigns.md#read-results-by-paid-source) are in the campaign guide. The read changes nothing and blocks nothing. Whether to buy, change, pause or wait for more results is your decision under company policy.
+Include every inquiry, paid or not, with the tags recorded when it arrived. Leave out what you do not know. When a deal is refunded or reopened, send the full set again with its new outcome. [Carry outcomes from a CRM](campaigns.md#carry-outcomes-from-a-crm) shows each case. Read `sourceResults.gaps` first, then `sources`, their `weeks` and `unattributed`. [Fields and limits](campaigns.md#read-results-by-paid-source) are in the campaign guide. The read changes nothing and blocks nothing. Whether to buy, change, pause or wait for more results is your decision under company policy.
 
 ## Decide on a campaign you bought
 
