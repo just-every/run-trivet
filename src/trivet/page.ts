@@ -10,7 +10,7 @@ import { iconHead } from '../base/icon-head.ts'
 const columns = ['Campaign ID,Campaign,Cost,Clicks,Impressions,Conversions',
   'Contact ID,Deal ID,Receipt ID,Click ID,Campaign ID,Account ID,Interaction date,Qualified date,Won date,Payment date,Booked,Amount,Currency']
 
-const labels = { historyCsv:'Google Ads campaigns',evidenceCsv:'CRM and payments' }
+const labels = { historyCsv:'Google Ads campaigns',evidenceCsv:'CRM and payments',accountCsv:'Account totals' }
 type Problem = {message:string; source?:Source; values?:Record<string,string>}
 
 function intake(data?: Submission|Record<string,string>, source?: Source, originalId?: string) {
@@ -69,7 +69,7 @@ function savedComparisons(recent: Summary[], currentId?: string) {
     const time = item.recorded.replace('T',' ').replace(/Z$/, ' UTC')
     return `<a href="/app?id=${item.id}"${item.id === currentId ? ' aria-current="page"' : ''}>
       ${escape(item.month)} · ${escape(item.account)} · ID ${escape(item.id.slice(0,length))}
-      <span>${escape(item.actor)} · <time datetime="${escape(item.recorded)}">${escape(time)}</time></span></a>`
+      <span>${item.imported ? 'Imported · ' : ''}${escape(item.actor)} · <time datetime="${escape(item.recorded)}">${escape(time)}</time></span></a>`
   })
   return `<aside><h2>Saved comparisons</h2>${links.join('')}</aside>`
 }

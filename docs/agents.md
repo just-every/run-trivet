@@ -115,6 +115,12 @@ Add `review` to state your decision: `calls` with one `{campaign, choice}` per c
 
 Call `trivet.decision.record` with the same fields, `decisions:write` and a unique `idempotency_key`. After an uncertain response, do not replay the write. Call `trivet.decision.list` with `recordKey` set to the original key. When committed, read and verify that decision. When no native record is found, preserve the original key and investigate the unfinished call before issuing a new intent. Each deliberate new record has its own identity, even when it restores earlier figures. Reusing a key with a different `review` conflicts. Read the returned decision resource with `decisions:read` and compare the measured totals. Use `trivet.decision.list` to reopen snapshots. Pass each `nextCursor` as `cursor` until null (50 decisions per page). Supply `recordKey` separately. Keep each saved report as dated evidence.
 
+### Bring past months in and look back
+
+To move from an agency, a spreadsheet or another tool, follow [Move in](move-in.md). `trivet.history.preview` (`decisions:read`) checks up to 24 closed months in one call and `trivet.history.import` (`decisions:write`) saves them, or takes one import back with `undo`. Imported months keep their source and are never shown as Trivet's own reading. They do not count as decisions with a missing review. Their `status` is `imported`.
+
+To look something up, call `trivet.decision.list` with only `from` and `to`, such as `{"from":"2031-04","to":"2031-04"}` for the same month last year. It returns spend, qualified inquiries and money received per campaign for up to 24 months. `null` means no sales record names that campaign. When `complete` is false, ask for fewer months.
+
 ### Find calls to revisit
 
 Ask the paired manager to check reviews through a calendar date, explain revised evidence and leave delivery unchanged. With current `decisions:read`, check `tools/list` for a cursor accepting `reviews` plus `asOf` and `decisionId` on `trivet.decision.list`. Use only this read tool for the following steps.
@@ -225,7 +231,7 @@ When `initialize` advertises `tools.listChanged`, use `subscriptions/listen` wit
 
 ## Scope boundaries
 
-Only two scopes ingest history in this version. `decisions:write` saves both source exports along with the monthly decision. `transfer:import` serves both import and restore through `trivet.transfer.ingest`. It returns the revised handover to its caller without writing the installation. The read-only hint on this calculation describes its lack of local mutations. The top-level `importScopes` array in [seed.json](../seed.json) lists both scopes.
+Only two scopes ingest history in this version. `decisions:write` saves both source exports along with the monthly decision, one month at a time with `trivet.decision.record` or many with `trivet.history.import`. `transfer:import` serves both import and restore through `trivet.transfer.ingest`. It returns the revised handover to its caller without writing the installation. The read-only hint on this calculation describes its lack of local mutations. The top-level `importScopes` array in [seed.json](../seed.json) lists both scopes.
 
 `campaigns:write` buys and changes campaigns at the connected network. It also records decisions on them. `campaigns:read` reads them back and reads their spend. `decisions:read` covers comparison previews, the list, comparison count and decision resources. `planning:read` covers the preparation jobs above. `budgets:read` covers draft tools and resources for readback. `events:read` exposes only visible events and also requires the corresponding resource scope for a decision or budget event. None grants historical ingestion.
 

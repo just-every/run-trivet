@@ -92,7 +92,17 @@ export interface Comparison extends Spend, Outcomes {
 export const choices = ['Retain','Pause','Bounded experiment','Collect better data'] as const
 export type Choice = typeof choices[number]
 
+/** Set on a comparison made from another tool's files. It is what those files said, never something Trivet observed. */
+export interface Imported {
+  id: string // one import can hold many months
+  source: string
+  notes?: string
+  // Rows of the same sales file with no inquiry date. They count in no month.
+  undated: { rows: number; received: { currency: string | null; micros: number | null }[] }
+}
+
 export interface Report {
+  imported?: Imported
   // Bind the link to its authoring decision. Restoring a snapshot copies its report.
   revision?: { id:string; supersedes:string }
   // Only explicit reviews have selections. Older snapshots retain their original recommendation.

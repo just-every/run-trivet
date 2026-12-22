@@ -27,7 +27,7 @@ Shared duties in [BASELINE.md](BASELINE.md) apply. The clauses below describe wh
 
 Before an account, history or a closed month exists, a paired agent can preview proposed new spend with `trivet.operations.plan` under `planning:read`, save privately with `trivet.budget.save` under `budgets:write` and verify the returned ID with `trivet.budget.read` under `budgets:read`. An owner or administrator can find the same revisions under **Budget drafts**. A proposal can be zero. It records no measured outcome, permission, commitment or provider action.
 
-Only `trivet.decision.record` with `decisions:write` ingests monthly sources. Only `trivet.transfer.ingest` with `transfer:import` accepts handover import and restore. The [scope guide](docs/agents.md#scope-boundaries) and [tool declaration](agent-surface.json) describe the installed tools. The target table below includes future capabilities.
+Only `trivet.decision.record` and `trivet.history.import` with `decisions:write` ingest monthly sources. The import takes many closed months at once, marks each as imported with its source and can be undone. Only `trivet.transfer.ingest` with `transfer:import` accepts handover import and restore. The [scope guide](docs/agents.md#scope-boundaries) and [tool declaration](agent-surface.json) describe the installed tools. The target table below includes future capabilities.
 
 ## Published clauses
 
@@ -256,7 +256,7 @@ Judged from the code and tests at commit `3f761574acef` (2026-12-13). Private pr
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
 | `ADS-CLOSE-001` | Reconcile a closed month from exports | published | done | `tests/workspace.mjs`, `tests/comparison.test.mjs` and `tests/home.test.mjs` | |
-| `ADS-HISTORY-001` | Recover account and campaign history | target | partial | `tests/history.test.mjs`, `tests/google-spend.test.mjs` and `tests/google-renew.test.mjs` | Google Ads reporting supports offline OAuth renewal. Live account verification, ad group history and durable page recovery remain open. |
+| `ADS-HISTORY-001` | Recover account and campaign history | target | partial | `tests/history.test.mjs`, `tests/move-in.test.mjs`, `tests/google-spend.test.mjs` and `tests/google-renew.test.mjs` | Google Ads reporting supports offline OAuth renewal. Live account verification, ad group history and durable page recovery remain open. |
 | `ADS-EVIDENCE-001` | Match qualified leads and net receipts | target | partial | `tests/evidence.test.mjs` | Evidence removal recomputes a supplied source. Installation-wide erasure and connected import remain open. |
 | `ADS-DECISION-001` | Decide which spend merits another test | target | partial | `tests/comparison.test.mjs` and `tests/decision.test.mjs` | A person or the agent records a retain, pause, bounded experiment or collect-better-data call per campaign, with reasons and a revisit date. Live follow-through remains open. |
 | `ADS-BUDGET-001` | Pace money across accounts and channels | target | partial | `tests/budget.test.mjs` and `tests/budget-door.test.mjs` | Private proposal revisions persist. Shared allocation persistence and Stump receipt retrieval remain open. |

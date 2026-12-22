@@ -1,5 +1,6 @@
 import { escape } from '../close/format.ts'
 import { proposedAmount } from './proposal.ts'
+import { outsideText } from './outside.ts'
 import type { Draft, Revision } from './drafts.ts'
 
 const assurance = '<p class="assurance">This proposal does not authorise spending or change ad delivery.</p>'
@@ -37,6 +38,7 @@ function detail(chain: Revision[], draft: Draft, bought: boolean) {
       <div>Proposed new spend<strong>${amount(row)}</strong></div>
       ${bought ? measured : '<span>Actual spend unmeasured</span><span>Results unmeasured</span>'}
     </div>
+    ${draft.proposal.outside ? `<p>${outsideText(draft.proposal.outside,draft.proposal.currency!)}</p>` : ''}
     ${assurance}
     <h2>Author’s reason</h2>
     <p class="rationale">${escape(draft.proposal.rationale)}</p>

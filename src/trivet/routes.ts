@@ -4,12 +4,13 @@ import type { Bindings } from '../auth.server'
 import type { Submission } from './model.ts'
 import { exportComparison } from './decision.ts'
 import { load, recent, reconcile } from './store.ts'
-import { revise, versions } from './revisions.ts'
+import { keepOrigin, revise, versions } from './revisions.ts'
 import { readForm } from './form.ts'
 import { loadDraft, draftChains } from './budget/drafts.ts'
 import { budgetView } from './budget/view.ts'
 import { page, workspacePage } from './page.ts'
 import { save } from './record.ts'
+import { outsideThisMonth } from './budget/outside.ts'
 import { campaignsView } from './adbuy/page.ts'
 import { campaignDecisions } from './adbuy/decisions.ts'
 import { campaignTags, commitments, listCampaigns, loadCampaign } from './adbuy/store.ts'
@@ -45,7 +46,8 @@ export async function workspace(request: Request, env: Bindings, actor: {id:stri
     try {
       form = await readForm(request)
       input = await form.validate()
-      report = reconcile(input)
+      const previous = params.has('revise') ? await load(env.DB,params.get('id') ?? '') : null
+      report = keepOrigin(reconcile(input),previous?.decision.report)
     } catch (failure) {
       const error = failure instanceof Error ? failure.message : 'Check the source exports.'
       const original = params.has('revise') && params.get('id')
@@ -65,9 +67,9 @@ export async function workspace(request: Request, env: Bindings, actor: {id:stri
     if (id && !linked || after && !await loadCampaign(env.DB,after)) return new Response('Unknown campaign',{status:404,headers})
     const {campaigns,nextCursor} = await listCampaigns(env.DB,after || undefined,50)
     if (linked && !campaigns.some(row => row.id === linked.id)) campaigns.unshift(linked)
-    const [latest] = await draftChains(env.DB)
+    const [latest] = await draftChains(env.DB), committed = await commitments(env.DB)
     return html(workspacePage(name,campaignsView(campaigns,await campaignDecisions(env.DB,campaigns.map(row => row.id)),
-      await commitments(env.DB),await campaignTags(env.DB),latest?.[0],nextCursor),'campaigns',list.length > 0))
+      committed,await campaignTags(env.DB),latest?.[0],nextCursor,await outsideThisMonth(env.DB,committed,Date.now())),'campaigns',list.length > 0))
   }
   const drafts = params.has('budgets')
   if (params.has('budget') || drafts || (!list.length && !params.has('new') && !params.has('id'))) {

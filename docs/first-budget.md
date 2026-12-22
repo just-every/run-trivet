@@ -10,6 +10,6 @@ The agent previews with `trivet.operations.plan`, saves with `trivet.budget.save
 
 ## Read the draft
 
-Open a month in **Budget drafts**. Check **Proposed new spend**, **Author’s reason**, **Revisit** and **Draft ID**. A draft never measures spend or results. Once campaigns are bought, it links to **Campaigns** for them. Saving a proposal grants no authority to spend and changes no ads.
+Open a month in **Budget drafts**. Check **Proposed new spend**, **Author’s reason**, **Revisit** and **Draft ID**. If an agency or another tool already spent or promised money this month, the agent can add it as `outside`, with the month’s limit. It is shown as told, and **Campaigns** shows what is left. A draft never measures spend or results. Once campaigns are bought, it links to **Campaigns** for them. Saving a proposal grants no authority to spend and changes no ads.
 
 Ask the agent to revise the current draft by ID when assumptions change. Open the previous revision to compare the amounts and reasons. When a campaign has run for a full month, [close the month](close.md) separately.

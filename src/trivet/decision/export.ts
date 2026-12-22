@@ -35,6 +35,7 @@ export function comparisonCsv({ id, actor, recorded, report }: Decision): string
     provider_control_micros: period.controlMicros, imported_spend_micros: history.spend,
     control_less_imported_micros: history.variance, unmatched_spend_micros: report.unmatchedSpend,
     spend_complete: history.incompleteSpend ? 0 : 1,
+    ...(report.imported ? { imported_from: report.imported.source } : {}),
     recommendation: report.recommendation, revisit: report.revisit,
   }
   const rows: CsvRow[] = Object.entries(metadata).map(([field, value]) => ({

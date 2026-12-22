@@ -1,10 +1,18 @@
-export type Source = 'historyCsv'|'evidenceCsv'
+/** Its message is written here or in a parser and never quotes a source value, so an agent may read it. */
+export class PlainError extends Error { plain = true }
+
+export type Source = 'historyCsv'|'evidenceCsv'|'accountCsv'
+
+/** These name our own columns and record numbers. Any other finding can quote a private cell. */
+const names = /^(Missing columns — |History CSV (is empty|has headers)|Ambiguous history header for |Duplicate evidence CSV headers|Supply a recognized |A payment date column |Record \d+ has (the wrong number of columns|conflicting columns for|an invalid) ?|Invalid CSV quoting in record \d+$|A quoted CSV field is incomplete)/
 
 export class SourceError extends Error {
   source: Source
-  constructor(source: Source, message: string) {
+  plain: boolean
+  constructor(source: Source, message: string, plain = names.test(message)) {
     super(message)
     this.source = source
+    this.plain = plain
   }
 }
 

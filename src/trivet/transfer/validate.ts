@@ -1,7 +1,8 @@
 export type Read<T> = (value: unknown, field: string) => T
 
-export function invalid(field: string): never {
-  throw new TypeError(`Invalid transfer field: ${field}`)
+// A path is made of the declared field names and list positions only.
+export function invalid(field: string, needs = ''): never {
+  throw Object.assign(new TypeError(`Invalid transfer field: ${field}${needs}`), { plain: true })
 }
 
 export function object(value: unknown, field: string): Record<string, unknown> {
@@ -15,7 +16,7 @@ export function shape<T extends Record<string, Read<unknown>>>(fields: T) {
   return (value: unknown, field: string): { [K in keyof T]: ReturnType<T[K]> } => {
     const data = object(value, field)
     const keys = Object.keys(fields)
-    if (Reflect.ownKeys(data).length !== keys.length) return invalid(field)
+    if (Reflect.ownKeys(data).length !== keys.length) return invalid(field, `. It needs exactly ${keys.join(', ')}.`)
     const entries = keys.map(key => {
       const entry = Object.getOwnPropertyDescriptor(data, key)
       const path = `${field}.${key}`

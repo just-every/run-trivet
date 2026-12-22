@@ -12,10 +12,11 @@ export function permit(person: Sponsor) {
   if (!canUseTrivet(person)) throw new ToolRefusal('forbidden','Only an active Trivet owner or admin can use this tool, and the person this agent acts for is not one.')
 }
 
-/** Parser exceptions can quote private source values. Only send the trusted field name. */
+/** Parser exceptions can quote private source values. Only send a message known to quote none, and the trusted field name. */
 export function invalid(error: unknown, field?: string) {
   const known = error instanceof SourceError ? error.source : field
-  return new ToolRefusal('invalid_arguments','Check the supplied data against the tool schema and source format.',
+  const plain = error instanceof Error && (error as {plain?: boolean}).plain
+  return new ToolRefusal('invalid_arguments',plain ? error.message : 'Check the supplied data against the tool schema and source format.',
     known ? {field:known} : {})
 }
 

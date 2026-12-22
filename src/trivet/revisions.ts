@@ -14,6 +14,12 @@ export async function versions(db:D1Database, {account,month}:Submission) {
   return results
 }
 
+/** New sales do not change where the spend came from. While its figures are the old tool's, the month stays marked as imported. */
+export function keepOrigin(report:Report, previous?:Report):Report {
+  const costs = ({history}:Report) => JSON.stringify(history.campaigns.map(({campaign,cost})=>[campaign,cost]))
+  return previous?.imported && costs(previous)===costs(report) ? {...report,imported:previous.imported} : report
+}
+
 function review(report:Report, form:FormData) {
   return applyReview(report,{
     calls:report.campaigns.map(({campaign},index)=>({campaign,choice:String(form.get('choice'+index))})),
@@ -32,7 +38,7 @@ export async function revise(request:Request, source:Snapshot, action:string) {
     const row = Number(form.get('row'))
     if (!report.evidence.matches.some(m=>m.row===row)) throw Error('Choose an existing source row.')
     const next = eraseEvidence(input,report.history,{kind:'row',row}).submission
-    return {input:next,report:reconcile(next)}
+    return {input:next,report:keepOrigin(reconcile(next),report)}
   }
   if (action!=='decision') throw Error('Choose a revision action.')
   const updated = review(report,form)

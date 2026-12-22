@@ -21,17 +21,17 @@ export function checkSize(report: Report, input: Submission) {
     throw Error('The comparison is too large. Limit both exports to the selected account and month.')
 }
 
-export type Summary = Pick<Decision, 'id' | 'actor' | 'recorded'> & { month: string; account: string }
+export type Summary = Pick<Decision, 'id' | 'actor' | 'recorded'> & { month: string; account: string; imported?: string }
 
 export async function recent(db: D1Database): Promise<Summary[]> {
   return (await decisionPage(db)).decisions
 }
 
 export async function decisionPage(db: D1Database, cursor?: string) {
-  const rows = await db.prepare(`SELECT id,account,month,actor,recorded FROM trivet_decisions
+  const rows = await db.prepare(`SELECT id,account,month,actor,recorded,json_extract(snapshot,'$.imported.source') AS imported FROM trivet_decisions
     WHERE ? IS NULL OR (recorded,rowid) < (SELECT recorded,rowid FROM trivet_decisions WHERE id=?)
-    ORDER BY recorded DESC, rowid DESC LIMIT 51`).bind(cursor ?? null,cursor ?? null).all<Summary>()
-  const decisions = rows.results.slice(0,50)
+    ORDER BY recorded DESC, rowid DESC LIMIT 51`).bind(cursor ?? null,cursor ?? null).all<Summary & {imported: string|null}>()
+  const decisions = rows.results.slice(0,50).map(({imported,...row}) => ({...row,...(imported ? {imported} : {})}))
   return {decisions,nextCursor:rows.results.length > 50 ? decisions.at(-1)!.id : null}
 }
 

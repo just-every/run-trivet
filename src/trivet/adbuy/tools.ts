@@ -1,3 +1,4 @@
+import { outsideThisMonth } from '../budget/outside.ts'
 import { googleMonth } from './google.ts'
 import { prepareBearerWrite, defineTool, ToolRefusal, type ToolContext, type ClassAndFacts } from '../../modules/agent-door/index.ts'
 import { withMoneyDisplay } from '../../modules/agent-door/page-words.ts'
@@ -444,6 +445,7 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
       + 'Start with cursor "pending" and optional pageSize only for retained unresolved writes. Follow nextCursor until null. Check pending and hasPendingChange together. No broker call or proof of delivery, settlement, available funds or safe retry. Read each id separately to reconcile. '
       + 'id alone also returns decisions saved with trivet.campaign.decide, newest first. The list adds the latest decision and revisit date per campaign. '
       + 'It also adds commitments per currency: committedMicros is the most the campaigns bought here can cost in total, open caps plus what ended campaigns had spent when last read. A late charge can still add to it, and other ads in the account are not counted. Check it against the company budget before raising a cap. '
+      + 'outsideTrivet is what the latest budget draft for this month says was spent or promised elsewhere, as told, not measured. Its leftMicros takes that and committedMicros from the limit for the month. null means nobody recorded it. '
       + 'id alone: compare brokerConfiguration and its differences, version and as_of with saved campaign intent. Configuration cannot prove placement or settlement. Check read, pending, uncertainty, network_state, drift and effectiveCapMicros. Only rely on confirmed headroomMicros. '
       + 'from and to (UTC dates, to exclusive): spend, impressions, clicks and conversions by utm source and campaign, by day, with as_of, coverage and '
       + 'status complete, partial (reasons), no_source or read_failed. A 0 under complete is a real zero. '
@@ -531,8 +533,9 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
         const page = await spend(campaigns,window,Boolean(args.cursor || nextCursor))
         return checked({...page,nextCursor})
       }
+      const committed = await commitments(ctx.db)
       return checked({campaigns: campaigns.map(row => view(row)), decisions: await latestDecisions(ctx.db,campaigns.map(row => row.id)),
-        commitments: await commitments(ctx.db), nextCursor, network: network.name, connected: !network.missing.length,
+        commitments: committed, outsideTrivet: await outsideThisMonth(ctx.db,committed,ctx.now()), nextCursor, network: network.name, connected: !network.missing.length,
         ...(network.missing.length ? {needs: network.missing} : {})})
     },
   })

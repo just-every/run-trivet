@@ -32,6 +32,33 @@
       ]
     },
     {
+      "name": "trivet.history.preview",
+      "scope": "decisions:read",
+      "readOnly": true,
+      "classes": [
+        "sensitive"
+      ],
+      "clauses": [
+        "ADS-HISTORY-001",
+        "ADS-EVIDENCE-001",
+        "ADS-AGENT-001"
+      ]
+    },
+    {
+      "name": "trivet.history.import",
+      "scope": "decisions:write",
+      "readOnly": false,
+      "classes": [
+        "sensitive",
+        "destructive"
+      ],
+      "clauses": [
+        "ADS-HISTORY-001",
+        "ADS-EVIDENCE-001",
+        "ADS-AGENT-001"
+      ]
+    },
+    {
       "name": "trivet.decision.list",
       "scope": "decisions:read",
       "readOnly": true,
@@ -264,6 +291,80 @@
           }
         }
       }
+    },
+    {
+      "id": "history-preview",
+      "tool": "trivet.history.preview",
+      "args": {
+        "account": "712-345-6789",
+        "currency": "USD",
+        "timeZone": "America/New_York",
+        "extracted": "2025-05-05",
+        "asOf": "2025-08-01",
+        "qualification": "Sales accepted after discovery \u00b7 v2",
+        "windowDays": 90,
+        "source": "Google Ads, downloaded by the agency",
+        "notes": "The agency counted each web form twice.",
+        "accountCsv": "Account report\n\"February 1, 2025 - March 31, 2025\"\nCustomer ID,Month,Currency code,Cost\n712-345-6789,2025-02-01,USD,\"1,200.00\"\n712-345-6789,2025-03-01,USD,640.00",
+        "historyCsv": "Campaign report\n\"February 1, 2025 - March 31, 2025\"\nCampaign,Campaign ID,Month,Cost,Clicks,Impr.,Conversions\nPayroll integrations,321,2025-02-01,\"1,200.00\",300,\"6,100\",14.00\nPayroll integrations,321,2025-03-01,640.00,160,\"3,000\",8.00\nTotal: Account, --, --,\"1,840.00\",460,\"9,100\",22.00",
+        "evidenceCsv": "Contact ID,Deal ID,Receipt ID,Click ID,Campaign ID,Account ID,Interaction date,Qualified date,Won date,Payment date,Booked,Amount,Currency\nB1,E1,Q1,H1,321,7123456789,2025-02-10,2025-02-12,2025-02-20,2025-03-04,900,900,USD\nB2,,,H2,321,7123456789,2025-03-08,2025-03-11,,,,,\nB3,E3,Q3,,,7123456789,,,,2025-03-20,75,75,USD"
+      },
+      "expect": [
+        {
+          "class": "sensitive"
+        }
+      ]
+    },
+    {
+      "id": "history-import",
+      "tool": "trivet.history.import",
+      "args": {
+        "account": "712-345-6789",
+        "currency": "USD",
+        "timeZone": "America/New_York",
+        "extracted": "2025-05-05",
+        "asOf": "2025-08-01",
+        "qualification": "Sales accepted after discovery \u00b7 v2",
+        "windowDays": 90,
+        "source": "Google Ads, downloaded by the agency",
+        "notes": "The agency counted each web form twice.",
+        "accountCsv": "Account report\n\"February 1, 2025 - March 31, 2025\"\nCustomer ID,Month,Currency code,Cost\n712-345-6789,2025-02-01,USD,\"1,200.00\"\n712-345-6789,2025-03-01,USD,640.00",
+        "historyCsv": "Campaign report\n\"February 1, 2025 - March 31, 2025\"\nCampaign,Campaign ID,Month,Cost,Clicks,Impr.,Conversions\nPayroll integrations,321,2025-02-01,\"1,200.00\",300,\"6,100\",14.00\nPayroll integrations,321,2025-03-01,640.00,160,\"3,000\",8.00\nTotal: Account, --, --,\"1,840.00\",460,\"9,100\",22.00",
+        "evidenceCsv": "Contact ID,Deal ID,Receipt ID,Click ID,Campaign ID,Account ID,Interaction date,Qualified date,Won date,Payment date,Booked,Amount,Currency\nB1,E1,Q1,H1,321,7123456789,2025-02-10,2025-02-12,2025-02-20,2025-03-04,900,900,USD\nB2,,,H2,321,7123456789,2025-03-08,2025-03-11,,,,,\nB3,E3,Q3,,,7123456789,,,,2025-03-20,75,75,USD"
+      },
+      "expect": [
+        {
+          "class": "sensitive"
+        }
+      ]
+    },
+    {
+      "id": "look-back",
+      "tool": "trivet.decision.list",
+      "args": {
+        "from": "2025-02",
+        "to": "2025-03"
+      },
+      "expect": [
+        {
+          "class": "sensitive"
+        }
+      ]
+    },
+    {
+      "id": "history-undo",
+      "tool": "trivet.history.import",
+      "args": {
+        "undo": {
+          "$from": "history-import",
+          "pointer": "/importId"
+        }
+      },
+      "expect": [
+        {
+          "class": "destructive"
+        }
+      ]
     },
     {
       "id": "list",

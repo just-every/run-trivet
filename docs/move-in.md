@@ -1,16 +1,79 @@
 # Move in from another tool
 
-Keep the original reporting period, IDs and export dates. If an agency controls a report, ask for that report and the filters used to produce it. Keep the original system available until the figures agree.
+Your agent can bring up to two years of Google Ads history, sales and money received into Trivet in one sitting. It starts, pauses and buys nothing. Keep the old tool and its files until [the last check](move-in.md#when-the-old-tool-can-go) passes.
 
-## From a spreadsheet or an ad account
+## What to ask the agency for
 
-1. Choose one closed Google Ads month. Get the account total independently of the campaign rows.
-2. Map the column names to the [export formats](exports.md). Preserve paused and removed campaigns, repeated receipt IDs and negative refunds.
-3. Open **New comparison**, load both files and [check the tie-out](close.md#tie-to-account-total). Compare wins, matched cash and unresolved amounts with your source records.
-4. Use **Export comparison** and keep the saved ID. Repeat for each month.
+The owner can send this as it is:
+
+> We are moving our ad reporting to our own tool. Please send these before your last day. Please do not pause, start or change any campaign for this.
+>
+> 1. **Campaigns by month.** In Google Ads, open Campaigns and include paused and removed ones. Set the dates to the last 12 full months, segment by Month, and show the columns Campaign ID, Budget name, Currency code, Cost, Clicks, Impr. and Conversions. Download it as **.csv**, not Excel .csv.
+> 2. **The account total by month.** The same dates and Month segment for the whole account, with Customer ID, Currency code and Cost.
+> 3. **This month so far.** Campaigns with Campaign ID, status, Budget, Budget name, Budget type and Cost, and the last day it covers. Tell us which campaigns share a budget.
+> 4. **Conversions by action.** File 1 again, segmented by conversion action, with a note of what each action counts. Tell us if one web form or call is counted twice.
+> 5. **Everything that changes the account without a person:** automated rules, scripts, applied recommendations and any outside tool with access. For each one, what it does and when it next runs. Include the paused ones and any with a name in another language.
+> 6. **Who has access:** every user and role, every manager account, which of them is an owner, and whose payments profile pays Google.
+> 7. **What you have promised or already ordered** for the rest of this month, in money.
+
+Google Ads Help describes the download formats (`support.google.com/google-ads/answer/7498572`), automated rules (`answer/2472728`) and manager access (`answer/7456531`). Rules have no download that we know of, so expect a typed list.
+
+From your own side the agent needs the sheet of inquiries, jobs and payments, the rule for a qualified inquiry, and the most this month may cost in all.
+
+## Bring the history in
+
+The agent needs `decisions:read` and `decisions:write`.
+
+1. **Turn the sheet into the [sales columns](exports.md#sales-and-payments).** Keep every row, including repeated ones. Use the account's local date: a web form stamped in UTC late in the evening belongs to the day before. Leave out names and phone numbers. Leave a date blank if nobody knows it. Never guess one.
+2. **Preview** with `trivet.history.preview`. Send file 2 as `accountCsv`, file 1 as `historyCsv` exactly as downloaded, and the sheet as `evidenceCsv`. `extracted` is the day the ad files were made and `asOf` the day the sheet was taken. Say in `source` who made the files, and in `notes` what a later reader must know, such as conversions counted twice.
+3. **Compare with the old tool.** Each month shows spend, the account's own total, the difference, qualified inquiries, won jobs and money received. `reportedConversions` is Google's number as it came. A difference stays visible and is never spread over campaigns. `withheld` names the rows of your file that could not be counted and why. `leftOut` names months that are not over and rows with no inquiry date, which count in no month.
+4. **Import** with `trivet.history.import` and the same arguments. All new months are saved or none. Each is marked imported, with its source, wherever it is shown.
+5. **Send the same files again** if a reply was lost. A month that already has a comparison stays as it is.
+
+To take it back, send `{"undo":"<importId>"}` with a new key. A month that somebody has decided on or revised since is kept and named. To add a date you found later, undo, correct the sheet and import again.
+
+A request can hold about one million characters. If a year by day is too large, import by month, or send fewer months at a time.
+
+## Count this month from the first day
+
+The month that is still running is not history. Save what was spent and promised with `trivet.budget.save`, so that nobody spends it twice:
+
+```json
+{"proposal":{"month":"2032-04","newSpendMicros":0,"currency":"USD","revisit":"2032-04-16",
+  "rationale":"The agency runs the ads until Friday. Nothing new to buy in April.",
+  "outside":{"source":"Brightwick Media, Google Ads","through":"2032-04-13","spentMicros":1843640000,"promisedMicros":1756360000,"limitMicros":3600000000}}}
+```
+
+`trivet.campaign.read` with no arguments then returns `outsideTrivet` with `leftMicros`: the limit less what was spent, promised and bought here. The owner sees the same line under **Campaigns**. An agency's fee is not ad spend, so leave it out and say so in the rationale. Save a new version when the figures change. This is information. It does not stop Google from spending.
+
+## Before the agency leaves
+
+Campaigns keep running when an agency leaves, and so do its rules. Shared budgets keep their amount too. Only the owner, or the agency for them, can do these:
+
+- **Turn off every rule, script and outside tool** on list 5 that you do not want. Remove a rule that would start a paused campaign first. Do not pause a campaign to stop a rule.
+- **Move billing.** If the agency's payments profile pays Google, ads stop when it ends. Set up your own first.
+- **Take admin access** for a person at the company, then remove the agency's users and its manager link. An owner of the account can always unlink a manager.
+- **Decide which conversion action counts.** Set the double one to Secondary in Google Ads. Trivet counts qualified inquiries from your own records, so a doubled conversion does not raise them.
+- **Connect Google reporting** (`docs/google-reporting.md`) so that the agent can read the account itself.
+
+Keep the list of rules, access and open work with `trivet.operations.plan` and its `transfer` job (`docs/transfer.md`). It returns the state to the agent, which has to keep it. Trivet does not store it.
+
+## When the old tool can go
+
+All of these must be true:
+
+- `trivet.decision.list` with `from` and `to` shows every month, and the totals agree with the old reports or the difference is explained.
+- The rows in `withheld` and `leftOut` have been read by the person who keeps the sheet.
+- The running month is saved with what was spent and promised.
+- After the agency's last day, `trivet.campaign.google_inventory` shows the same campaigns running as in file 3. Check again after each date on which a rule would have run.
+- The access page in Google Ads shows only people you know, and the payments profile is yours.
+
+Keep the old files. Ad copy, keywords and change history stay in Google Ads and are not imported.
 
 ## Import handover
 
-For campaign inventory, ask your authorised agent to check accounts, assets, rules, dependencies and open work. The agent uses `trivet.transfer.ingest` with `transfer:import` for import or restore. Restore needs an empty destination. The calling integration keeps the returned state. This step neither populates **Saved comparisons** nor activates ads.
+For campaign inventory, ask your authorised agent to check accounts, assets, rules, dependencies and open work. The agent uses `trivet.transfer.ingest` with `transfer:import` for import or restore. Restore needs an empty destination. The calling integration keeps the returned state. This step neither populates **Saved comparisons** nor activates ads. Keep secrets and customer details out of handover notes.
 
-For a monthly comparison, use the two CSV files above. Keep secrets and customer details out of handover notes. Verify the totals and missing permissions before retiring the former tool.
+## One month by hand
+
+Without an agent, open **New comparison** for one closed month, load the campaign file and the sales file and [check the tie-out](close.md#tie-to-account-total). Repeat for each month.

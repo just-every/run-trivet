@@ -15,6 +15,9 @@ import { checkSize, decisionPage, load, reconcile } from './store.ts'
 import { detailMeasure, revisitDetail, revisitPage } from './decision/revisit.ts'
 import { parseCsv } from './csv.ts'
 import { choices } from './model.ts'
+import { historyImport, historyPreview } from './history/tools.ts'
+import { lookBack } from './decision/look-back.ts'
+import { keepOrigin } from './revisions.ts'
 import { applyReview, type ReviewInput } from './decision/review.ts'
 
 const text = {type:'string', minLength:1, maxLength:300}
@@ -72,11 +75,12 @@ function monthly(record: boolean) {
       return {target:{name:'Google Ads '+input.account},items:[input.month, input.currency,'Historical comparison only',...(predecessor(args) ? ['Supersedes '+predecessor(args)] : [])]}
     },
     async run(args,ctx) {
-      const {input,report} = analyze(args,ctx)
-      if (!record) return {result:{report}}
+      const {input,report:compared} = analyze(args,ctx)
+      if (!record) return {result:{report:compared}}
       if (!ctx.idempotencyKey) throw new ToolRefusal('idempotency_key_required','Recording a monthly decision needs an idempotency_key.')
       const id = await agentDecisionId(ctx.person.id,ctx.agent.id,ctx.idempotencyKey)
       const supersedes = predecessor(args)
+      const report = supersedes ? keepOrigin(compared,(await load(ctx.db,supersedes))?.decision.report) : compared
       if (supersedes) {
         report.revision = {id,supersedes}
         try { checkSize(report,input) } catch (error) { throw invalid(error) }
@@ -99,15 +103,21 @@ function position(cursor:unknown) {
   return cursor.startsWith('reviews:') ? cursor.slice(8) : cursor
 }
 const list = defineTool({
-  name:'trivet.decision.list', title:'List decisions', description:'List comparisons newest first (50 per page, pass nextCursor as cursor), or supply recordKey alone to check this agent’s record. Start review queries with cursor "reviews" (also required for detail). Use asOf YYYY-MM-DD for current decisions (10 per page, optional status due inclusive, upcoming or missing review). Use decisionId for saved calls and changes since its explicit predecessor, or add compareTo for a specific baseline. Money in micros.',
+  name:'trivet.decision.list', title:'List decisions', description:'List comparisons newest first (50 per page, pass nextCursor as cursor), or supply recordKey alone to check this agent’s record. Start review queries with cursor "reviews" (also required for detail). Use asOf YYYY-MM-DD for current decisions (10 per page, optional status due inclusive, upcoming, missing review, or imported from another tool and never reviewed). Use from and to alone (YYYY-MM, up to 24 months) to look back: spend, qualified leads and money received per campaign for each saved month, such as the same month last year. Use decisionId for saved calls and changes since its explicit predecessor, or add compareTo for a specific baseline. Money in micros.',
   scope:'decisions:read',readOnly:true,classes:['sensitive'],clauses,
   inputSchema:{type:'object',properties:{cursor:{type:'string',pattern:'^([a-f0-9]{64}|reviews(:[a-f0-9]{64})?)$'},asOf:{type:'string',format:'date'},
-    status:{type:'string',enum:['due','upcoming','missing']},decisionId,compareTo:decisionId,
+    from:{type:'string',pattern:'^[0-9]{4}-[0-9]{2}$'},to:{type:'string',pattern:'^[0-9]{4}-[0-9]{2}$'},
+    status:{type:'string',enum:['due','upcoming','missing','imported']},decisionId,compareTo:decisionId,
     recordKey:{type:'string',minLength:1,maxLength:200}},additionalProperties:false},
   outputSchema:{type:'object'},untrusted:true,
   async classify(args,ctx) {
     permit(ctx.person)
     if (args.recordKey && Object.keys(args).length!==1) throw new ToolRefusal('invalid_arguments','Supply recordKey alone.')
+    if (args.from || args.to) {
+      const months = Number(String(args.to).slice(0,4))*12+Number(String(args.to).slice(5))-Number(String(args.from).slice(0,4))*12-Number(String(args.from).slice(5))
+      if (Object.keys(args).length!==2 || !(months>=0 && months<24)) throw new ToolRefusal('invalid_arguments','Supply from and to alone, YYYY-MM, covering up to 24 months.')
+      return facts((await lookBack(ctx.db,String(args.from),String(args.to))).months.length)
+    }
     if (Boolean(args.asOf || args.decisionId) !== String(args.cursor).startsWith('reviews'))
       throw new ToolRefusal('invalid_arguments','Start a dated or detail query with cursor "reviews". Follow only its nextCursor.')
     if (args.decisionId || args.compareTo) {
@@ -127,6 +137,7 @@ const list = defineTool({
   },
   async run(args,ctx) {
     permit(ctx.person)
+    if (typeof args.from==='string') return {result:await lookBack(ctx.db,args.from,String(args.to))}
     if (typeof args.decisionId==='string') return {result:await revisitDetail(ctx.db,args.decisionId,args.compareTo as string | undefined)}
     if (typeof args.asOf==='string') return {result:await revisitPage(ctx.db,args.asOf,args.status as string | undefined,position(args.cursor))}
     if (typeof args.recordKey === 'string') {
@@ -190,13 +201,13 @@ export function agentDoor(env: Bindings, extra: ToolDefinition[] = [], request?:
   const db = env.DB
   const people = operatorAuthPeople({db, session:request => operatorAuth(env).getSession(request)})
   // Only these tools require permit(). The door's events tool checks each event separately.
-  const nativeTools = [snapshot,monthly(false),monthly(true),list,planning,transfer,budgetSave,budgetRead,...campaignTools(env,
+  const nativeTools = [snapshot,monthly(false),monthly(true),historyPreview,historyImport,list,planning,transfer,budgetSave,budgetRead,...campaignTools(env,
       ctx=>checkGoogleReader(options,request,ctx,'campaigns:read')),
     ...googlePauseTools(env,ctx=>checkGoogleReader(options,request,ctx)),
     googleInventory(env,ctx=>checkGoogleReader(options,request,ctx,'google:inventory'))]
   const options: AgentDoorOptions = {
     seed:'trivet',name:branding.name,specialist:'paid advertising',db,origin:env.AUTH_ORIGIN,trust:trust(env),people,
-    instructions:'Check authorised records and distinguish unknown ad use from confirmed inactivity. Before history exists, use trivet.operations.plan with planning:read to propose a budget, including zero new spend. Save privately with trivet.budget.save and verify by ID with trivet.budget.read. Buy ads with trivet.campaign.apply (campaigns:write): create a campaign with a hard cap, audience and creative at the connected ad network, change, pause, resume or stop it; follow current company policy for each action, including new money. Never repeat a purchase to recover a reply. Find locally pending operations with trivet.campaign.read and cursor "pending". For a known purchase key use createKey alone as the original agent and sponsor. Read the local id alone twice to reconcile. Verify the broker and keep unresolved exposure reserved. Follow nextCursor as cursor for campaign, spend and decision pages. With decisions:read use trivet.decision.list with cursor "reviews" and asOf for review dates and decisionId for saved changes. Read campaigns back and spend by utm source and campaign over a [from,to) UTC window with trivet.campaign.read (campaigns:read). Before new money, add results from your own inquiry records to that read to see what each paid source has cost and brought back so far. You decide what to do with it: record keep, change, pause or stop with trivet.campaign.decide (campaigns:write), carry it out with trivet.campaign.apply and read the id back. Find Google campaign IDs with trivet.campaign.google_inventory (google:inventory), account and inclusive completed local dates from and through. Check coverage and freshness. Google Ads requires eligible OAuth projects. Reporting grants never authorise pause. See docs/google-connection.md. For direct Google Ads pause use trivet.campaign.google_state (google:inspect), then trivet.campaign.google_pause (google:pause) with the exact account and campaignId, then google_state again. Never resend on uncertainty. For provisional Google Ads spend through yesterday locally use only account and currentMonth=true. Check gaps and spendRevision on reread. For closed Google Ads months use account and month. Add daily=true to reconcile observed local days. Pass the returned comparison fields with first-party sales evidence to trivet.decision.compare. Check comparisonReasons if unavailable. Honour Pause and report exact refusals. Guide: docs/campaigns.md.',
+    instructions:'Check authorised records and distinguish unknown ad use from confirmed inactivity. Before history exists, use trivet.operations.plan with planning:read to propose a budget, including zero new spend. Save privately with trivet.budget.save and verify by ID with trivet.budget.read. Buy ads with trivet.campaign.apply (campaigns:write): create a campaign with a hard cap, audience and creative at the connected ad network, change, pause, resume or stop it; follow current company policy for each action, including new money. Never repeat a purchase to recover a reply. Find locally pending operations with trivet.campaign.read and cursor "pending". For a known purchase key use createKey alone as the original agent and sponsor. Read the local id alone twice to reconcile. Verify the broker and keep unresolved exposure reserved. Follow nextCursor as cursor for campaign, spend and decision pages. With decisions:read use trivet.decision.list with cursor "reviews" and asOf for review dates and decisionId for saved changes. Read campaigns back and spend by utm source and campaign over a [from,to) UTC window with trivet.campaign.read (campaigns:read). Before new money, add results from your own inquiry records to that read to see what each paid source has cost and brought back so far. You decide what to do with it: record keep, change, pause or stop with trivet.campaign.decide (campaigns:write), carry it out with trivet.campaign.apply and read the id back. Find Google campaign IDs with trivet.campaign.google_inventory (google:inventory), account and inclusive completed local dates from and through. Check coverage and freshness. Google Ads requires eligible OAuth projects. Reporting grants never authorise pause. See docs/google-connection.md. For direct Google Ads pause use trivet.campaign.google_state (google:inspect), then trivet.campaign.google_pause (google:pause) with the exact account and campaignId, then google_state again. Never resend on uncertainty. For provisional Google Ads spend through yesterday locally use only account and currentMonth=true. Check gaps and spendRevision on reread. For closed Google Ads months use account and month. Add daily=true to reconcile observed local days. Pass the returned comparison fields with first-party sales evidence to trivet.decision.compare. Check comparisonReasons if unavailable. To move a company in from an agency, a spreadsheet or another tool, follow docs/move-in.md: trivet.history.preview (decisions:read), then trivet.history.import (decisions:write) for up to 24 past months at once, then trivet.budget.save with outside for money already spent or promised this month. Look back with trivet.decision.list from and to. Honour Pause and report exact refusals. Guide: docs/campaigns.md.',
     tools:[...nativeTools,...extra],
     filterTools({person},names) {
       return canUseTrivet(person) ? names : names.filter(name=>!nativeTools.some(tool=>tool.name===name))

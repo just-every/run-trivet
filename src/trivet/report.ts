@@ -1,8 +1,8 @@
-import type { Decision, Submission } from './model.ts'
+import type { Decision, Report, Submission } from './model.ts'
 import type { Version } from './revisions.ts'
 import { byCampaign, comparison, findings, matchSales, measures, tieOut } from './close/evidence.ts'
 import { decisionView } from './close/decision.ts'
-import { escape, monthLabel } from './close/format.ts'
+import { amount, escape, monthLabel } from './close/format.ts'
 import { steps, tracker } from './close/tracker.ts'
 
 function history(id:string, versions:Version[]) {
@@ -10,6 +10,15 @@ function history(id:string, versions:Version[]) {
   return `<details class="switcher"><summary>Revision ${number} of ${versions.length} · Sales through ${escape(versions[number-1]?.asOf)}</summary>
     ${versions.map((v,i)=>`<a href="/app?id=${v.id}" ${id===v.id?'aria-current="page"':''}>${i?'':'Original · '}Revision ${i+1} · Sales through ${escape(v.asOf)} · ID ${v.id.slice(0,8)} · ${escape(v.actor)} · ${escape(v.recorded.slice(0,16).replace('T',' '))} UTC</a>`).join('')}
     </details>`
+}
+
+function imported({imported,evidence}:Report) {
+  if (!imported) return ''
+  const {undated:{rows,received}} = imported
+  const money = received.map(({currency,micros})=>micros===null||!currency?'an amount nobody could read':amount(currency)(micros)).join(' and ')
+  return `<p class="note"><strong>Imported</strong> from ${escape(imported.source)}. These are the figures in those files. Trivet did not observe them.${
+    imported.notes?' '+escape(imported.notes):''}${rows?` The same files hold ${rows} sales ${rows===1?'row':'rows'} with no inquiry date${money?', '+escape(money)+' received':''}. ${rows===1?'It counts':'They count'} in no month.`:''}${
+    evidence.matches.length?'':' No inquiries were supplied for this month.'}</p>`
 }
 
 function sources(input:Submission,open:boolean) {
@@ -63,7 +72,7 @@ export function renderReport(d:Decision,input:Submission,params:URLSearchParams,
   return `<div class="between"><strong class="overline">Close ${monthLabel(p.month)}</strong>${history(id,versions)}</div>
     <h1>${escape(r.recommendation)}</h1>
     <p class="lede">${monthLabel(p.month)} · ${escape(p.currency)} · Account ${escape(account)} · Sales through ${escape(p.asOf)}</p>
-    ${measures(r)}${tracker(step,d)}
+    ${imported(r)}${measures(r)}${tracker(step,d)}
     <article class="panel">${step===5?'':`<h2>${steps[step-1]}</h2>`}${body()}
     ${actions(d,step,step===5 && editing)}
     <div class="ledger">${escape(p.qualification)} · ${p.windowDays} days from interaction · ${escape(p.timeZone)}

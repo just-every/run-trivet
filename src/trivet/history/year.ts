@@ -1,0 +1,136 @@
+import { accountId } from '../account.ts'
+import { parseCsv, writeRows } from '../csv.ts'
+import { day, micros, readSource } from '../evidence/source.ts'
+import type { Imported, Report, Submission } from '../model.ts'
+import { submission } from '../period.ts'
+import { fromSource, PlainError, SourceError, type Source } from '../source-error.ts'
+import { reconcile } from '../store.ts'
+import { calendar, googleDate, headings } from './rows.ts'
+
+// Files that cover many months become one ordinary comparison a month, with the rows of that month only.
+export type Month = {month: string; input: Submission; report: Report; row: (evidenceRow: number) => number}
+export type Left = {month: string; reason: 'month_not_over'|'no_campaign_rows'; controlMicros: number|null; historyRows: number; evidenceRows: number}
+export const mostMonths = 24
+const refuse = (source: Source, message: string) => new SourceError(source,message,true)
+
+const listed = (rows: number[]) => rows.slice(0,20).join(', ')+(rows.length > 20 ? ` and ${rows.length-20} more` : '')
+const monthOf = (value = '') => {
+  const date = googleDate(value.trim())
+  return calendar(date.slice(0,7)).length && (date.length === 7 || Number.isFinite(day(date))) ? date.slice(0,7) : ''
+}
+
+/** Google's account report. It is the only file here whose totals do not come from the campaign rows. */
+function controls(csv: string, account: string, currency: string) {
+  const table = fromSource('accountCsv',() => parseCsv(csv))
+  const start = headings(table,'month','cost'), names = (table[start] ?? []).map(name => name.trim().toLowerCase())
+  const at = (...labels: string[]) => names.findIndex(name => labels.includes(name))
+  const month = at('month'), cost = at('cost'), customer = at('customer id','account id'), code = at('currency code','currency')
+  if (month < 0 || cost < 0) throw refuse('accountCsv','Supply an account report with Month and Cost columns.')
+  const totals = new Map<string,number>()
+  for (const [i,cells] of table.slice(start+1).entries()) {
+    const key = monthOf(cells[month]), amount = micros((cells[cost] ?? '').trim().replaceAll(',',''))
+    const row = start+i+2
+    if (!key && /^total/i.test(cells[0]?.trim() ?? '')) continue
+    if (!key || amount === null || amount < 0) throw refuse('accountCsv',`Account report row ${row} has no readable Month and Cost.`)
+    if (customer >= 0 && accountId(cells[customer] ?? '') !== account) throw refuse('accountCsv',`Account report row ${row} is for another account.`)
+    if (code >= 0 && cells[code]?.trim().toUpperCase() !== currency) throw refuse('accountCsv',`Account report row ${row} is in another currency.`)
+    if (totals.has(key)) throw refuse('accountCsv',`Account report row ${row} repeats a month. Use one row a month.`)
+    totals.set(key,amount)
+  }
+  if (!totals.size || totals.size > mostMonths) throw refuse('accountCsv',`Supply 1 to ${mostMonths} months of account totals.`)
+  return totals
+}
+
+function historyMonths(csv: string) {
+  const table = fromSource('historyCsv',() => parseCsv(csv))
+  const start = headings(table,'campaign id'), headers = table[start] ?? []
+  const names = headers.map(name => name.trim().toLowerCase())
+  const dates = names.flatMap((name,i) => ['day','date','month'].includes(name) ? [i] : [])
+  if (!dates.length) throw refuse('historyCsv','Supply a Month or Day column so that each row can be put in its month.')
+  const months = new Map<string,string[][]>(), unread: number[] = []
+  for (const [i,cells] of table.slice(start+1).entries()) {
+    const found = new Set(dates.map(index => monthOf(cells[index])))
+    const [month] = found
+    if (found.size === 1 && month) months.set(month,[...months.get(month) ?? [],cells])
+    // The totals of the whole file belong to no month. The account report is the control.
+    else if (!/^(total|filtered total)/i.test(cells[0]?.trim() ?? '')) unread.push(start+i+2)
+  }
+  if (unread.length) throw refuse('historyCsv',`History rows ${listed(unread)} have no readable Month or Day.`)
+  return {headers,months}
+}
+
+/** Rows that share a contact, deal, receipt or click stay together, because each can carry evidence for the others. */
+function evidenceMonths(csv: string) {
+  const grid = fromSource('evidenceCsv',() => parseCsv(csv))
+  const {rows,finding} = readSource(grid)
+  if (finding) throw new SourceError('evidenceCsv',finding)
+  const unread = rows.filter(row => row.interaction && !Number.isFinite(day(row.interaction))).map(row => row.row)
+  if (unread.length) throw refuse('evidenceCsv',`Rows ${listed(unread)} have an Interaction date that is not YYYY-MM-DD. Convert each to the local date of the account, or leave it blank if nobody knows it.`)
+  const parent = rows.map((_,i) => i), first = new Map<string,number>()
+  const root = (i: number): number => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i }
+  for (const [i,row] of rows.entries()) for (const field of ['contact','deal','receipt','click'] as const) {
+    if (!row[field]) continue
+    const key = field+':'+row[field], other = first.get(key)
+    if (other === undefined) first.set(key,i)
+    else parent[root(i)] = root(other)
+  }
+  const dated = new Map<number,Set<string>>()
+  for (const [i,row] of rows.entries()) {
+    const months = dated.get(root(i)) ?? new Set<string>()
+    if (row.interaction) months.add(row.interaction.slice(0,7))
+    dated.set(root(i),months)
+  }
+  const months = new Map<string,number[]>(), undated: typeof rows = []
+  for (const [i,row] of rows.entries()) {
+    const found = dated.get(root(i))!
+    if (!found.size) undated.push(row)
+    for (const month of found) months.set(month,[...months.get(month) ?? [],row.row])
+  }
+  // A receipt repeated for several contacts is one payment.
+  const received = new Map<string,Map<string,number|null>>()
+  for (const row of undated) if (row.receipt || row.amount) {
+    const receipts = received.get(row.currency) ?? new Map<string,number|null>()
+    received.set(row.currency,receipts.set(row.receipt || 'row '+row.row,micros(row.amount)))
+  }
+  return {grid,months,undated:{rows:undated.map(row => row.row),received:[...received].map(([currency,receipts]) => {
+    const amounts = [...receipts.values()]
+    return {currency:currency || null,micros:amounts.includes(null) ? null : amounts.reduce<number>((sum,amount) => sum+amount!,0)}
+  })}}
+}
+
+export function yearOf(args: Record<string,unknown>) {
+  const text = (key: string, max: number, optional = false) => {
+    const value = args[key]
+    if (optional && value === undefined) return undefined
+    if (typeof value !== 'string' || !value.trim() || value.length > max || value.includes('\0'))
+      throw new PlainError(`Supply ${key} within ${max} characters.`)
+    return value.trim()
+  }
+  const account = accountId(text('account',120)!), currency = text('currency',120)!.toUpperCase()
+  const extracted = text('extracted',120)!, source = text('source',200)!, notes = text('notes',1000,true)
+  const totals = controls(String(args.accountCsv ?? ''),account,currency)
+  const history = historyMonths(String(args.historyCsv ?? '')), evidence = evidenceMonths(String(args.evidenceCsv ?? ''))
+  const months: Month[] = [], left: Left[] = []
+  for (const month of [...new Set([...totals.keys(),...history.months.keys(),...evidence.months.keys()])].sort()) {
+    const rows = history.months.get(month) ?? [], sales = evidence.months.get(month) ?? [], control = totals.get(month)
+    if (month >= extracted.slice(0,7) || !rows.length) {
+      left.push({month,reason:month >= extracted.slice(0,7) ? 'month_not_over' : 'no_campaign_rows',
+        controlMicros:control ?? null,historyRows:rows.length,evidenceRows:sales.length})
+      continue
+    }
+    if (control === undefined) throw refuse('accountCsv',`The account report has no total for ${month}, which has campaign rows.`)
+    const input = submission({...args,account,month,controlMicros:control,historyCsv:writeRows([history.headers,...rows]),
+      evidenceCsv:writeRows([evidence.grid[0],...sales.map(row => evidence.grid[row-1])])})
+    let report: Report
+    try { report = reconcile(input) }
+    catch (error) {
+      if (!(error instanceof SourceError)) throw error
+      throw refuse(error.source,`${month}: ${error.plain ? error.message : 'the rows could not be reconciled.'}`)
+    }
+    months.push({month,input,report,row:row => sales[row-2]})
+  }
+  if (!months.length) throw new PlainError('No closed month in these files has campaign rows.')
+  const imported: Omit<Imported,'id'> = {source,...(notes ? {notes} : {}),
+    undated:{rows:evidence.undated.rows.length,received:evidence.undated.received}}
+  return {account,currency,months,left,undated:evidence.undated,imported}
+}

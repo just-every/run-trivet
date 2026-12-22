@@ -1,4 +1,5 @@
 import { accountId } from './account.ts'
+import { PlainError } from './source-error.ts'
 import type { Submission } from './model.ts'
 
 export const csvLimit = 350000
@@ -12,7 +13,7 @@ export function submission(values: Record<string, unknown>): Submission {
   function field(key: string, max = 120) {
     const value = values[key]
     if (typeof value !== 'string' || !value.trim() || value.length > max || value.includes('\0')) {
-      throw Error('Supply ' + key + ' within ' + max + ' characters.')
+      throw new PlainError('Supply ' + key + ' within ' + max + ' characters.')
     }
     return value.trim()
   }
@@ -23,13 +24,14 @@ export function submission(values: Record<string, unknown>): Submission {
   const extracted = field('extracted'), asOf = field('asOf')
   const windowDays = Number(values.windowDays)
   const controlMicros = Number(values.controlMicros)
-  if (!date(month + '-01') || !date(extracted) || !date(asOf) || asOf.slice(0,7) <= month ||
-      extracted.slice(0,7) <= month || extracted > asOf || asOf > new Date().toISOString().slice(0,10))
-    throw Error('Choose a closed month and dated sources through the as-of date.')
-  if (!/^[A-Z]{3}$/.test(currency)) throw Error('Use a three-letter currency code.')
-  try { new Intl.DateTimeFormat('en', { timeZone }) } catch { throw Error('Use an IANA time zone such as America/New_York.') }
-  if (!Number.isSafeInteger(windowDays) || windowDays < 1 || windowDays > 3650) throw Error('Choose an attribution window of 1 to 3650 days.')
-  if (!Number.isSafeInteger(controlMicros) || controlMicros < 0 || typeof values.controlMicros !== 'number') throw Error('Supply the account spend total.')
+  if (!date(month + '-01') || !date(extracted) || !date(asOf) || extracted.slice(0,7) <= month)
+    throw new PlainError('Choose a closed month and dated sources through the as-of date.')
+  if (extracted > asOf || asOf > new Date().toISOString().slice(0,10))
+    throw new PlainError('asOf is the day the sales records were taken. Choose a day from the extracted date through today.')
+  if (!/^[A-Z]{3}$/.test(currency)) throw new PlainError('Use a three-letter currency code.')
+  try { new Intl.DateTimeFormat('en', { timeZone }) } catch { throw new PlainError('Use an IANA time zone such as America/New_York.') }
+  if (!Number.isSafeInteger(windowDays) || windowDays < 1 || windowDays > 3650) throw new PlainError('Choose an attribution window of 1 to 3650 days.')
+  if (!Number.isSafeInteger(controlMicros) || controlMicros < 0 || typeof values.controlMicros !== 'number') throw new PlainError('Supply the account spend total.')
   const historyCsv = field('historyCsv', csvLimit), evidenceCsv = field('evidenceCsv', csvLimit)
   const qualification = field('qualification', 300)
   return { account, month, timeZone, currency, windowDays, qualification, extracted, asOf, controlMicros, historyCsv, evidenceCsv }

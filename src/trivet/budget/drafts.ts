@@ -19,7 +19,9 @@ export async function loadDraft(db: D1Database, id: string): Promise<Draft|null>
   return row && {...row,proposal:JSON.parse(row.proposal)}
 }
 
-export type Revision = Omit<Draft,'proposal'> & Omit<Proposal,'rationale'>
+export type Revision = Omit<Draft,'proposal'> & Omit<Proposal,'rationale'|'outside'>
+
+export const unsuperseded = 'NOT EXISTS(SELECT 1 FROM trivet_budget_drafts later WHERE later.previous_id=trivet_budget_drafts.id)'
 
 export async function draftChains(db: D1Database) {
   // A unique predecessor reference makes each leaf the head of one display group.

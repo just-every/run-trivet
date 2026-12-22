@@ -56,7 +56,7 @@ const months = [
   'july', 'august', 'september', 'october', 'november', 'december',
 ]
 
-function googleDate(value: string): string {
+export function googleDate(value: string): string {
   const named = /^([a-z]{3,9})(?: (\d{1,2}),)? (\d{4})$/i.exec(value)
   if (!named) return value
   const label = named[1].toLowerCase()
@@ -71,6 +71,15 @@ export function costNumber(value: bigint): number {
   if (!Number.isSafeInteger(number)) throw new RangeError('History cost is outside the safe range.')
   return number
 }
+
+/** A Google Ads download starts with a title and a date range. The headings are the first row that names them. */
+export function headings(table: string[][], ...names: string[]): number {
+  return Math.max(0, table.slice(0, 10).findIndex(cells =>
+    names.every(name => cells.some(cell => cell.trim().toLowerCase() === name))))
+}
+
+const totalLabel = (...cells: string[]) => cells.map(cell => cell.trim())
+  .find(value => /^(total(?:$|:)|filtered total|account total$)/i.test(value)) ?? ''
 
 function unknown(value: string): string {
   return /^(--|—|n\/a)$/i.test(value) ? '' : value
@@ -98,7 +107,8 @@ function metric(value: string, field: Metric): number | null {
 }
 
 export function readRows(input: Period, table: string[][], findings: string[]): SourceRow[] {
-  const [headers, ...body] = table
+  const start = headings(table, 'campaign id')
+  const headers = table[start], body = table.slice(start + 1)
   if (!headers?.length) {
     findings.push('History CSV is empty.')
     return []
@@ -127,7 +137,7 @@ export function readRows(input: Period, table: string[][], findings: string[]): 
   if (!body.length) findings.push('History CSV has headers and no data rows.')
   const rows: SourceRow[] = []
   for (const [i, cells] of body.entries()) {
-    const row = i + 2
+    const row = i + start + 2
     const get = (field: keyof typeof columns) => unknown(cells[indexes.get(field) ?? -1]?.trim() ?? '')
     try {
       if (cells.length !== headers.length || cells.every(cell => !cell.trim())) {
@@ -139,6 +149,9 @@ export function readRows(input: Period, table: string[][], findings: string[]): 
       if (account !== accountId(input.account)) throw new Error('customer differs from the selected account')
       if (currency !== input.currency.toUpperCase()) throw new Error(`currency ${currency} differs from ${input.currency}`)
       if (timeZone !== input.timeZone) throw new Error(`time zone ${timeZone} differs from ${input.timeZone}`)
+      const id = get('campaign')
+      // Google writes the label of a total row in its first cell, whichever column that is.
+      const total = totalLabel(id) || (id ? '' : totalLabel(get('name'), cells[0]))
       const day = googleDate(get('day')) || null
       const monthValue = googleDate(get('month'))
       if (day && !date(day)) throw new Error(`invalid Day ${day}`)
@@ -146,6 +159,10 @@ export function readRows(input: Period, table: string[][], findings: string[]): 
         throw new Error(`invalid Month ${monthValue}`)
       }
       if (!day && !monthValue && (indexes.has('day') || indexes.has('month'))) {
+        if (total) {
+          findings.push(`Row ${row} totals the whole file, so it is not compared with ${input.month}.`)
+          continue
+        }
         throw new Error('both Day and Month are missing')
       }
       const month = monthValue.slice(0, 7) || day?.slice(0, 7) || input.month
@@ -158,8 +175,6 @@ export function readRows(input: Period, table: string[][], findings: string[]): 
       if (!date(extracted)) throw new Error('invalid extraction date')
       if (extracted > input.asOf) throw new Error('extraction is after the as-of date')
       const name = get('name')
-      const id = get('campaign')
-      const total = [id, id ? '' : name].find(value => /^(total(?:$|:)|account total$)/i.test(value)) ?? ''
       if (!id && !total) throw new Error('Campaign ID is missing')
       const group = get('group')
       const groupName = get('groupName')

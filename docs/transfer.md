@@ -17,6 +17,22 @@ const { state } = await runTransfer({ op: 'inventory', state: collectedInventory
 const campaign = await runTransfer({ op: 'inspect', state, accountId, campaignId })
 ```
 
+`state` always holds the eleven lists above, empty or not, and each entry takes exactly these fields. A refusal names the path that is wrong and what it needs.
+
+| List | Fields |
+| --- | --- |
+| `accounts` | `id,nativeId,provider,holder,billingOwner,managerIds,conversionActionIds` |
+| `campaigns` | `id,accountId,nativeId,name,assets` |
+| `assets` | `id,accountId,kind,revision,reference` |
+| `rules` | `id,accountId,name,source,status,classification`, with status `active`, `inactive` or `unknown` |
+| `totals` | `campaignId,month,currency,spendMicros,outcomes` |
+| `changes` | `id,campaignId,actor,occurredAt,summary,source,verifiedAt` |
+| `cases` | `id,campaignId,providerUrl,status,updatedOn` |
+| `work` | `id,campaignId,owner,nextAction,dueOn,status,currency,amountMicros` |
+| `permissions` | `scope,source,observedAt` |
+| `dependencies` | `request,readback`, see [below](#request-and-resume-one-dependent-item) |
+| `evidence` | see [below](#evidence-imports) |
+
 Use installation IDs for references and keep the provider IDs in `nativeId`.
 Each account records its holder, billing owner, manager IDs, and conversion
 action IDs. Each campaign binds creative revisions to page revisions through

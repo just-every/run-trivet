@@ -12,6 +12,10 @@ const schema = {
     currency:{type:'string',pattern:'^[A-Z]{3}$'},
     rationale:{type:'string',minLength:1,maxLength:4000},
     revisit:{type:'string',format:'date'},
+    outside:{type:'object',additionalProperties:false,required:['source','through','spentMicros','promisedMicros'],
+      description:'Money for this month that Trivet does not control: spent through a day, promised for the rest, and the company limit for the month if there is one. Needs currency.',
+      properties:{source:{type:'string',minLength:1,maxLength:200},through:{type:'string',format:'date'},spentMicros:{type:'integer',minimum:0},
+        promisedMicros:{type:'integer',minimum:0},limitMicros:{type:'integer',minimum:0}}},
   },
 }
 const facts = [{class:'sensitive' as const,facts:{kind:'budget',measure:1}}]
@@ -27,12 +31,12 @@ function checked(args: Record<string,unknown>, ctx: ToolContext) {
 
 export const budgetSave = defineTool({
   ...shared, name:'trivet.budget.save',scope:'budgets:write',readOnly:false,title:'Save a private budget proposal',
-  description:'Propose new spend in millionths for YYYY-MM. Zero needs no currency. Include a rationale and optional revisit date. Omit previousId for a new draft or supply the latest ID to revise. No ad account, approval or spend is created.',
+  description:'Propose new spend in millionths for YYYY-MM. Zero needs no currency. Include a rationale and optional revisit date. When an agency or another tool already spent or promised money this month, add it as outside. trivet.campaign.read then shows what is left of the limit. Omit previousId for a new draft or supply the latest ID to revise. No ad account, approval or spend is created.',
   inputSchema:{type:'object',properties:{proposal:schema,previousId:id},required:['proposal'],additionalProperties:false},
   classify(args,ctx) { checked(args,ctx); return facts },
   summary(args,ctx) {
     const p = checked(args,ctx)
-    return {target:{name:'Private budget for '+p.month},items:[proposedAmount(p),'Draft only. No spending authority.']}
+    return {target:{name:'Private budget for '+p.month},items:[proposedAmount(p),...(p.outside ? ['Records money spent or promised outside Trivet'] : []),'Draft only. No spending authority.']}
   },
   async run(args,ctx) {
     const saved = await saveDraft(ctx,checked(args,ctx),typeof args.previousId === 'string' ? args.previousId : null)

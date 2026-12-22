@@ -1,4 +1,4 @@
-import { calendar, costNumber, metricNames, readRows } from './rows.ts'
+import { calendar, costNumber, headings, metricNames, readRows } from './rows.ts'
 import { difference, grouped, newer, reconcileCosts, revisions, rollup, sum, totals } from './rollup.ts'
 import type { History, Spend, Submission } from '../model.ts'
 import type { Metrics, SourceRow } from './rows.ts'
@@ -34,7 +34,7 @@ export function reconcileHistory(input: Submission, table: string[][]): HistoryS
   const dates = calendar(input.month)
   if (!dates.length) throw new RangeError('History month must be YYYY-MM.')
   const findings: string[] = []
-  const headers = table[0] ?? []
+  const headers = table[headings(table, 'campaign id')] ?? []
   const sourceRows = readRows(input, table, findings)
   const active = revisions(sourceRows, headers, findings)
   const campaigns: Spend[] = []

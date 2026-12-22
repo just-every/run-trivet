@@ -1,0 +1,241 @@
+// Moving Calloway Drain & Boiler from an agency-run Google Ads account and an office spreadsheet into Trivet on Wednesday
+// 14 April 2032, then its first week, Monday 19 to Friday 23 April. Everything runs on the built Worker through /mcp.
+// The company, its people and its files are invented: see move-in-files.mjs. Only Google is simulated. The script takes the
+// part of Nell (owner), Theo (the inquiry sheet), Inés (the agency) and Google, and says so in the trace each time.
+//   TRIVET_MOVE_TRACE=/tmp/move.txt node --experimental-strip-types --test tests/move-in.test.mjs
+import { appendFileSync, writeFileSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import { after, test } from 'node:test'
+import { autonomousPolicy, heldPolicy } from '../node_modules/@runeditrun/rer/modules/agent-door/conformance/crypto.mjs'
+import { parseCsv, writeRows } from '../src/trivet/csv.ts'
+import { campaignWorker, Response } from './campaign-worker.mjs'
+import { campaigns, controls, daily, files, months, promise, rules, sheet, spent, through, today } from './move-in-files.mjs'
+
+// The signer, the store and the Worker share one moved clock.
+const RealDate = Date
+let shift = 0
+globalThis.Date = class extends RealDate {
+  constructor(...args) { super(...(args.length ? args : [RealDate.now()+shift])) }
+  static now() { return RealDate.now()+shift }
+}
+after(() => { globalThis.Date = RealDate })
+const setDay = day => { shift = RealDate.parse(day+'T14:00:00Z')-RealDate.now() }
+const usd = amount => Math.round(amount*1e6)
+const account = '4825550137'
+const trace = process.env.TRIVET_MOVE_TRACE
+if (trace) writeFileSync(trace,'')
+const note = (...lines) => { if (trace) appendFileSync(trace,lines.map(line => typeof line === 'string' ? line : JSON.stringify(line)).join('\n')+'\n\n') }
+
+// The agent's own work on Theo's sheet: local dates of the account, plain amounts, no names or phone numbers.
+const local = new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Chicago',dateStyle:'short'})
+const isoDay = value => {
+  if (!value || value.includes('T')) return value && local.format(new RealDate(value))
+  const [month,day,year] = value.split('/')
+  return `${year}-${month.padStart(2,'0')}-${day.padStart(2,'0')}`
+}
+const plain = value => (value.startsWith('(') ? '-' : '')+value.replace(/[$,()]/g,'')
+const evidenceHead = ['Contact ID','Deal ID','Receipt ID','Click ID','Campaign ID','Account ID','Interaction date','Qualified date','Won date','Payment date','Booked','Amount','Currency']
+const evidence = rows => writeRows([evidenceHead,...rows.map(row => {
+  const cell = name => row[sheet[0].indexOf(name)]
+  return [cell('#'),cell('Job no.'),cell('Invoice'),cell('GCLID'),cell('Campaign ID'),account,isoDay(cell('Received')),isoDay(cell('Quoted on')),
+    isoDay(cell('Won on')),isoDay(cell('Paid on')),plain(cell('Job value')),plain(cell('Amount received')),cell('Job value') || cell('Amount received') ? 'USD' : '']
+})])
+
+test('a company moves a year of agency-run ads in, loses nothing, and works from it the next week',async t => {
+  setDay(today)
+  // Google, from Monday: what the account spent each day after the files were made, and which campaigns are on.
+  const enabled = new Set(campaigns.filter(c => c.status === 'Enabled').map(c => c.id)), violations = []
+  const april = () => {
+    const last = local.format(new Date(Date.now()-864e5)), rows = daily.filter(row => row.month === '2032-04').map(row => ({id:row.campaign.id,day:row.day,cost:row.cost,clicks:row.clicks}))
+    for (let day = 14; '2032-04-'+day <= last; day++) for (const c of campaigns) if (c.april || c.id === '21044118010' && day > 20)
+      rows.push({id:c.id,day:'2032-04-'+day,cost:c.april ? c.april : 30,clicks:4})
+    return rows
+  }
+  const customer = {id:account,resourceName:'customers/'+account,status:'ENABLED',currencyCode:'USD',timeZone:'America/Chicago'}
+  const settings = {bindings:{}}
+  const worker = await campaignWorker(t,async request => {
+    if (request.url === 'https://oauth2.googleapis.com/token') return Response.json({access_token:'synthetic-access',token_type:'Bearer',expires_in:3600})
+    if (!request.url.endsWith(`/customers/${account}/googleAds:search`)) { violations.push(request.url); return new Response(null,{status:400}) }
+    const {query} = await request.json(), rows = april()
+    const [,from,to] = query.match(/BETWEEN '([\d-]+)' AND '([\d-]+)'/) ?? [], inside = rows.filter(row => row.day >= from && row.day <= to)
+    const metrics = list => ({costMicros:String(usd(list.reduce((sum,row) => sum+row.cost,0))),clicks:String(list.reduce((sum,row) => sum+row.clicks,0)),impressions:String(list.length*40),conversions:list.length})
+    const campaign = id => ({id,name:campaigns.find(c => c.id === id).name,resourceName:`customers/${account}/campaigns/${id}`,
+      status:enabled.has(id) ? 'ENABLED' : campaigns.find(c => c.id === id).status === 'Removed' ? 'REMOVED' : 'PAUSED'})
+    const results = !from ? [{customer}]
+      : /FROM customer/.test(query) ? [...new Set(inside.map(row => row.day))].map(day => ({customer,segments:{date:day},metrics:metrics(inside.filter(row => row.day === day))}))
+      : /segments\.date,|, segments\.date FROM/.test(query) ? inside.map(row => ({customer,campaign:campaign(row.id),segments:{date:row.day},metrics:metrics([row])}))
+      : campaigns.map(c => ({customer,campaign:campaign(c.id),metrics:metrics(inside.filter(row => row.id === c.id))}))
+    return Response.json({totalResultsCount:String(results.length),results},{headers:{date:new Date().toUTCString()}})
+  },() => shift,false,settings)
+  const count = {calls:0,refused:0,characters:0,returned:0,questions:0}, move = {}
+  const say = async (scope,name,args) => {
+    count.calls++
+    count.characters += JSON.stringify(args).length
+    const answer = await worker.call(scope,name,args)
+    count.returned += JSON.stringify(answer).length
+    if (answer.code) count.refused++
+    note('AGENT trivet.'+name,JSON.stringify(args,(key,value) => typeof value === 'string' && value.length > 400 ? value.slice(0,160)+`… (${value.length} characters)` : value),'ANSWER',answer)
+    return answer
+  }
+  const ok = async (...args) => { const answer = await say(...args); assert.equal(answer.code,undefined,JSON.stringify(answer)); return answer }
+  let nellBrowser = worker.owner
+  const nell = async path => {
+    const text = (await (await nellBrowser(path)).text()).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ')
+    note('NELL (played) opens '+path,text)
+    return text
+  }
+
+  note('===== Wednesday 14 April, the move. Nell says only: "We use an agency and a spreadsheet, move us here, and do not let anything go out twice or get lost."')
+  // The agent asks once, with the list in docs/move-in.md. Nell sends it to Inés and hands back the files. Both are played.
+  count.questions++
+  note('AGENT to Nell: the request for the agency in docs/move-in.md, then your inquiry sheet, and what April may cost in all.','NELL and INÉS (played) send:',Object.keys(files))
+  const list = args => say('decisions:read','decision.list',args)
+  const request = {account:'482-555-0137',currency:'USD',timeZone:'America/Chicago',extracted:today,asOf:today,qualification:'Quote sent, v1',windowDays:30,
+    source:'Google Ads, downloaded by Brightwick Media',notes:'Google conversions count every web form twice, once from the site tag and once from Analytics.',
+    accountCsv:files['account-by-month.csv'],historyCsv:files['campaigns-by-month.csv'],evidenceCsv:evidence(sheet.slice(1))}
+  const preview = await ok('decisions:read','history.preview',request)
+  // The old side: the agency's workbook and account report, and money added up straight from Theo's sheet.
+  const seen = new Set(), money = {dated:0,undated:0}
+  for (const row of sheet.slice(1)) {
+    const cell = name => row[sheet[0].indexOf(name)]
+    if (!cell('Invoice') || seen.has(cell('Invoice'))) continue
+    seen.add(cell('Invoice'))
+    if (isoDay(cell('Received')) < '2032-04') money[cell('Received') ? 'dated' : 'undated'] += usd(plain(cell('Amount received')))
+  }
+  assert.deepEqual(preview.months.map(row => [row.month,row.status,row.accountMicros,row.spendMicros]),months.map(month => [month,'new',usd(controls[month]),usd(spent(month).cost)]))
+  assert.deepEqual(preview.months.filter(row => row.differenceMicros).map(row => [row.month,row.differenceMicros]),[['2031-08',usd(18.6)]])
+  assert.equal(preview.months.some(row => row.incompleteSpend),false)
+  assert.equal(preview.totals.receivedMicros,money.dated)
+  assert.deepEqual(preview.leftOut.noInquiryDate,{rows:[734,735],received:[{currency:'USD',micros:money.undated}]})
+  assert.deepEqual(preview.leftOut.months.map(row => [row.month,row.reason,row.historyRows]),[['2032-04','month_not_over',0]])
+  assert.deepEqual(preview.months.at(-1).withheld,[{kind:'booked',reason:'Missing booked amount for a won deal',rows:[736]}])
+
+  const imported = await ok('decisions:write','history.import',{...request,idempotency_key:'move'})
+  assert.equal(imported.saved,12)
+  const comparisons = async () => (await worker.call('decisions:read','workspace.snapshot',{})).comparisons
+  assert.equal(await comparisons(),12)
+  // A second session sends the same files again. Then the agent takes the import back and puts it in again.
+  await worker.restart()
+  const again = await ok('decisions:write','history.import',{...request,idempotency_key:'second-session'})
+  assert.deepEqual([again.saved,again.importId,again.months.every(row => row.status === 'already_saved'),await comparisons()],[0,undefined,true,12])
+  const undone = await ok('decisions:write','history.import',{undo:imported.importId,idempotency_key:'undo'})
+  assert.deepEqual([undone.removed,undone.kept,await comparisons()],[months,[],0])
+  const back = await ok('decisions:write','history.import',{...request,idempotency_key:'move-again'})
+  assert.deepEqual([back.saved,back.totals,await comparisons()],[12,imported.totals,12])
+  assert.equal((await ok('decisions:read','decision.list',{cursor:'reviews',asOf:today,status:'missing'})).decisions.length,0)
+
+  // April is not over. What the agency spent and was promised counts from the first day.
+  const april14 = {month:'2032-04',newSpendMicros:0,currency:'USD',revisit:'2032-04-16',
+    rationale:'Nothing new to buy in April. The agency runs the ads until Friday 16 April. Before then: rules off, billing and admin access moved, manager link removed.',
+    outside:{source:'Brightwick Media, Google Ads',through,spentMicros:usd(promise.spent),promisedMicros:usd(promise.limit-promise.spent),limitMicros:usd(promise.limit)}}
+  const draft = await ok('budgets:write','budget.save',{proposal:april14,idempotency_key:'april'})
+  const first = await ok('campaigns:read','campaign.read',{})
+  assert.deepEqual([first.campaigns,first.outsideTrivet.spentMicros,first.outsideTrivet.leftMicros,first.connected],[[],usd(1843.64),0,false])
+  // Who holds what and which rules still run, in the handover job. The agent keeps the state it returns.
+  const inventory = {accounts:[{id:'calloway',nativeId:account,provider:'google',holder:'Nell',billingOwner:'Brightwick Media LLC',managerIds:['901-555-0100'],conversionActionIds:['site-tag','ga4-lead','calls']}],
+    campaigns:campaigns.map(c => ({id:c.id,accountId:'calloway',nativeId:c.id,name:c.name,assets:[]})),assets:[],
+    rules:rules.map(rule => ({id:rule.id,accountId:'calloway',name:rule.name,source:'https://ads.google.com/aw/bulk/rules',status:rule.status === 'active' ? 'active' : 'inactive',classification:'executable'})),
+    totals:[],changes:[],cases:[],work:[],permissions:[],dependencies:[],evidence:[]}
+  const shape = await say('planning:read','operations.plan',{job:'transfer',input:JSON.stringify({op:'inventory',state:inventory})})
+  note('handover answer',shape)
+
+  const home = await nell('/app')
+  assert.match(home,/Close March 2032/)
+  assert.match(home,/Imported from Google Ads, downloaded by Brightwick Media\. These are the figures in those files\. Trivet did not observe them\. Google conversions count every web form twice/)
+  assert.match(home,/2 sales rows with no inquiry date, \$950\.00 received\. They count in no month/)
+  assert.match(await nell('/app?campaigns'),/\$1,843\.64 spent through 2032-04-13 and \$1,756\.36 more promised outside Trivet.*limit for the month is \$3,600\.00.*\$0\.00 is left/)
+  Object.assign(move,count)
+  note('MOVE',move)
+
+  const {id:nellId} = await (await worker.database()).prepare("SELECT id FROM oa_operators WHERE role='owner'").first()
+  const morning = async day => {
+    setDay(day)
+    await worker.restart()
+    await worker.policy()
+    nellBrowser = await worker.operator(nellId) // she signs in again
+    note('===== '+day)
+  }
+  note('NELL (played) on Friday: billing and admin access are hers, the manager link is removed, and Google reporting is connected here.')
+  settings.bindings = {TRIVET_GOOGLE_CUSTOMER_ID:account,TRIVET_GOOGLE_ACCESS_TOKEN:'synthetic-access',TRIVET_GOOGLE_DEVELOPER_TOKEN:'synthetic-developer'}
+  const current = args => ok('campaigns:read','campaign.read',{account,currentMonth:true,...args})
+
+  await morning('2032-04-19') // Nell's Monday habit: spent so far, against the promise and the same month last year.
+  const monday = await current()
+  assert.deepEqual([monday.status,monday.through],['complete','2032-04-18'])
+  const spentNow = Number(monday.spendMicros)
+  await ok('budgets:write','budget.save',{previousId:draft.id,idempotency_key:'april-19',proposal:{...april14,revisit:'2032-04-30',
+    rationale:'The agency has left. Google keeps running the five campaigns on the same budgets.',
+    outside:{source:'Google Ads, read by Trivet',through:'2032-04-18',spentMicros:spentNow,promisedMicros:usd(promise.limit)-spentNow,limitMicros:usd(promise.limit)}}})
+  const lastApril = await ok('decisions:read','decision.list',{from:'2031-04',to:'2031-04'})
+  assert.deepEqual([lastApril.months[0].spendMicros,lastApril.months[0].imported],[usd(spent('2031-04').cost),'Google Ads, downloaded by Brightwick Media'])
+
+  await morning('2032-04-20') // "What did boiler repair bring in last winter?"
+  const winter = await ok('decisions:read','decision.list',{from:'2031-11',to:'2032-02'})
+  assert.deepEqual(winter.months.map(row => row.campaigns.find(c => c.campaign === '21044118002').spendMicros),
+    ['2031-11','2031-12','2032-01','2032-02'].map(month => usd(spent(month,'21044118002').cost)))
+
+  // GOOGLE (played): nobody turned the rule with the Spanish name off, so on Tuesday it started a paused campaign.
+  enabled.add('21044118010')
+  await morning('2032-04-21')
+  const inventoryNow = await ok('google:inventory','campaign.google_inventory',{account,from:'2032-04-14',through:'2032-04-20'})
+  const started = inventoryNow.campaigns.filter(c => c.campaignStatus === 'ENABLED' && campaigns.find(old => old.id === c.campaignId).status !== 'Enabled')
+  assert.deepEqual(started.map(c => c.name),['Sump pumps, spring'])
+  count.questions++
+  note('AGENT to Nell: Sump pumps, spring is on since yesterday and nobody here started it. The agency rule "Activar bombas de sumidero" did. Shall it stay on?')
+
+  await morning('2032-04-22') // Theo's last March job is paid. March is worked out again and the first version stays.
+  const march = sheet.slice(1).map(row => row[sheet[0].indexOf('Job no.')] === 'J9003' ? row.map((cell,i) =>
+    ({'Job value':'$1,480.00','Paid on':'4/21/2032','Amount received':'$1,480.00',Invoice:'R9003'})[sheet[0][i]] ?? cell) : row)
+    .filter(row => isoDay(row[1]).startsWith('2032-03'))
+  const old = (await ok('decisions:read','decision.list',{from:'2032-03',to:'2032-03'})).months[0]
+  const compare = {account,month:'2032-03',currency:'USD',timeZone:'America/Chicago',extracted:today,asOf:'2032-04-21',qualification:request.qualification,windowDays:30,
+    controlMicros:old.accountMicros,historyCsv:request.historyCsv,evidenceCsv:evidence(march)}
+  const review = {supersedes:old.id,revisit:'2032-05-03',reasons:'The last March job is paid. Nothing changes in April.',calls:old.campaigns.map(c => ({campaign:c.campaign,choice:c.campaign === '21044118010' ? 'Pause' : 'Retain'}))}
+  const revised = await ok('decisions:write','decision.record',{...compare,review,idempotency_key:'march-paid'})
+  const now = (await ok('decisions:read','decision.list',{from:'2032-03',to:'2032-03'})).months
+  assert.deepEqual([now.length,now[0].id,now[0].receivedMicros-old.receivedMicros,now[0].imported],[1,revised.id,usd(1480),request.source])
+
+  await morning('2032-04-23') // The week by campaign, with Theo's inquiries, and what is left of April.
+  const inquiries = sheet.slice(1).filter(row => isoDay(row[1]) >= '2032-04').map(row => ({id:row[0],day:isoDay(row[1]),source:row[7] ? 'google' : undefined,campaign:row[7] || undefined,outcome:'open'}))
+  const friday = await current({results:{through:'2032-04-13',inquiries}})
+  assert.equal(friday.sourceResults.sources.reduce((sum,row) => sum+(row.inquiries ?? 0),0),inquiries.filter(row => row.campaign).length)
+  // Google goes on spending on the budgets the agency left. Trivet shows it and stops nothing by itself.
+  const last = friday.days.slice(-3).reduce((sum,row) => sum+Number(row.spendMicros),0)/3, left = usd(promise.limit)-Number(friday.spendMicros)
+  assert.ok(left > 0 && left < last*8)
+  count.questions++
+  note(`AGENT to Nell: ${Math.round(left/1e6)} dollars of April are left for 8 days, and Google spends ${Math.round(last/1e6)} a day. Lower the shared budget in Google Ads, or which campaign may I pause?`)
+  assert.match(await nell('/app?campaigns'),/Google Ads, read by Trivet/)
+  // Taking the import back now keeps the month Trivet has worked on since.
+  const late = await ok('decisions:write','history.import',{undo:back.importId,idempotency_key:'late-undo'})
+  assert.deepEqual([late.kept,late.removed.length],[['2032-03'],11])
+  note('TOTAL',count)
+  assert.deepEqual([count.refused,violations],[0,[]])
+})
+
+test('an import waits for approval, stops with Pause and says what is wrong without quoting the files',async t => {
+  setDay(today)
+  const worker = await campaignWorker(t,undefined,() => shift)
+  const base = {account,currency:'USD',timeZone:'America/Chicago',extracted:today,asOf:today,qualification:'v1',windowDays:30,source:'Old tool',
+    accountCsv:files['account-by-month.csv'],historyCsv:files['campaigns-by-month.csv'],evidenceCsv:evidence(sheet.slice(1))}
+  const preview = args => worker.call('decisions:read','history.preview',{...base,...args})
+  for (const [change,message] of [
+    [{evidenceCsv:evidence(sheet.slice(1)).replace(',2031-04-01,',',Secret April,')},/^Rows 2 have an Interaction date/],
+    [{accountCsv:base.accountCsv.replace('2031-06-01','June-ish')},/^Account report row 6 has no readable Month and Cost/],
+    [{historyCsv:base.historyCsv.replace('Campaign ID','Id')},/Month or Day|Missing columns — Campaign ID/],
+    [{accountCsv:base.accountCsv.split('\r\n').filter(line => !line.includes('2031-07')).join('\r\n')},/no total for 2031-07/],
+  ]) {
+    const answer = await preview(change)
+    assert.equal(answer.code,'invalid_arguments')
+    assert.match(answer.message,message)
+    assert.doesNotMatch(JSON.stringify(answer),/Secret|ish/)
+  }
+  const write = args => worker.call('decisions:write','history.import',args)
+  const rows = async () => (await (await worker.database()).prepare('SELECT count(*) AS n FROM trivet_decisions').first()).n
+  await worker.policy(false,heldPolicy())
+  const waiting = await write({...base,idempotency_key:'held'})
+  assert.equal(waiting.code,'approval_required',JSON.stringify(waiting))
+  assert.equal(await rows(),0)
+  await worker.policy(true)
+  assert.match((await write({...base,idempotency_key:'paused'})).code,/paused/)
+  assert.equal(await rows(),0)
+})

@@ -1,0 +1,26 @@
+import type { Report } from '../model.ts'
+import { coverage } from './coverage.ts'
+import { unreplaced } from './revisit.ts'
+
+/** Every current comparison between two months, small enough to read a year in one answer. */
+export async function lookBack(db: D1Database, from: string, to: string) {
+  const {results} = await db.prepare(`SELECT id,recorded,snapshot FROM trivet_decisions
+    WHERE month>=? AND month<=? AND ${unreplaced} ORDER BY month,rowid LIMIT 37`).bind(from,to).all<{id: string; recorded: string; snapshot: string}>()
+  // A second comparison of the same month is a second row. Narrow the dates when complete is false.
+  return {from,to,complete:results.length<37,months:results.slice(0,36).map(({id,recorded,snapshot}) => {
+    const {period,history,evidence,campaigns,imported} = JSON.parse(snapshot) as Report
+    const data = coverage(period.currency,history,evidence), money = data.values.get(period.currency)!
+    return {
+      month:period.month,account:period.account,currency:period.currency,id,recorded,asOf:period.asOf,...(imported ? {imported:imported.source} : {}),
+      spendMicros:history.spend,accountMicros:period.controlMicros,...(history.incompleteSpend ? {incompleteSpend:true} : {}),
+      qualified:data.matchedQualified+data.unresolvedQualified,receivedMicros:Number(money.matched.net+money.unresolved.net),
+      withheld:(evidence.exceptions?.length ?? 0)+(evidence.withheldQualified?.length ?? 0),
+      // No sales record names this campaign. That is not a count of zero.
+      campaigns:campaigns.map(c => {
+        const outcome = data.attributed.get(c.campaign)
+        return {campaign:c.campaign,name:c.name,spendMicros:c.cost,clicks:c.clicks,reportedConversions:c.conversions,
+          qualified:outcome ? c.qualified : null,won:outcome ? c.won : null,receivedMicros:outcome?.currency === period.currency ? c.net : null}
+      }),
+    }
+  })}
+}

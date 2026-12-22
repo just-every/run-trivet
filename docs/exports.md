@@ -10,6 +10,8 @@ Use one campaign per row for the selected month. Keep customer IDs numeric. Use 
 Campaign ID,Campaign,Cost,Clicks,Impressions,Conversions
 ```
 
+A table downloaded from Google Ads as .csv can stay as it is. Its title lines are skipped, `Impr.` is read as Impressions, other columns are ignored and a total row is never added to spend. A file with a Month or Day column can hold many months: see [Move in from another tool](move-in.md).
+
 ## Sales and payments
 
 Map the company's CRM associations and billing export to these columns. Supply the interaction cohort through the as-of date, including late payments. Dates use YYYY-MM-DD in the declared time zone. The qualification date must show when the versioned rule was met. Never substitute a current stage for a missing historical date.

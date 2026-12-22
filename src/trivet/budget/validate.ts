@@ -1,4 +1,6 @@
-export class InvalidBudget extends Error {}
+import { PlainError } from '../source-error.ts'
+
+export class InvalidBudget extends PlainError {}
 
 export function invalid(message: string): never {
   throw new InvalidBudget(message)

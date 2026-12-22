@@ -3,6 +3,7 @@ import { proposedAmount } from '../budget/proposal.ts'
 import type { Revision } from '../budget/drafts.ts'
 import { decisionsKept, type CampaignDecision } from './decisions.ts'
 import type { NetworkStatus } from './network.ts'
+import { outsideText, type outsideThisMonth } from '../budget/outside.ts'
 import { pastEnd, type Campaign, type CampaignTag, type Commitment } from './store.ts'
 
 const when = (iso: string) => `<time datetime="${escape(iso)}">${escape(iso.replace('T',' ').slice(0,16))} UTC</time>`
@@ -78,11 +79,13 @@ function commitment(c: Commitment) {
 }
 
 /** What the agent bought, decided and measured, for the owner. It reads saved records and calls no network. */
-export function campaignsView(campaigns: Campaign[], decisions: CampaignDecision[], commitments: Commitment[], tags: CampaignTag[], proposal: Revision|undefined, next: string|null) {
-  if (!campaigns.length) return '<h1 class="draft-title">Campaigns</h1><p>No campaigns bought through Trivet yet.</p>'
+export function campaignsView(campaigns: Campaign[], decisions: CampaignDecision[], commitments: Commitment[], tags: CampaignTag[], proposal: Revision|undefined, next: string|null, elsewhere: Awaited<ReturnType<typeof outsideThisMonth>>) {
+  const outside = elsewhere ? `<p>This month, as told to Trivet: ${outsideText(elsewhere,elsewhere.currency)}${elsewhere.leftMicros === null ? ''
+    : ` After what was bought here, <strong>${money(elsewhere.leftMicros,elsewhere.currency)}</strong> is left.`} <a href="/app?budget=${escape(elsewhere.budgetId)}">Open the draft it comes from</a></p>` : ''
+  if (!campaigns.length) return '<h1 class="draft-title">Campaigns</h1><p>No campaigns bought through Trivet yet.</p>'+outside
   return `<h1 class="draft-title">Campaigns</h1>
     <p class="overline">Saved figures. Each decision keeps the ones it was made on.</p>
-    ${commitments.map(commitment).join('')}
+    ${commitments.map(commitment).join('')}${outside}
     ${proposal ? `<p><a href="/app?budget=${escape(proposal.id)}">Latest budget proposal and the reasons for it</a> · ${escape(proposal.month)} · ${escape(proposedAmount(proposal))}</p>` : ''}
     ${campaigns.map(c => section(c,decisions.filter(row => row.campaign === c.id),tags)).join('')}
     ${next ? `<p><a href="/app?campaigns&amp;after=${escape(next)}">Older campaigns</a></p>` : ''}`

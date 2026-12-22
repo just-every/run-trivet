@@ -5,6 +5,10 @@ import { coverage } from './coverage.ts'
 
 const uri = (id:string) => 'trivet://decision/'+id
 
+/** A comparison that no later one names as the one it replaces. */
+export const unreplaced = `id NOT IN (SELECT json_extract(snapshot,'$.revision.supersedes') FROM trivet_decisions
+      WHERE json_extract(snapshot,'$.revision.id')=id AND json_extract(snapshot,'$.revision.supersedes') IS NOT NULL)`
+
 // Filter across the archive before paging. A successor on a different page
 // still retires its parent. A restored copy cannot retire the parent again.
 export async function revisitPage(db:D1Database, asOf:string, status?:string, cursor?:string) {
@@ -12,20 +16,20 @@ export async function revisitPage(db:D1Database, asOf:string, status?:string, cu
     SELECT id,recorded,rowid AS position,
       json_extract(snapshot,'$.period') AS period,
       json_extract(snapshot,'$.review.calls') AS calls,
+      json_extract(snapshot,'$.imported.source') AS imported,
       CASE WHEN json_type(snapshot,'$.review.calls')='array' THEN json_extract(snapshot,'$.revisit') END AS revisit,
       CASE WHEN json_extract(snapshot,'$.revision.id')=id THEN json_extract(snapshot,'$.revision.supersedes') END AS supersedes
     FROM trivet_decisions
-    WHERE id NOT IN (SELECT json_extract(snapshot,'$.revision.supersedes') FROM trivet_decisions
-      WHERE json_extract(snapshot,'$.revision.id')=id AND json_extract(snapshot,'$.revision.supersedes') IS NOT NULL)
+    WHERE ${unreplaced}
     AND (? IS NULL OR (recorded,rowid)<(SELECT recorded,rowid FROM trivet_decisions WHERE id=?))
   ), dated AS (
-    SELECT *, CASE WHEN revisit IS NULL THEN 'missing' WHEN revisit<=? THEN 'due' ELSE 'upcoming' END AS status FROM heads
-  ) SELECT id,recorded,period,calls,revisit,supersedes,status FROM dated WHERE ? IS NULL OR status=?
+    SELECT *, CASE WHEN revisit IS NULL THEN iif(imported IS NULL,'missing','imported') WHEN revisit<=? THEN 'due' ELSE 'upcoming' END AS status FROM heads
+  ) SELECT id,recorded,period,calls,imported,revisit,supersedes,status FROM dated WHERE ? IS NULL OR status=?
     ORDER BY recorded DESC,position DESC LIMIT 11`)
     .bind(cursor ?? null,cursor ?? null,asOf,status ?? null,status ?? null)
-    .all<{id:string;recorded:string;period:string;calls:string|null;revisit:string|null;supersedes:string|null;status:string}>()
-  const decisions = rows.results.slice(0,10).map(({period,calls,...row})=>({
-    ...row,uri:uri(row.id),period:JSON.parse(period) as Period,
+    .all<{id:string;recorded:string;period:string;calls:string|null;imported:string|null;revisit:string|null;supersedes:string|null;status:string}>()
+  const decisions = rows.results.slice(0,10).map(({period,calls,imported,...row})=>({
+    ...row,...(imported ? {imported} : {}),uri:uri(row.id),period:JSON.parse(period) as Period,
     calls:calls ? JSON.parse(calls) as NonNullable<Report['review']>['calls'] : [],
   }))
   return {asOf,status:status ?? null,decisions,nextCursor:rows.results.length>10 ? 'reviews:'+decisions.at(-1)!.id : null}
@@ -52,7 +56,7 @@ async function snapshot(db:D1Database,id:string) {
     FROM trivet_decisions WHERE id=?`).bind(id,id).first<{recorded:string;snapshot:string;supersededBy:string|null}>()
   if (!row) throw new ToolRefusal('invalid_arguments','Unknown decision ID.')
   const report = JSON.parse(row.snapshot) as Report
-  const {period,review,history,evidence,revision} = report
+  const {period,review,history,evidence,revision,imported} = report
   const data = coverage(period.currency,history,evidence)
   const calls = new Map(review?.calls.map(c=>[c.campaign,c.choice]))
   // The report's zero defaults are useful for totals, but are not
@@ -67,7 +71,7 @@ async function snapshot(db:D1Database,id:string) {
   }))
   const {completeOn,immature} = cohortDates(period)
   return {
-    id,uri:uri(id),recorded:row.recorded,supersedes:revision?.id===id ? revision.supersedes : null,
+    id,uri:uri(id),recorded:row.recorded,...(imported ? {imported} : {}),supersedes:revision?.id===id ? revision.supersedes : null,
     supersededBy:row.supersededBy,period,revisit:review ? report.revisit : null,campaigns,unresolved,
     varianceMicros:history.variance,incompleteSpend:!!history.incompleteSpend,
     withheldQualified:evidence.withheldQualified?.length ?? 0,completeCash:data.completeCash,
