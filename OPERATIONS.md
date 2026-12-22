@@ -18,6 +18,14 @@ An archive from a prerelease checkout can have a different migration schema and 
 
 ## Update and put back
 
+### Trivet 0.1.33
+
+No migration, new setting or new binding. The store stays at 0031 and rer stays at 0.2.273. The Worker changes. Its copies of Agent Door and access revocation are those of Base `rer-v0.2.275`, commit `f3aeeb683874861ddaa0166e51dd2e4f1f1e34ed`.
+
+After the update, `curl -s https://TOOL/.well-known/oauth-protected-resource/mcp` on a paired installation shows `"bearer_max_lifetime_seconds":86400`. On one held call, `com.runeditrun/approval.expires_at` lies as far ahead as the policy's `wait`, not five minutes. Requests that were already waiting keep the deadline they were given. An expired one stays expired.
+
+For undo, deploy signed 0.1.32 on the same stores, bindings and secrets. There is nothing to undo in the database. A request made on 0.1.33 stays listed, but a yes given after the asking key ended closes it as `approval_authority_lost`. Nothing runs, it stays closed after 0.1.33 returns and the agent must ask again. So tell owners not to answer old requests after an undo. Requests that nobody answered meanwhile are good again after the return. 0.1.32 refuses a day-long key, because it accepts 15 minutes at most. Business reads the metadata again and mints short ones.
+
 ### Trivet 0.1.32
 
 No migration. The store stays at 0031. Update rer to 0.2.273 together with the Worker. The Worker gains one scheduled job, at minute 23 of every hour. It lets go of the stored answers of finished calls whose time is over and touches nothing else.

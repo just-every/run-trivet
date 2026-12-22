@@ -90,7 +90,7 @@ test('Business Stop during renewal leaves no spend or reusable access',async t=>
 })
 
 test('approved report collection returns fresh numbers with the original receipt only on success',async t=>{
-  const {checked,edge,issued,queries,owner,policy,inspect,database,restart} = await reporting(t)
+  const {checked,edge,issued,queries,owner,policy,inspect,database,restart,credential,freshConsent} = await reporting(t)
   await policy(false,heldPolicy())
   const read = async requestState => (await checked('tools/call',{name,arguments:february,requestState})).json()
   const waiting = await read()
@@ -121,6 +121,19 @@ test('approved report collection returns fresh numbers with the original receipt
   assert.deepEqual(failed.result._meta['com.runeditrun/error'].reasons,['refresh_denied'])
   assert.deepEqual([issued.length,queries.length],[3,6])
   assert.deepEqual(await retained(),original)
+
+  // A person can answer after the asking bearer is gone, so a later one with its own consent collects the report.
+  edge.exchange = edge.search = null
+  freshConsent()
+  const later = await credential('campaigns:read')
+  const collect = async () => (await later('tools/call',{name,arguments:february,requestState})).json()
+  const collected = (await collect()).result
+  assert.equal(collected.structuredContent.spendMicros,'7200000')
+  assert.deepEqual(collected._meta['com.runeditrun/receipt'],receipt)
+  const asked = queries.length
+  await policy(false,heldPolicy(),{agents:[],consents:[later.consent]})
+  withheld(await collect(),'unauthenticated')
+  assert.equal(queries.length,asked)
 })
 
 async function approveReport(pending,inspect,owner) {

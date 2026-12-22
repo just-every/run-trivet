@@ -16,13 +16,13 @@ These are synthetic `tools/call` parameters for `POST /mcp`. Start with fresh `t
 {"name":"trivet.campaign.read","arguments":{"account":"1234567890","month":"2024-02"}}
 ```
 
-With `campaigns:read`, the [local reporting journey](../tests/google-authority.test.mjs) reads 7200000 micros. Under an approval policy, wait for the authorised person to inspect and decide the exact hold. Collect with the same identity, client, consent, arguments and all original scopes. Substitute the returned handle for the placeholder.
+With `campaigns:read`, the [local reporting journey](../tests/google-authority.test.mjs) reads 7200000 micros. Under an approval policy, wait for the authorised person to inspect and decide the exact hold. The request waits for the policy rule's `wait`, up to 30 days, past the bearer that asked. Collect with the same identity, client, arguments and all original scopes, using any live bearer of that agent. A later bearer carries a consent of its own. Substitute the returned handle for the placeholder.
 
 ```json
 {"name":"trivet.campaign.read","arguments":{"account":"1234567890","month":"2024-02"},"requestState":"<original handle>"}
 ```
 
-A successful collection reads again. In the fixture the answer changes to 9123456 micros with the original receipt. Even dropping an additional saved scope (`budgets:read`) refuses this collection. A retired polling bearer withholds the page. A valid sibling can still collect if the original remains authorised. Retirement of the original closes the read. Pause during collection can permanently withdraw the approval. A fresh consent can support a new call under current policy. It cannot rescue the old handle.
+A successful collection reads again. In the fixture the answer changes to 9123456 micros with the original receipt. Even dropping an additional saved scope (`budgets:read`) refuses this collection. A retired polling bearer withholds the page. A valid sibling can still collect if the original remains authorised. Retiring the original token or consent closes the read, also after the token expired: the signed retirement is accepted for 31 days. Pause during collection can permanently withdraw the approval. A closed request stays closed, and a fresh consent can only support a new call under current policy.
 
 On refusal discard the report. Check both RPC errors and tool errors, including `unauthenticated`, `agents_paused`, `consent_revoked`, `sponsor_unavailable`, `insufficient_scope` and `approval_authority_lost`. Never assemble partial pages. For inventory use `google:inventory`. For separate inspection use `google:inspect` with the dedicated connection.
 

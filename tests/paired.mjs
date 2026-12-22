@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
-import { accessToken, autonomousPolicy, policyEnvelope, seconds, signJws } from '../node_modules/@runeditrun/rer/modules/agent-door/conformance/crypto.mjs'
+import { accessToken, autonomousPolicy, policyEnvelope, renewalEnvelope, seconds, signJws } from '../node_modules/@runeditrun/rer/modules/agent-door/conformance/crypto.mjs'
 import surface from '../agent-surface.json' with {type:'json'}
 
 export const person = {email:'analyst@example.invalid',sub:'analyst'}
@@ -30,10 +30,18 @@ export function paired(request, origin, keys) {
     const {policy}=await policyEnvelope({...context,business:crypto.randomUUID()},autonomousPolicy())
     return post('/api/rer/agent-policy',{policy})
   }
+  let adopted
   async function policy(paused=false,document=autonomousPolicy(),revoked) {
     const {policy,payload} = await policyEnvelope(context,document,{paused,revoked})
     assert.equal((await post('/api/rer/agent-policy',{policy})).status,200)
     Object.assign(context,{seq:payload.seq,revision:payload.revision})
+    adopted = payload
+  }
+  // The Business re-signs the policy already adopted every few minutes.
+  async function renew() {
+    const {policy,payload} = await renewalEnvelope(context,adopted)
+    assert.equal((await post('/api/rer/agent-policy',{policy})).status,200)
+    adopted = payload
   }
   // Sign the revision for the decoded integer, but preserve every original
   // digit and escaped member in the separately authenticated delivery.
@@ -58,6 +66,7 @@ export function paired(request, origin, keys) {
     const jti = crypto.randomUUID(), exp = seconds()+lifetime
     const token = await accessToken({...context,person:sponsor,agentId,origin:audience},{scope,jti,exp})
     const send = (method,params={},headers={}) => post('/mcp',{jsonrpc:'2.0',id:1,method,params},{...headers,authorization:'Bearer '+token})
+    send.consent = context.consent
     send.retire = async () => {
       const iat = seconds()
       const revocation = await signJws(pair.privateKey,kid,'rer-agent-access-revocation+jwt',{
@@ -81,6 +90,6 @@ export function paired(request, origin, keys) {
     try { words = JSON.parse(response.content[0].text) } catch {}
     return {...words,...refusal}
   }
-  return {bind,policy,deliverSource,rpc,call,credential,wrongBusiness,
+  return {bind,policy,renew,deliverSource,rpc,call,credential,wrongBusiness,
     freshConsent() { context.consent=crypto.randomUUID() }}
 }

@@ -11,6 +11,7 @@ import { test } from 'node:test'
 import { autonomousPolicy } from '../node_modules/@runeditrun/rer/modules/agent-door/conformance/crypto.mjs'
 import network from './ad-network.mjs'
 import { campaignWorker, Response } from './campaign-worker.mjs'
+import { proveLongApproval } from './long-approval.mjs'
 
 // The signer, the store and the Worker share one moved clock.
 const RealDate = Date
@@ -215,3 +216,5 @@ test('an agent runs a week of paid ads inside 1,500 dollars and its owner reads 
   assert.deepEqual(writes.slice(7),['POST /campaigns/'+campaigns.repair.networkId+'/status'])
   note('Agent calls: '+calls)
 })
+
+test('the owner has thirty days to answer a held purchase, which then happens once',proveLongApproval)
