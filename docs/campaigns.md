@@ -234,7 +234,8 @@ For the [synthetic journey](../tests/campaign-review.test.mjs), build v0.1.17 at
 `trivet.campaign.read`:
 
 - With `{"cursor":"pending"}` it [lists retained unresolved operations](#find-pending-operations) without a broker call.
-- With no arguments it lists Trivet's campaigns, says whether a network is connected and, if not, what it needs.
+- With no arguments it lists Trivet's campaigns, says whether a network is connected and, if not, what it needs. Spend in this list is as of each campaign's `network_state.as_of`. Read the window or the `id` for today's.
+- The same list returns `commitments`, one line per currency across every campaign, on this page or not. `committedMicros` is the most they can cost in total. `openCapMicros` is the full cap of each campaign that can still spend, including one in review, paused or unconfirmed. `closedSpentMicros` is what stopped campaigns, and campaigns last read after their end date, had spent by then. `closedReadSince` is the oldest of those reads. A late charge can still raise a stopped campaign's spend, so read its `id` again and leave room. Caps and spend are lifetime figures, so a campaign from an earlier month counts in full.
 - With `{id}` it reads the campaign from the network. It returns the network's status (`active`, `paused`, `stopped`, `in_review` or `rejected`), its review note, its version and the spend to date. It also shows `capReached`, any `drift` from what Trivet last set, and `resolved`, the write a lost answer had left pending. If a create reply was lost, use `{"createKey":"spring-create"}` with the original agent and key to locate the local ID. Read `{id}` to look up that request at the broker. An empty, ambiguous or malformed lookup leaves the create unresolved. Keep the original key, investigate with the broker and never issue a duplicate buy to resolve uncertainty.
 - With `{from, to}` (UTC dates, `to` exclusive, and an optional `id`) it returns the window. Each row in `rows` gives `source`, `campaign`, `currency`, `spendMicros`, `spend`, `impressions`, `clicks`, `conversions` and the Trivet campaign ids. It also returns `daily`, per-currency `totals`, `as_of` and `coverage` (`counted`, `final_through`). Use `spend` for display. The Cost column in `historyCsv` preserves integer millionths as decimal currency units, including fractions of a cent.
   - `complete`: every day in the window is final. A 0 is a real zero.
@@ -276,7 +277,9 @@ The [synthetic journey](../tests/source-results.test.mjs) runs on the built Work
 
 `trivet.campaign.read` with `{id}` returns the latest 20 `decisions`, newest first. The campaign list adds `decisions`, the latest one for each listed `campaign` ID with its `choice` and `revisit` date. A campaign without one is absent. A saved decision never changes. Record a new one with a fresh key. After a lost reply, repeat the identical call and key, or read the `id`.
 
-These records are separate from the closed-month comparisons in `trivet.decision.list` and at `/app`, and are not shown there. They need migration `0031_campaign_decisions.sql`. An older build ignores that table.
+The answer's `url` opens **Campaigns** at `/app?campaigns`, where an owner or administrator reads every campaign with its delivery status, any network note, the latest decision with its reasons and figures, what is still unknown and earlier decisions. The page shows saved figures and calls no network. Give the owner that address instead of copying the numbers out.
+
+These records are separate from the closed-month comparisons in `trivet.decision.list`. They need migration `0031_campaign_decisions.sql`. An older build ignores that table.
 
 ### Verify the ad at the broker
 
@@ -331,7 +334,7 @@ A broker connection must stay bound to the same account. Trivet checks the store
 
 1. Read both IDs and check their currency, revisions and lifetime spend. `capMicros` is Trivet's committed limit for a confirmed campaign. `network_state.spentMicros` is spend through `network_state.as_of`. `headroomMicros` is the unspent part of that cap, floored at zero. It is null while a write is pending or the observed version, currency or cap cannot confirm the limit.
 2. Request the reduction first. If the answer is `unknown`, `pendingChange.set` holds the requested fields and `pendingChange.expectedVersion` is the network version used for the write. Read the ID until a strictly newer version than the PATCH baseline matches every requested field and agrees with retained evidence. Check the new cap and revision. A stale or mismatched answer leaves the request open and blocks another change. Collection can be refused or return the original receipt, which can still say `unknown`.
-3. Only the confirmed reduction frees money for the second campaign. Request its increase separately under the existing money policy. Read both IDs again and check their caps against the fixed total. The two writes are independent. Trivet does not transfer money automatically or enforce a combined cap.
+3. Only the confirmed reduction frees money for the second campaign. Request its increase separately under the existing money policy. Read both IDs again, then list the campaigns with no arguments and check `commitments` against the fixed total. The two writes are independent. Trivet does not transfer money automatically or enforce a combined cap.
 
 ## Reconcile a network month
 

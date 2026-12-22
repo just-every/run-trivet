@@ -21,7 +21,9 @@ function status(row: Revision, current: boolean) {
   return `<span class="${current ? 'current' : 'past'}">${current ? 'Current' : 'Superseded'} · Revision ${row.revision}</span>`
 }
 
-function detail(chain: Revision[], draft: Draft) {
+const measured = '<a href="/app?campaigns">Open Campaigns for actual spend and results</a>'
+
+function detail(chain: Revision[], draft: Draft, bought: boolean) {
   const i = chain.findIndex(row => row.id === draft.id)
   const row = chain[i], head = chain[0], previous = chain[i+1]
   return `<article class="proposal">
@@ -33,7 +35,7 @@ function detail(chain: Revision[], draft: Draft) {
     <div class="terms"><strong>Private proposal</strong>${status(row,!i)}${revisit(row)}</div>
     <div class="decision">
       <div>Proposed new spend<strong>${amount(row)}</strong></div>
-      <span>Actual spend unmeasured</span><span>Results unmeasured</span>
+      ${bought ? measured : '<span>Actual spend unmeasured</span><span>Results unmeasured</span>'}
     </div>
     ${assurance}
     <h2>Author’s reason</h2>
@@ -43,10 +45,10 @@ function detail(chain: Revision[], draft: Draft) {
   </article>`
 }
 
-function group(chain: Revision[], cue: string) {
+function group(chain: Revision[], cue: string, bought: boolean) {
   const heading = 'proposal-'+escape(chain.at(-1)!.id)
   const history = `<div class="history">
-      <dl><div><dt>Actual spend</dt><dd>Unmeasured</dd></div><div><dt>Results</dt><dd>Unmeasured</dd></div></dl>
+      ${bought ? `<p>${measured}</p>` : '<dl><div><dt>Actual spend</dt><dd>Unmeasured</dd></div><div><dt>Results</dt><dd>Unmeasured</dd></div></dl>'}
       <div><h3>Proposed new spend</h3>
         ${chain.map((row,i) => `<a class="revision" href="${url(row)}"
           id="revision-${escape(row.id)}" aria-labelledby="${heading} revision-${escape(row.id)}">
@@ -66,8 +68,8 @@ function group(chain: Revision[], cue: string) {
   </section>`
 }
 
-export function budgetView(chains: Revision[][], draft: Draft|null) {
-  if (draft) return detail(chains.find(chain => chain.some(row => row.id === draft.id))!,draft)
+export function budgetView(chains: Revision[][], draft: Draft|null, bought: boolean) {
+  if (draft) return detail(chains.find(chain => chain.some(row => row.id === draft.id))!,draft,bought)
   const roots = chains.map(chain => chain.at(-1)!)
   const months = new Map<string,number>()
   const prefixes = new Set<string>()
@@ -82,6 +84,6 @@ export function budgetView(chains: Revision[][], draft: Draft|null) {
     const root = roots[i]
     const prefix = root.id.slice(0,8)
     const cue = collisions.has(prefix) ? root.id : prefix+'…'
-    return group(chain,months.get(root.month)! > 1 ? ' · Original ID '+escape(cue) : '')
+    return group(chain,months.get(root.month)! > 1 ? ' · Original ID '+escape(cue) : '',bought)
   }).join('')
 }

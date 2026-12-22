@@ -28,15 +28,21 @@ export async function campaignWorker(t, edge, instant, broker = false, reporting
   }
   const google = Object.fromEntries(deploy.secrets.filter(s=>s.binding.startsWith('TRIVET_GOOGLE_') && s.verifyStandIn)
     .map(s=>[s.binding,s.verifyStandIn]))
-  const modules = workerModules('dist/server')
   // Fix the isolate's calendar for boundary tests. Keep Date.now() on the same
   // real clock as the signer and D1 for policy and access expiry.
-  if (instant) modules.unshift({type:'ESModule',path:resolve('dist/server/calendar.js'),contents:`
+  // A function moves the whole clock instead, by the milliseconds it returns at each start.
+  // The caller moves its own clock with it so that signatures and the store agree.
+  const calendar = typeof instant === 'function' ? () => `
+    const now = Date.now.bind(Date)
+    globalThis.Date = class extends Date {
+      constructor(...args) { super(...(args.length ? args : [now()+${instant()}])) }
+      static now() { return now()+${instant()} }
+    }` : () => `
     globalThis.Date = class extends Date {
       constructor(...args) { super(...(args.length ? args : [${Date.parse(instant)}])) }
-    }
-    export {default} from './${config.main}'
-  `})
+    }`
+  const currentModules = () => [...(instant ? [{type:'ESModule',path:resolve('dist/server/calendar.js'),
+    contents:calendar()+`\nexport {default} from './${config.main}'\n`}] : []),...workerModules('dist/server')]
   const path = await mkdtemp(resolve(tmpdir(),'trivet-worker-'))
   const SESSION_SECRET = crypto.randomUUID()
   let outbound = 0
@@ -45,7 +51,7 @@ export async function campaignWorker(t, edge, instant, broker = false, reporting
   const options = server => convertV4MiniflareOptions({
     resourcePersistencePath:path,
     upstream:origin, modulesRoot:resolve(server ?? 'dist/server'),
-    modules:server ? workerModules(server) : modules,
+    modules:server ? workerModules(server) : currentModules(),
     compatibilityDate:config.compatibility_date,compatibilityFlags:config.compatibility_flags,
     d1Databases:['DB'], bindings:{...bindings,AUTH_ORIGIN:origin,SESSION_SECRET,
       INSTALLATION_KEY:installationKey,...(!edge ? {} : broker ? {

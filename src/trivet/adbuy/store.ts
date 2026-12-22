@@ -58,6 +58,37 @@ export async function taggedCampaigns(db: D1Database, source: string, key: strin
   return (await db.prepare(`SELECT ${columns} FROM trivet_campaigns WHERE source=? AND utm=?`).bind(source,key).all<Row>()).results.map(parse)
 }
 
+/**
+ * The most the campaigns can cost in total, per currency, whatever happens next. One that can still spend counts
+ * its whole cap, the highest of the saved, requested and network figures. One the network has ended counts
+ * what it had spent when last read.
+ */
+export interface Commitment {
+  currency: string; openCampaigns: number; openCapMicros: number
+  closedCampaigns: number; closedSpentMicros: number; closedReadSince: string | null
+  committedMicros: number
+}
+export async function commitments(db: D1Database) {
+  const totals = new Map<string, Commitment>()
+  for (const c of (await db.prepare(`SELECT ${columns} FROM trivet_campaigns`).all<Row>()).results.map(parse)) {
+    const {currency} = c.spec, o = c.observed
+    if (!totals.has(currency)) totals.set(currency, {currency, openCampaigns: 0, openCapMicros: 0,
+      closedCampaigns: 0, closedSpentMicros: 0, closedReadSince: null, committedMicros: 0})
+    const total = totals.get(currency)!
+    const settled = o && !c.pending && !o.pendingChange && !o.uncertainty
+    if (settled && (o.status === 'stopped' || o.endDate && c.observedAt!.slice(0, 10) > o.endDate)) {
+      total.closedCampaigns++
+      total.closedSpentMicros += o.spentMicros
+      if (!total.closedReadSince || c.observedAt! < total.closedReadSince) total.closedReadSince = c.observedAt
+    } else {
+      total.openCampaigns++
+      total.openCapMicros += Math.max(c.spec.capMicros, o?.capMicros ?? 0, o?.pendingChange?.set.capMicros ?? 0, o?.spentMicros ?? 0)
+    }
+    total.committedMicros = total.openCapMicros + total.closedSpentMicros
+  }
+  return [...totals.values()].sort((a, b) => a.currency < b.currency ? -1 : 1)
+}
+
 type PendingRow = Pick<Campaign,'id'|'revision'|'pending'|'updated'> & {
   intentStatus: DesiredStatus; uncertainty: string | null; hasPendingChange: number | null
 }

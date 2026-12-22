@@ -95,6 +95,14 @@ Any day of the month, record whether to keep, change, pause or stop a campaign b
 
 Check `decision.evidence` before acting on it, then follow `next`. The record changes nothing at the network. To stop, call `trivet.campaign.apply` with `op:"stop"` under current policy, then read the `id` until `network_state.status` is `stopped`. That read also returns `decisions`. [Fields and limits](campaigns.md#record-a-decision) are in the campaign guide. For a closed Google Ads month, use the comparison below.
 
+## Keep campaigns inside a budget and report the week
+
+A cap limits one campaign. For the company's budget, call `trivet.campaign.read` with no arguments and compare `commitments[].committedMicros` with it before you buy or raise a cap. Stopping a campaign frees only the part of its cap it had not spent. A stopped campaign can still be charged for its last day, so leave some room.
+
+At the end of the week, read `{from, to, results}` for the month so far, then record a decision on each campaign so that its saved figures are current. Give the owner the `url` from any of those answers. **Campaigns** shows what each one cost and brought in, what is unknown and why you decided as you did. Put what you ask for next week in the `rationale` of a [budget proposal](#save-a-first-budget), with `previousId` when the month already has one. The page links to the latest proposal. Asking there grants no money.
+
+The [synthetic week](../tests/ad-week.test.mjs) follows four campaigns from Monday to Friday inside 1,500 dollars, with an early overspend, late inquiries, a review hold and a lost answer.
+
 ## Compare a closed month
 
 On an owner-connected account call `trivet.campaign.read` with `campaigns:read` and only `{"account":"1234567890","month":"2024-02"}`. Check the [Google monthly read](campaigns.md#read-a-google-ads-month) for status, variance, unavailable fields and `comparisonReasons`. When present, copy the contents of `comparison` unchanged into the top level of the decision arguments. It supplies `account`, `month`, `currency`, `timeZone`, `extracted`, `controlMicros` and `historyCsv`. Keep this source privately for revisions. The decision tools accept caller-supplied data and cannot authenticate a copied report.

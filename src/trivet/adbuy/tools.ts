@@ -12,7 +12,7 @@ import { spendWindow } from './spend.ts'
 import { managedSpend, googleSpend } from './paid-spend.ts'
 import { parseResults, resultsSchema, sourceResults } from './results.ts'
 import { campaignDecisions, decisionChoices, decisionEvidence, latestDecisions, savedDecision, saveDecision, type DecisionChoice } from './decisions.ts'
-import { beginChange, failChange, deleteCampaign, hash, insertCampaign, listCampaigns, pendingCampaigns, loadCampaign, campaignTags, markPending, taggedCampaigns, newer, observationIssue, flagObservation, observe, view, type Campaign, type PendingChange } from './store.ts'
+import { beginChange, failChange, deleteCampaign, hash, insertCampaign, listCampaigns, pendingCampaigns, loadCampaign, campaignTags, commitments, markPending, taggedCampaigns, newer, observationIssue, flagObservation, observe, view, type Campaign, type PendingChange } from './store.ts'
 
 const ops = ['create', 'change', 'pause', 'resume', 'stop'] as const
 type Op = typeof ops[number]
@@ -340,7 +340,7 @@ function decideTool(env: Bindings) {
     description: 'Record whether to keep, change, pause or stop a campaign bought with trivet.campaign.apply, any day of the month. Give its id, the from and to window you judged '
       + '(UTC dates, to exclusive), reasons, a revisit date (optional for stop) and results, the same inquiry rows as trivet.campaign.read. '
       + 'Trivet reads the spend and hard cap from the network and saves them with the totals of your results, never the inquiry rows. null is unknown. Omit results when you have no inquiry records. '
-      + 'Needs an idempotency_key. It does not change the campaign: follow next. Read decisions back with trivet.campaign.read and id alone.',
+      + 'Needs an idempotency_key. The owner reads the decision, its figures and what is unknown at the returned url. It does not change the campaign: follow next. Read decisions back with trivet.campaign.read and id alone.',
     scope: 'campaigns:write', readOnly: false, classes: ['sensitive'], clauses: ['ADS-DECISION-001', 'ADS-AGENT-001'],
     inputSchema: {type: 'object', additionalProperties: false, required: ['id', 'choice', 'reasons', 'from', 'to'], properties: {
       id, choice: {type: 'string', enum: [...decisionChoices]}, reasons: {type: 'string', minLength: 1, maxLength: 3000},
@@ -366,7 +366,8 @@ function decideTool(env: Bindings) {
       const {window, results, choice, reasons, revisit} = decisionInput(args)
       const decisionId = await hash('trivet.campaign.decide', ctx.person.id, ctx.agent.id, ctx.idempotencyKey)
       const request = await hash(canonical({id: args.id, ...window, results, choice, reasons, revisit}))
-      const answer = (decision: Awaited<ReturnType<typeof saveDecision>>) => ({result: {state: 'recorded', providerWrites: 0, decision, next: nextStep[choice]}})
+      const answer = (decision: Awaited<ReturnType<typeof saveDecision>>) => ({result: {state: 'recorded', providerWrites: 0, decision,
+        url: ctx.origin + '/app?campaigns#' + decision.campaign, next: nextStep[choice]}})
       const saved = await savedDecision(ctx.db, decisionId, request)
       if (saved) return answer(saved)
       const admitted = await campaignAuthority(ctx)
@@ -442,6 +443,7 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
       + 'No arguments: list Trivet campaigns. For list and window reads pass nextCursor as cursor until null. Optional pageSize up to 500. campaign_page totals cover that page only. createKey alone: locate this agent’s local create by its original idempotency key. After a lost create read by ID to reconcile, then by ID again. Never buy again to get a receipt. '
       + 'Start with cursor "pending" and optional pageSize only for retained unresolved writes. Follow nextCursor until null. Check pending and hasPendingChange together. No broker call or proof of delivery, settlement, available funds or safe retry. Read each id separately to reconcile. '
       + 'id alone also returns decisions saved with trivet.campaign.decide, newest first. The list adds the latest decision and revisit date per campaign. '
+      + 'It also adds commitments per currency: committedMicros is the most all campaigns can cost in total, open caps plus what ended campaigns had spent when last read. Check it against the company budget before raising a cap. '
       + 'id alone: compare brokerConfiguration and its differences, version and as_of with saved campaign intent. Configuration cannot prove placement or settlement. Check read, pending, uncertainty, network_state, drift and effectiveCapMicros. Only rely on confirmed headroomMicros. '
       + 'from and to (UTC dates, to exclusive): spend, impressions, clicks and conversions by utm source and campaign, by day, with as_of, coverage and '
       + 'status complete, partial (reasons), no_source or read_failed. A 0 under complete is a real zero. '
@@ -521,7 +523,7 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
         const row = await campaign(ctx,args.id)
         await checkDispatch()
         return checked(window ? await spend([row],window)
-          : {...await reconcile(network,row,ctx,admitted), decisions: await campaignDecisions(ctx.db,row.id)})
+          : {...await reconcile(network,row,ctx,admitted), decisions: await campaignDecisions(ctx.db,[row.id])})
       }
       const {campaigns,nextCursor} = await listCampaigns(ctx.db,args.cursor as string | undefined,Number(args.pageSize ?? 500))
       if (window) {
@@ -529,7 +531,8 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
         const page = await spend(campaigns,window,Boolean(args.cursor || nextCursor))
         return checked({...page,nextCursor})
       }
-      return checked({campaigns: campaigns.map(row => view(row)), decisions: await latestDecisions(ctx.db,campaigns.map(row => row.id)), nextCursor, network: network.name, connected: !network.missing.length,
+      return checked({campaigns: campaigns.map(row => view(row)), decisions: await latestDecisions(ctx.db,campaigns.map(row => row.id)),
+        commitments: await commitments(ctx.db), nextCursor, network: network.name, connected: !network.missing.length,
         ...(network.missing.length ? {needs: network.missing} : {})})
     },
   })

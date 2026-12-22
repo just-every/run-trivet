@@ -266,6 +266,6 @@ Judged from the code and tests at commit `3f761574acef` (2026-12-13). Private pr
 | `ADS-TRANSFER-001` | Take over or hand back campaign operations | target | partial | `tests/transfer.test.mjs` | Connected inventory and installation handover persistence remain open. |
 | `ADS-SIGNAL-001` | Return eligible sales outcomes to Google | target | partial | `tests/signal.test.mjs` | Authenticated ingestion and processing readback remain open. |
 | `ADS-MOBILE-001` | Respond to a campaign incident from a phone | target | partial | `public/trivet.css` | Incident controls and native apps remain open. |
-| `ADS-AGENT-001` | Operate the same campaigns through MCP | target | partial | `agent-surface.json`, `docs/agents.md` and `docs/campaigns.md` | Covers comparison, decisions, private proposals, planning, campaign buying and spend readback by source and campaign. A buyer page for campaigns remains open. |
+| `ADS-AGENT-001` | Operate the same campaigns through MCP | target | partial | `agent-surface.json`, `docs/agents.md` and `docs/campaigns.md` | Covers comparison, decisions, private proposals, planning, campaign buying and spend readback by source and campaign. Owners read campaigns, decisions and total commitments under **Campaigns**. Acting on a campaign from that page remains open. |
 | `ADS-EXPAND-001` | Extend buying beyond search and Meta | target | missing |  | Additional networks remain open. |
 | `ADS-TEST-001` | Measure incremental return | target | missing |  | Experiment execution and causal measurement remain open. |

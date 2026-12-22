@@ -39,20 +39,22 @@ function intake(data?: Submission|Record<string,string>, source?: Source, origin
   </fieldset><button>Reconcile and save</button> <small>Records a new comparison. No ad network changes.</small></form><p>No ad history yet? <a href="/app?budgets">Start a budget draft</a></p>`
 }
 
-export function workspacePage(name: string, content: string, section: 'entry'|'drafts'|'form'|'report', history: boolean) {
-  const planning = section === 'entry' || section === 'drafts'
+export function workspacePage(name: string, content: string, section: 'entry'|'drafts'|'campaigns'|'form'|'report', history: boolean) {
+  const planning = section === 'entry' || section === 'drafts' || section === 'campaigns'
   const current = 'aria-current="page"'
   const icons = [
     'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
     'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
     'M12 1q1 10 11 11-10 1-11 11Q11 13 1 12 11 11 12 1z',
+    'M3 9v6h4l9 5V4L7 9zM20 9v6',
   ]
   const icon = (i:number)=>`<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" fill="none"><path d="${icons[i]}"/></svg>`
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title>${escape(name)} · Paid advertising</title>${iconHead}<link rel="stylesheet" href="/rer-theme.css"><link rel="stylesheet" href="/trivet.css"><link rel="stylesheet" href="/rer-business.css"></head>
     <body><header><nav><a class="brand" href="/app"><img src="/brand/trivet-lockup.svg" alt="">${escape(name)}</a>
     <div class="sections"><a href="${history ? '/app' : '/app?new'}" ${planning ? '' : current}>${icon(0)}Comparisons</a>
-    <a href="/app?budgets" ${planning ? current : ''}>${icon(1)}Budget drafts</a>
+    <a href="/app?budgets" ${planning && section !== 'campaigns' ? current : ''}>${icon(1)}Budget drafts</a>
+    <a href="/app?campaigns" ${section === 'campaigns' ? current : ''}>${icon(3)}Campaigns</a>
     <a href="/agents">${icon(2)}Agents</a></div>
     ${section!=='entry'?'<a class="new" href="/app?new">New comparison</a>':''}</nav></header>
     <main>${planning?'<div class="panel planning">'+content+'</div>':content}</main></body></html>`

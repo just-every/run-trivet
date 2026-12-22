@@ -216,7 +216,7 @@ Agent surface · target · **partial**
 3. An authorised agent closes a reporting period, prepares and applies an allowed campaign change, checks its destination and reconciles the provider result. Provider limits, pagination, data windows and company spending limits stay visible. An actual provider-reserved identity step yields the named party, purpose, provider link and waiting condition. The agent prepares the available context, continues other work and resumes from observed provider state without storing private identity documents as campaign evidence.
 
 **Evidence.** `agent-surface.json`, `docs/agents.md` and `docs/campaigns.md`
-**Gap.** Covers comparison, decisions, private proposals, planning, campaign buying and spend readback by source and campaign. A buyer page for campaigns remains open.
+**Gap.** Covers comparison, decisions, private proposals, planning, campaign buying and spend readback by source and campaign. Owners read campaigns, decisions and total commitments under **Campaigns**. Acting on a campaign from that page remains open.
 
 ## Later
 
