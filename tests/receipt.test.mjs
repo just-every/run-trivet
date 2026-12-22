@@ -104,7 +104,8 @@ test('resource approval rechecks current access and withholds classification on 
   assert.ok(collected.result._meta[decision].classes[0].facts.measure>1)
   await policy(false,blocked)
   withheld(await read(),'policy_blocked')
-  withheld(await read(requestState),'approval_authority_lost')
+  // The approved read is decided again under the policy in force, which now forbids it.
+  withheld(await read(requestState),'policy_blocked')
 })
 
 test('retiring the original bearer closes modern read and write holds across restart',async t=>{

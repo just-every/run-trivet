@@ -8,6 +8,8 @@ Before relying on a limit, [check the original policy input](policy-limits.md). 
 
 See [paired reads, refusals and safe return](read-authority.md) for worked calls and the limits of the checks.
 
+A held request waits for the person as long as the policy rule's `wait`, up to 30 days. A shorter `wait` that the company chose still applies, and `_meta["com.runeditrun/approval"].expires_at` gives the deadline. The request does not end with the bearer that asked. Come back with any live bearer of the same agent and sponsor. A No, Stop, Pause, unpairing and a revoked token, consent or agent end it at once. If policy changed meanwhile, it is decided again at the yes: what is now blocked does not run.
+
 Keep the original agent, sponsor, arguments and request handle. Wait for the decision on `input_required` or `approval_required`. Approval may execute the tool immediately. For an approved read, pass the original `requestState` alongside the same arguments. Each permitted collection reads again. Its numbers may change. Google reports use the existing consent and renew per request. A failed approved report returns a refusal without the earlier figures or receipt.
 
 For a confirmed completed mutation within the retained replay window, use the identical call and original `idempotency_key` to collect the saved result. Match `_meta["com.runeditrun/receipt"]` to the original decision and approval. The current attempt has its own decision ID. Check native evidence independently, especially after a lost answer. Never repeat an uncertain purchase, change keys, override a refusal or raise a limit to recover a reply.

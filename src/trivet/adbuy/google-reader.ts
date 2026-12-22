@@ -24,8 +24,11 @@ export async function checkGoogleReader(options: AgentDoorOptions, request: Requ
   if (polling) {
     const admission: Admission = {...state}
     const reader = await authenticate(options,request,state.business,admission)
+    // A person can answer long after the bearer that asked has expired, so an approved read is collected by a
+    // later bearer with a consent of its own. An immediate read keeps the consent it was admitted with.
     if (admission.policyBehind || reader?.source !== 'business' || !reader.scopes.includes(scope) ||
-        reader.agent.id !== ctx.agent.id || reader.person.id !== ctx.person.id || reader.consent !== ctx.consent) throw lost()
+        reader.agent.id !== ctx.agent.id || reader.person.id !== ctx.person.id ||
+        (ctx.approvers.length ? state.revoked.consents.includes(reader.consent!) : reader.consent !== ctx.consent)) throw lost()
   }
   if (!polling || ctx.approvers.length) {
     const row = await ctx.db.prepare(`SELECT id,saved FROM agent_door_approvals
@@ -34,6 +37,6 @@ export async function checkGoogleReader(options: AgentDoorOptions, request: Requ
     if (!row) throw lost()
     const saved: SavedApproval = JSON.parse(row.saved)
     if (!saved.businessAuthority) throw lost()
-    await checkApproval(rt,{id:row.id,saved,seq:state.seq,reread:polling})
+    await checkApproval(rt,{id:row.id,saved,seq:state.seq,revision:state.revision,reread:polling})
   }
 }

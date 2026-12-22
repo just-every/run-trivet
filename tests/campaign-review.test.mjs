@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { autonomousPolicy } from '../node_modules/@runeditrun/rer/modules/agent-door/conformance/crypto.mjs'
 import network from './ad-network.mjs'
-import { campaign, create, desk, held, hold, tagged } from './campaign-review.mjs'
+import { campaign, create, desk, held, hold, movedClock, tagged } from './campaign-review.mjs'
 
 function checkAmounts(html) {
   assert.match(html,/Financial actions: Policy amount USD\s25\.01 \(2,501 minor units\)/)
@@ -212,8 +212,10 @@ test('the daily money ceiling is rechecked at execution and lost purchases keep 
   network.failNext('create')
   assert.equal((await decide(first)).state,'executed')
   await restart()
+  // The yes is decided again against today's spend, which the second purchase would now exceed.
   const denied = await decide(later)
-  assert.deepEqual([denied.state,denied.code],['refused','approval_evidence_changed'])
+  assert.deepEqual([denied.state,denied.code],['refused','policy_blocked'])
+  assert.equal(writes.length,1)
   assert.equal((await apply(create('another'))).code,'policy_blocked')
   // The matching receipt counts its own charge once. A new revision cannot
   // use that exception, even with the same document and original key.
@@ -221,13 +223,20 @@ test('the daily money ceiling is rechecked at execution and lost purchases keep 
   assert.equal(receipt(collected).approval_id,first.id)
   assert.equal(collected.structuredContent.state,'unknown')
   assert.equal(writes.length,1)
+  // An approved purchase keeps its one receipt under a later revision of the same ceiling.
   await policy(false,ceiling)
+  const again = await raw(create('only'))
+  assert.equal(receipt(again).id,receipt(collected).id)
+  assert.deepEqual(again.structuredContent,collected.structuredContent)
+  assert.equal(writes.length,1)
+  // A policy that no longer allows money at all still withholds it.
+  await policy(false,{...ceiling,rules:ceiling.rules.filter(rule=>rule.id!=='money')})
   const blocked = await raw(create('only'))
   assert.equal(blocked._meta['com.runeditrun/error'].code,'policy_blocked')
   assert.equal(receipt(blocked),undefined)
   assert.equal(blocked.structuredContent,undefined)
   const refusal = JSON.parse(blocked.content[0].text)
-  assert.deepEqual([refusal.message,refusal.next],[firstBlock.message.replace('revision 2','revision 3'),firstBlock.next])
+  assert.deepEqual([refusal.message,refusal.next],[firstBlock.message.replace('revision 2','revision 4'),firstBlock.next])
   assert.match(await (await owner('/agents')).text(),/Company policy blocked this call\. Check any earlier request separately/)
   assert.deepEqual(await read({createKey:'other'}),{found:false})
   const pending = (await read({createKey:'only'})).campaign
@@ -295,7 +304,9 @@ test('review follows execution, while invalid addresses and a broker refusal giv
 })
 
 test('sponsor demotion, Pause and withdrawal cannot turn a hold into a buy',async t=>{
-  const {database,credential,policy,owner,operator,request,apply,decide,post,get,restart,rpc,writes,reads} = await desk(t)
+  const clock = movedClock(t)
+  const {database,credential,policy,renew,owner,operator,request,apply,decide,post,get,restart,rpc,writes,reads} =
+    await desk(t,undefined,clock.instant)
   const buyer = {sub:'buyer',email:'buyer@example.invalid'}
   const db = await database()
   await db.prepare("INSERT INTO oa_operators(id,email,display_name,role,status,created_at) VALUES('buyer',?,'Buyer','admin','active',1)").bind(buyer.email).run()
@@ -322,12 +333,15 @@ test('sponsor demotion, Pause and withdrawal cannot turn a hold into a buy',asyn
   assert.equal((await decide(paused)).code,'approval_authority_lost')
   await policy(false,held)
   assert.equal((await decide(paused)).state,'refused')
-  // Natural expiry stays distinct from permanent invalidation by withdrawal.
+  // Natural expiry stays distinct from permanent invalidation by withdrawal. The request has
+  // the policy's wait as its own deadline: it outlives the bearer that asked and still ends.
   const short = await credential('campaigns:write',undefined,undefined,8)
   const expiring = await request(create('expiring'),short)
   const delay = Date.parse(expiring.expires_at)-Date.now()
-  assert.ok(delay<=8000)
-  await new Promise(resolve=>setTimeout(resolve,delay+100))
+  assert.ok(delay>3590000 && delay<=3600000)
+  clock.move(delay+1000)
+  await restart()
+  await renew()
   assert.equal((await get(expiring.id)).state,'expired')
   const expired = await post(expiring)
   assert.equal(expired.status,409)
@@ -362,7 +376,8 @@ test('a stale approval and a decline remain distinct after a policy revision',as
   assert.ok(undeclared.includes('Amount: Recorded value 25 (EUR, unit unknown)'))
   assert.doesNotMatch(undeclared,/Policy amount EUR/)
   const second = await request(create('separate'))
-  await policy(false,held)
+  // The revision names another approver, so the owner's yes is no longer the one it needs.
+  await policy(false,{...held,rules:held.rules.map(rule=>rule.do==='approval' ? {...rule,approver:['role:editor']} : rule)})
   const stale = await decide(euro)
   assert.deepEqual([stale.state,stale.code],['refused','approval_evidence_changed'])
   assert.equal((await decide(second,'reject')).state,'rejected')

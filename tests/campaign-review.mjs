@@ -16,7 +16,19 @@ export const create = (idempotency_key,body=campaign.creative.body) =>
 export const hold = (cls,extra={}) => ({id:cls,class:cls,do:'approval',approver:['sponsor'],wait:'PT1H',...extra})
 export const held = {...autonomousPolicy(),rules:[...autonomousPolicy().rules,hold('money'),hold('external'),hold('live')]}
 
-export async function desk(t, broker = network.fetch) {
+// The signer, the store and the Worker share one moved clock. A move takes effect at the Worker's next start.
+export function movedClock(t) {
+  const RealDate = Date
+  let shift = 0
+  globalThis.Date = class extends RealDate {
+    constructor(...args) { super(...(args.length ? args : [RealDate.now()+shift])) }
+    static now() { return RealDate.now()+shift }
+  }
+  t.after(() => { globalThis.Date = RealDate })
+  return {instant:() => shift,move:elapsed => { shift = elapsed }}
+}
+
+export async function desk(t, broker = network.fetch, instant) {
   const writes = [], reads = []
   const worker = await campaignWorker(t, async req=>{
     const url = new URL(req.url)
@@ -25,7 +37,7 @@ export async function desk(t, broker = network.fetch) {
     else writes.push({method:req.method,path:url.pathname,...await req.clone().json()})
     const response = await broker(req)
     return new Response(await response.text(),{status:response.status})
-  },undefined,true)
+  },instant,true)
   const {call,owner,rpc} = worker
   const read = args=>call('campaigns:read','campaign.read',args)
   const apply = (args,client='campaigns:write')=>call(client,'campaign.apply',args)

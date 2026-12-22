@@ -150,9 +150,13 @@ test('a named member can reach and decide older work across two invisible window
   assert.equal(approval.decision_id,original.decision_id)
   assert.deepEqual(approval.approvals.map(a=>a.person),['reviewer'])
   assert.deepEqual((await (await approve()).json()).approval,approval)
-  await policy()
+  // A revision that only asks for less would run this yes. One that names another approver does not.
+  const reassigned = heldPolicy()
+  reassigned.rules[0].approver = reassigned.reviewers = ['role:owner']
+  await policy(false,reassigned)
   const stale = await post('/agents/api/approvals/'+changed+'/approve',choice(pending))
   assert.equal((await stale.json()).approval.code,'approval_evidence_changed')
+  await policy()
 
   // Stop closes even the unseen newer hold. Resume cannot revive its saved form.
   const detailPath = '/agents/api/approvals/'+newerDraft
