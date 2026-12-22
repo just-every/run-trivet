@@ -81,7 +81,7 @@ function commitment(c: Commitment) {
 /** What the agent bought, decided and measured, for the owner. It reads saved records and calls no network. */
 export function campaignsView(campaigns: Campaign[], decisions: CampaignDecision[], commitments: Commitment[], tags: CampaignTag[], proposal: Revision|undefined, next: string|null, elsewhere: Awaited<ReturnType<typeof outsideThisMonth>>) {
   const outside = elsewhere ? `<p>This month, as told to Trivet: ${outsideText(elsewhere,elsewhere.currency)}${elsewhere.leftMicros === null ? ''
-    : ` After what was bought here, <strong>${money(elsewhere.leftMicros,elsewhere.currency)}</strong> is left.`} <a href="/app?budget=${escape(elsewhere.budgetId)}">Open the draft it comes from</a></p>` : ''
+    : ` After what was bought here, <strong>${money(elsewhere.leftMicros,elsewhere.currency)}</strong> is left, going by spending outside Trivet through ${escape(elsewhere.through)}.`} <a href="/app?budget=${escape(elsewhere.budgetId)}">Open the draft it comes from</a></p>` : ''
   if (!campaigns.length) return '<h1 class="draft-title">Campaigns</h1><p>No campaigns bought through Trivet yet.</p>'+outside
   return `<h1 class="draft-title">Campaigns</h1>
     <p class="overline">Saved figures. Each decision keeps the ones it was made on.</p>

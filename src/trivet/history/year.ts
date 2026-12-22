@@ -1,11 +1,12 @@
 import { accountId } from '../account.ts'
 import { parseCsv, writeRows } from '../csv.ts'
+import { scope, undatedNote } from '../evidence/scope.ts'
 import { day, micros, readSource } from '../evidence/source.ts'
 import type { Imported, Report, Submission } from '../model.ts'
 import { submission } from '../period.ts'
 import { fromSource, PlainError, SourceError, type Source } from '../source-error.ts'
 import { reconcile } from '../store.ts'
-import { calendar, googleDate, headings } from './rows.ts'
+import { calendar, googleDate, headings, totalLabel, unknown } from './rows.ts'
 
 // Files that cover many months become one ordinary comparison a month, with the rows of that month only.
 export type Month = {month: string; input: Submission; report: Report; row: (evidenceRow: number) => number}
@@ -30,7 +31,7 @@ function controls(csv: string, account: string, currency: string) {
   for (const [i,cells] of table.slice(start+1).entries()) {
     const key = monthOf(cells[month]), amount = micros((cells[cost] ?? '').trim().replaceAll(',',''))
     const row = start+i+2
-    if (!key && /^total/i.test(cells[0]?.trim() ?? '')) continue
+    if (!key && (totalLabel(cells[0]) || /^total/i.test(cells[month]?.trim() ?? ''))) continue
     if (!key || amount === null || amount < 0) throw refuse('accountCsv',`Account report row ${row} has no readable Month and Cost.`)
     if (customer >= 0 && accountId(cells[customer] ?? '') !== account) throw refuse('accountCsv',`Account report row ${row} is for another account.`)
     if (code >= 0 && cells[code]?.trim().toUpperCase() !== currency) throw refuse('accountCsv',`Account report row ${row} is in another currency.`)
@@ -47,20 +48,20 @@ function historyMonths(csv: string) {
   const names = headers.map(name => name.trim().toLowerCase())
   const dates = names.flatMap((name,i) => ['day','date','month'].includes(name) ? [i] : [])
   if (!dates.length) throw refuse('historyCsv','Supply a Month or Day column so that each row can be put in its month.')
-  const months = new Map<string,string[][]>(), unread: number[] = []
+  const months = new Map<string,string[][]>(), unread: number[] = [], campaign = names.indexOf('campaign id')
   for (const [i,cells] of table.slice(start+1).entries()) {
     const found = new Set(dates.map(index => monthOf(cells[index])))
-    const [month] = found
+    const [month] = found, id = unknown(cells[campaign]?.trim() ?? '')
     if (found.size === 1 && month) months.set(month,[...months.get(month) ?? [],cells])
-    // The totals of the whole file belong to no month. The account report is the control.
-    else if (!/^(total|filtered total)/i.test(cells[0]?.trim() ?? '')) unread.push(start+i+2)
+    // The totals of the whole file belong to no month. The account report is the control. A row with a campaign ID is never one.
+    else if (id ? !totalLabel(id) : !/^(total|filtered total)/i.test(cells[0]?.trim() ?? '')) unread.push(start+i+2)
   }
   if (unread.length) throw refuse('historyCsv',`History rows ${listed(unread)} have no readable Month or Day.`)
   return {headers,months}
 }
 
 /** Rows that share a contact, deal, receipt or click stay together, because each can carry evidence for the others. */
-function evidenceMonths(csv: string) {
+function evidenceMonths(csv: string, account: string, asOf: string) {
   const grid = fromSource('evidenceCsv',() => parseCsv(csv))
   const {rows,finding} = readSource(grid)
   if (finding) throw new SourceError('evidenceCsv',finding)
@@ -80,17 +81,20 @@ function evidenceMonths(csv: string) {
     if (row.interaction) months.add(row.interaction.slice(0,7))
     dated.set(root(i),months)
   }
+  // A shared click does not date an inquiry. The month's own reading decides which rows have no date, so both agree.
+  const undatable = new Set(scope(rows,{account,asOf,month:asOf.slice(0,7)}).filter(({notes}) => notes.has(undatedNote)).map(({source}) => source))
   const months = new Map<string,number[]>(), undated: typeof rows = []
   for (const [i,row] of rows.entries()) {
     const found = dated.get(root(i))!
-    if (!found.size) undated.push(row)
-    for (const month of found) months.set(month,[...months.get(month) ?? [],row.row])
+    if (!found.size || undatable.has(row)) undated.push(row)
+    else for (const month of found) months.set(month,[...months.get(month) ?? [],row.row])
   }
-  // A receipt repeated for several contacts is one payment.
+  // A receipt repeated for several contacts is one payment. If its amounts disagree, nobody knows which is right.
   const received = new Map<string,Map<string,number|null>>()
   for (const row of undated) if (row.receipt || row.amount) {
     const receipts = received.get(row.currency) ?? new Map<string,number|null>()
-    received.set(row.currency,receipts.set(row.receipt || 'row '+row.row,micros(row.amount)))
+    const key = row.receipt || 'row '+row.row, amount = micros(row.amount)
+    received.set(row.currency,receipts.set(key,receipts.has(key) && receipts.get(key) !== amount ? null : amount))
   }
   return {grid,months,undated:{rows:undated.map(row => row.row),received:[...received].map(([currency,receipts]) => {
     const amounts = [...receipts.values()]
@@ -109,7 +113,7 @@ export function yearOf(args: Record<string,unknown>) {
   const account = accountId(text('account',120)!), currency = text('currency',120)!.toUpperCase()
   const extracted = text('extracted',120)!, source = text('source',200)!, notes = text('notes',1000,true)
   const totals = controls(String(args.accountCsv ?? ''),account,currency)
-  const history = historyMonths(String(args.historyCsv ?? '')), evidence = evidenceMonths(String(args.evidenceCsv ?? ''))
+  const history = historyMonths(String(args.historyCsv ?? '')), evidence = evidenceMonths(String(args.evidenceCsv ?? ''),account,text('asOf',120)!)
   const months: Month[] = [], left: Left[] = []
   for (const month of [...new Set([...totals.keys(),...history.months.keys(),...evidence.months.keys()])].sort()) {
     const rows = history.months.get(month) ?? [], sales = evidence.months.get(month) ?? [], control = totals.get(month)
@@ -124,6 +128,7 @@ export function yearOf(args: Record<string,unknown>) {
     let report: Report
     try { report = reconcile(input) }
     catch (error) {
+      if (error instanceof PlainError) throw new PlainError(`${month}: ${error.message}`)
       if (!(error instanceof SourceError)) throw error
       throw refuse(error.source,`${month}: ${error.plain ? error.message : 'the rows could not be reconciled.'}`)
     }

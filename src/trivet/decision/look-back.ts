@@ -1,4 +1,4 @@
-import type { Report } from '../model.ts'
+import type { Imported, Report } from '../model.ts'
 import { coverage } from './coverage.ts'
 import { unreplaced } from './revisit.ts'
 
@@ -6,14 +6,20 @@ import { unreplaced } from './revisit.ts'
 export async function lookBack(db: D1Database, from: string, to: string) {
   const {results} = await db.prepare(`SELECT id,recorded,snapshot FROM trivet_decisions
     WHERE month>=? AND month<=? AND ${unreplaced} ORDER BY month,rowid LIMIT 37`).bind(from,to).all<{id: string; recorded: string; snapshot: string}>()
+  // What the old files said about themselves holds for every month of an import, so it is told once for each.
+  const imports = new Map<string,Imported>()
   // A second comparison of the same month is a second row. Narrow the dates when complete is false.
-  return {from,to,complete:results.length<37,months:results.slice(0,36).map(({id,recorded,snapshot}) => {
+  const months = results.slice(0,36).map(({id,recorded,snapshot}) => {
     const {period,history,evidence,campaigns,imported} = JSON.parse(snapshot) as Report
+    if (imported) imports.set(imported.id,imported)
     const data = coverage(period.currency,history,evidence), money = data.values.get(period.currency)!
+    const other = [...data.values].map(([currency,{matched,unresolved}]) => ({currency,micros:Number(matched.net+unresolved.net)}))
+      .filter(({currency,micros}) => currency !== period.currency && micros)
     return {
       month:period.month,account:period.account,currency:period.currency,id,recorded,asOf:period.asOf,...(imported ? {imported:imported.source} : {}),
       spendMicros:history.spend,accountMicros:period.controlMicros,...(history.incompleteSpend ? {incompleteSpend:true} : {}),
       qualified:data.matchedQualified+data.unresolvedQualified,receivedMicros:Number(money.matched.net+money.unresolved.net),
+      ...(other.length ? {otherReceived:other} : {}),
       withheld:(evidence.exceptions?.length ?? 0)+(evidence.withheldQualified?.length ?? 0),
       // No sales record names this campaign. That is not a count of zero.
       campaigns:campaigns.map(c => {
@@ -22,5 +28,6 @@ export async function lookBack(db: D1Database, from: string, to: string) {
           qualified:outcome ? c.qualified : null,won:outcome ? c.won : null,receivedMicros:outcome?.currency === period.currency ? c.net : null}
       }),
     }
-  })}
+  })
+  return {from,to,complete:results.length<37,...(imports.size ? {imports:[...imports.values()]} : {}),months}
 }

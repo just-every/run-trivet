@@ -9,8 +9,10 @@ export function tracker(step:number, decision?:Decision) {
   const counts = r ? [r.history.findings.length, Number(!!r.history.incompleteSpend||r.history.variance!==0),
     open, 0, 0] : []
   const warnings = ['findings','difference','open']
+  // Nobody has decided on an imported month until someone reviews it here.
+  const undecided = !!r?.imported && !r.review
   const links = steps.map((name,i)=>{
-    const label = `<span class="number">${decision?'✓':i+1}</span><span>${name}${counts[i]?` <em>${counts[i]} ${warnings[i]}</em>`:''}</span>`
+    const label = `<span class="number">${decision&&!(undecided&&i===4)?'✓':i+1}</span><span>${name}${counts[i]?` <em>${counts[i]} ${warnings[i]}</em>`:''}</span>`
     return decision ? `<a href="/app?id=${decision.id}&amp;step=${i+1}" ${step===i+1?'aria-current="step"':''}>${label}</a>`
       : `<span ${i===0?'aria-current="step"':''}>${label}</span>`
   }).join('')

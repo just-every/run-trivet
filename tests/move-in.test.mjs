@@ -143,7 +143,9 @@ test('a company moves a year of agency-run ads in, loses nothing, and works from
   assert.match(home,/Close March 2032/)
   assert.match(home,/Imported from Google Ads, downloaded by Brightwick Media\. These are the figures in those files\. Trivet did not observe them\. Google conversions count every web form twice/)
   assert.match(home,/2 sales rows with no inquiry date, \$950\.00 received\. They count in no month/)
-  assert.match(await nell('/app?campaigns'),/\$1,843\.64 spent through 2032-04-13 and \$1,756\.36 more promised outside Trivet.*limit for the month is \$3,600\.00.*\$0\.00 is left/)
+  assert.match(home,/✓ Compare campaigns 5 Record decision.*Not reviewed here yet/)
+  assert.doesNotMatch(home,/✓ Record decision|Why this decision|Revisit 2032/)
+  assert.match(await nell('/app?campaigns'),/\$1,843\.64 spent through 2032-04-13 and \$1,756\.36 more promised outside Trivet.*limit for the month is \$3,600\.00.*\$0\.00 is left, going by spending outside Trivet through 2032-04-13/)
   Object.assign(move,count)
   note('MOVE',move)
 
@@ -168,6 +170,7 @@ test('a company moves a year of agency-run ads in, loses nothing, and works from
     outside:{source:'Google Ads, read by Trivet',through:'2032-04-18',spentMicros:spentNow,promisedMicros:usd(promise.limit)-spentNow,limitMicros:usd(promise.limit)}}})
   const lastApril = await ok('decisions:read','decision.list',{from:'2031-04',to:'2031-04'})
   assert.deepEqual([lastApril.months[0].spendMicros,lastApril.months[0].imported],[usd(spent('2031-04').cost),'Google Ads, downloaded by Brightwick Media'])
+  assert.deepEqual(lastApril.imports,[{id:back.importId,source:request.source,notes:request.notes,undated:{rows:2,received:[{currency:'USD',micros:money.undated}]}}])
 
   await morning('2032-04-20') // "What did boiler repair bring in last winter?"
   const winter = await ok('decisions:read','decision.list',{from:'2031-11',to:'2032-02'})
@@ -223,12 +226,21 @@ test('an import waits for approval, stops with Pause and says what is wrong with
     [{accountCsv:base.accountCsv.replace('2031-06-01','June-ish')},/^Account report row 6 has no readable Month and Cost/],
     [{historyCsv:base.historyCsv.replace('Campaign ID','Id')},/Month or Day|Missing columns — Campaign ID/],
     [{accountCsv:base.accountCsv.split('\r\n').filter(line => !line.includes('2031-07')).join('\r\n')},/no total for 2031-07/],
+    // A campaign can be called "Total ...". Its row is spend, not a total to skip.
+    [{historyCsv:'Campaign,Campaign ID,Month,Cost,Clicks,Impr.,Conversions\nTotal Secret Care,9,May-ish,1,1,1,0'},/^History rows 2 have no readable Month or Day/],
   ]) {
     const answer = await preview(change)
     assert.equal(answer.code,'invalid_arguments')
     assert.match(answer.message,message)
     assert.doesNotMatch(JSON.stringify(answer),/Secret|ish/)
   }
+  // One click brought an inquiry in April and one in May. A third row with that click has no date, and two rows
+  // disagree about one payment. Neither is put in a month, and the payment has no amount.
+  const loose = await preview({evidenceCsv:writeRows([evidenceHead,
+    ['A1','','','G1','21044118001',account,'2031-04-10','2031-04-12','','','','',''],['A2','','','G1','21044118001',account,'2031-05-10','2031-05-12','','','','',''],
+    ['A3','E3','','G1','21044118001',account,'','2031-05-15','2031-05-20','','500','','USD'],
+    ['A4','','R4','','',account,'','','','2031-05-30','','100','USD'],['A5','','R4','','',account,'','','','2031-05-30','','250','USD']])})
+  assert.deepEqual([loose.totals.qualified,loose.totals.won,loose.leftOut.noInquiryDate],[2,0,{rows:[4,5,6],received:[{currency:'USD',micros:null}]}])
   const write = args => worker.call('decisions:write','history.import',args)
   const rows = async () => (await (await worker.database()).prepare('SELECT count(*) AS n FROM trivet_decisions').first()).n
   await worker.policy(false,heldPolicy())

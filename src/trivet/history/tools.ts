@@ -85,7 +85,7 @@ function answer(year: Year, held: Map<string,{status: Status; saved?: {id: strin
 
 export const historyPreview = defineTool({
   ...shared,name:'trivet.history.preview',scope:'decisions:read',readOnly:true,title:'Preview past months from another tool',
-  description:'Check up to 24 closed months of Google Ads files and sales at once, without saving. Returns one line a month to set beside the old tool’s totals, the rows it could not use by their row number in your file, and what it left out: months that are not over, and inquiries nobody dated, which count in no month. status is new, already_saved or differs (another comparison holds that month and stays as it is). Then send the same arguments to trivet.history.import. Guide: docs/move-in.md.',
+  description:'Check up to 24 closed months of Google Ads files and sales at once, without saving. Returns one line a month to set beside the old tool’s totals, the rows it could not use by their row number in your file, and what it left out: months that are not over, and inquiries nobody dated, which count in no month. reportedConversions is Google’s own count and can hold one web form twice, so say it in notes. status is new, already_saved or differs (another comparison holds that month and stays as it is). Then send the same arguments to trivet.history.import. Guide: docs/move-in.md.',
   inputSchema:schema,
   classify(args,ctx) { return facts(read(args,ctx).months.reduce((sum,{report}) => sum+report.evidence.matches.length+1,0)) },
   async run(args,ctx) { const year = read(args,ctx); return {result:answer(year,await held(ctx.db,year))} },
@@ -141,7 +141,9 @@ async function undo(ctx: ToolContext, id: string) {
     [db.prepare(`DELETE FROM trivet_decisions WHERE changes()=1 AND ${mine}`).bind(id)])
   if (await db.prepare(`SELECT 1 FROM trivet_decisions WHERE ${mine}`).bind(id).first())
     await refuse(db,'forbidden','Nothing was removed. Only an active Trivet owner or admin can undo an import.')
-  return {undone:id,removed:months.filter(row => row.removable).map(row => row.month),kept:months.filter(row => !row.removable).map(row => row.month),providerWrites:0}
+  // Someone can revise a month between the two reads, so what is still there decides, not what was expected.
+  const kept = (await importMonths(db,id)).map(row => row.month)
+  return {undone:id,removed:months.map(row => row.month).filter(month => !kept.includes(month)),kept,providerWrites:0}
 }
 
 const usd = (micros: number, currency: string) => currency+' '+(micros/1e6).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})

@@ -26,8 +26,8 @@ The agent needs `decisions:read` and `decisions:write`.
 
 1. **Turn the sheet into the [sales columns](exports.md#sales-and-payments).** Keep every row, including repeated ones. Use the account's local date: a web form stamped in UTC late in the evening belongs to the day before. Leave out names and phone numbers. Leave a date blank if nobody knows it. Never guess one.
 2. **Preview** with `trivet.history.preview`. Send file 2 as `accountCsv`, file 1 as `historyCsv` exactly as downloaded, and the sheet as `evidenceCsv`. `extracted` is the day the ad files were made and `asOf` the day the sheet was taken. Say in `source` who made the files, and in `notes` what a later reader must know, such as conversions counted twice.
-3. **Compare with the old tool.** Each month shows spend, the account's own total, the difference, qualified inquiries, won jobs and money received. `reportedConversions` is Google's number as it came. A difference stays visible and is never spread over campaigns. `withheld` names the rows of your file that could not be counted and why. `leftOut` names months that are not over and rows with no inquiry date, which count in no month.
-4. **Import** with `trivet.history.import` and the same arguments. All new months are saved or none. Each is marked imported, with its source, wherever it is shown.
+3. **Compare with the old tool.** Each month shows spend, the account's own total, the difference, qualified inquiries, won jobs and money received. `reportedConversions` is Google's number as it came. A difference stays visible and is never spread over campaigns. `withheld` names the rows of your file that could not be counted and why. `leftOut` names months that are not over and rows with no inquiry date, which count in no month. A row that only shares a click with a dated one has no date either.
+4. **Import** with `trivet.history.import` and the same arguments. All new months are saved or none. Each is marked imported, with its source, wherever it is shown, and stays unreviewed until someone records a decision on it.
 5. **Send the same files again** if a reply was lost. A month that already has a comparison stays as it is.
 
 To take it back, send `{"undo":"<importId>"}` with a new key. A month that somebody has decided on or revised since is kept and named. To add a date you found later, undo, correct the sheet and import again.
@@ -44,7 +44,7 @@ The month that is still running is not history. Save what was spent and promised
   "outside":{"source":"Brightwick Media, Google Ads","through":"2032-04-13","spentMicros":1843640000,"promisedMicros":1756360000,"limitMicros":3600000000}}}
 ```
 
-`trivet.campaign.read` with no arguments then returns `outsideTrivet` with `leftMicros`: the limit less what was spent, promised and bought here. The owner sees the same line under **Campaigns**. An agency's fee is not ad spend, so leave it out and say so in the rationale. Save a new version when the figures change. This is information. It does not stop Google from spending.
+`trivet.campaign.read` with no arguments then returns `outsideTrivet` with `leftMicros`: the limit less what was spent, promised and bought here. It is only as fresh as `through`, so name that day with it. The owner sees both under **Campaigns**. An agency's fee is not ad spend, so leave it out and say so in the rationale. Save a new version when the figures change. This is information. It does not stop Google from spending.
 
 ## Before the agency leaves
 

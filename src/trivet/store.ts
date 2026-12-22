@@ -1,4 +1,4 @@
-import { SourceError, fromSource } from './source-error.ts'
+import { PlainError, SourceError, fromSource } from './source-error.ts'
 import type { Submission, Decision, Report } from './model.ts'
 import { history } from './history.ts'
 import { evidence } from './evidence.ts'
@@ -18,7 +18,7 @@ export function reconcile(input: Submission): Report {
 
 export function checkSize(report: Report, input: Submission) {
   if (new TextEncoder().encode(JSON.stringify([report,input])).byteLength > 1800000)
-    throw Error('The comparison is too large. Limit both exports to the selected account and month.')
+    throw new PlainError('The comparison is too large. Limit both exports to the selected account and month.')
 }
 
 export type Summary = Pick<Decision, 'id' | 'actor' | 'recorded'> & { month: string; account: string; imported?: string }

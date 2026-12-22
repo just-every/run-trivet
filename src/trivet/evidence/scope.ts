@@ -15,6 +15,8 @@ export interface ScopedRow {
   notes: Set<string>
 }
 
+/** On a row that carries an inquiry, a sale or money when neither it nor a row with the same contact, deal or receipt has a date. */
+export const undatedNote = 'Missing interaction date'
 const pairKey = (pair: Pair) => JSON.stringify([pair.account, pair.campaign])
 const ids = ['contact', 'deal', 'receipt'] as const
 
@@ -62,7 +64,7 @@ function related<T>(rows: Source[], values: (row: Source) => T[]) {
   return (row: Source) => [...new Set([...associated(direct, row), ...associated(deals, row), ...associated(receipts, row)])]
 }
 
-export function scope(rows: Source[], period: Period): ScopedRow[] {
+export function scope(rows: Source[], period: Pick<Period,'account'|'month'|'asOf'>): ScopedRow[] {
   const asOf = day(period.asOf)
   const inMonth = (value: string) => value.startsWith(period.month + '-') && day(value) <= asOf
   const clickAccounts = index(rows, row => row.click ? [row.click] : [],
@@ -100,7 +102,7 @@ export function scope(rows: Source[], period: Period): ScopedRow[] {
       cohort = 'unknown'
       if (source.interaction) notes.add('Invalid interaction date')
       else if (associations(source).length || source.qualified || source.won || source.amount || source.booked) {
-        notes.add('Missing interaction date')
+        notes.add(undatedNote)
       }
     } else if (!selected.length) {
       cohort = 'outside'

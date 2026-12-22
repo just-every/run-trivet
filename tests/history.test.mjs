@@ -75,6 +75,19 @@ test('undated legacy rows keep the selected month and ambiguous action cost is s
   assert.ok(daily.findings.some(finding => finding.includes('ambiguous cost')))
 })
 
+test('a total row is never spend or a broken row, whichever column carries its label', () => {
+  for (const first of ['Day', 'Month', 'Customer ID', 'Currency code', 'Campaign status']) {
+    const dated = first === 'Day' || first === 'Month' ? '' : '|Month'
+    const value = {Day: '2024-02-01', Month: 'Feb 2024', 'Customer ID': '123-456-7890', 'Currency code': 'USD', 'Campaign status': 'Enabled'}[first]
+    const {spend, incompleteSpend} = reconcileHistory(input, rows(`
+      ${first}${dated}|Campaign|Campaign ID|Cost|Clicks|Impr.|Conversions
+      ${value}${dated && '|Feb 2024'}|Total Home Care|7|100.000001|10|100|1
+      Total: Account${dated && '| --'}| --| --|100.000001|10|100|1
+    `))
+    assert.deepEqual([spend, incompleteSpend], [100_000_001, false], first)
+  }
+})
+
 test('public CSV job reads a quoted Editor campaign name', async () => {
   const { history } = await import('../src/trivet/history.ts')
   const result = history({ ...input, historyCsv: '\uFEFF' + older, controlMicros: 10_000_000 })

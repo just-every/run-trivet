@@ -78,10 +78,11 @@ export function headings(table: string[][], ...names: string[]): number {
     names.every(name => cells.some(cell => cell.trim().toLowerCase() === name))))
 }
 
-const totalLabel = (...cells: string[]) => cells.map(cell => cell.trim())
-  .find(value => /^(total(?:$|:)|filtered total|account total$)/i.test(value)) ?? ''
+/** Google writes the label of a total row in its first cell, whichever column that is. A campaign can be named "Total ..." too. */
+export const totalLabel = (...cells: string[]) => cells.map(cell => cell.trim())
+  .find(value => /^(totals?(?:$|:)|filtered total|account total$)/i.test(value)) ?? ''
 
-function unknown(value: string): string {
+export function unknown(value: string): string {
   return /^(--|—|n\/a)$/i.test(value) ? '' : value
 }
 
@@ -138,7 +139,11 @@ export function readRows(input: Period, table: string[][], findings: string[]): 
   const rows: SourceRow[] = []
   for (const [i, cells] of body.entries()) {
     const row = i + start + 2
-    const get = (field: keyof typeof columns) => unknown(cells[indexes.get(field) ?? -1]?.trim() ?? '')
+    const cell = (field: keyof typeof columns) => unknown(cells[indexes.get(field) ?? -1]?.trim() ?? '')
+    const id = cell('campaign')
+    const total = totalLabel(id) || (id ? '' : totalLabel(cell('name'), cells[0]))
+    // The label can stand where a date, customer or currency belongs. It is not a wrong one.
+    const get = (field: keyof typeof columns) => total && totalLabel(cell(field)) ? '' : cell(field)
     try {
       if (cells.length !== headers.length || cells.every(cell => !cell.trim())) {
         throw new Error('empty row or column count differs from the header')
@@ -149,9 +154,6 @@ export function readRows(input: Period, table: string[][], findings: string[]): 
       if (account !== accountId(input.account)) throw new Error('customer differs from the selected account')
       if (currency !== input.currency.toUpperCase()) throw new Error(`currency ${currency} differs from ${input.currency}`)
       if (timeZone !== input.timeZone) throw new Error(`time zone ${timeZone} differs from ${input.timeZone}`)
-      const id = get('campaign')
-      // Google writes the label of a total row in its first cell, whichever column that is.
-      const total = totalLabel(id) || (id ? '' : totalLabel(get('name'), cells[0]))
       const day = googleDate(get('day')) || null
       const monthValue = googleDate(get('month'))
       if (day && !date(day)) throw new Error(`invalid Day ${day}`)
@@ -174,7 +176,7 @@ export function readRows(input: Period, table: string[][], findings: string[]): 
       const extracted = get('extracted') || input.extracted
       if (!date(extracted)) throw new Error('invalid extraction date')
       if (extracted > input.asOf) throw new Error('extraction is after the as-of date')
-      const name = get('name')
+      const name = cell('name')
       if (!id && !total) throw new Error('Campaign ID is missing')
       const group = get('group')
       const groupName = get('groupName')
