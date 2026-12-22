@@ -357,7 +357,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "14ce2c1d08f8c1615a9c46aee5f0971cce58e6880f6abb20230799872a2678c4",
+      "sha256": "25905d5e9c43e7daedda7727b2affbed7107e63a97696feb2da6129ea5b0e30b",
       "executable": false
     },
     "packaging.json": {
@@ -365,7 +365,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "4bdc9100032d859b381e672dbf4ea5727515f9bb1d27f7cacb07a390a4ad9bf5",
+      "sha256": "3ebf86ae28725a424998138ac888e8567f07a20cedc6ea5039996d42bbce637d",
       "executable": false
     },
     "public/brand/apple-touch-icon.png": {

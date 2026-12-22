@@ -37,7 +37,7 @@
   "dependencies": {
     "@tanstack/react-router": "1.170.41",
     "@tanstack/react-start": "1.168.60",
-    "hono": "4.13.13",
+    "hono": "4.13.16",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
@@ -58,7 +58,10 @@
   "pnpm": {
     "overrides": {
       "sharp": "0.35.5",
-      "undici": "7.29.1",
+      "undici": "7.30.1",
+      "seroval": "1.6.11",
+      "ws": "8.23.0",
+      "zod": "4.6.6",
       "source-map-js": "1.2.2",
       "@babel/core>semver@6.3.1": "6.3.2",
       "@babel/helper-compilation-targets>semver@6.3.1": "6.3.2"
