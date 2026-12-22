@@ -339,7 +339,7 @@ function decideTool(env: Bindings) {
     name: 'trivet.campaign.decide', title: 'Record a decision on a paid campaign',
     description: 'Record whether to keep, change, pause or stop a campaign bought with trivet.campaign.apply, any day of the month. Give its id, the from and to window you judged '
       + '(UTC dates, to exclusive), reasons, a revisit date (optional for stop) and results, the same inquiry rows as trivet.campaign.read. '
-      + 'Trivet reads the spend and hard cap from the network and saves them with the totals of your results, never the inquiry rows. null is unknown. Omit results when you have no inquiry records. '
+      + 'Trivet reads the spend and hard cap from the network and saves them with the totals of your results, never the inquiry rows. If company policy holds the call for approval, the private approval keeps them. null is unknown. Omit results when you have no inquiry records. '
       + 'Needs an idempotency_key. The owner reads the decision, its figures and what is unknown at the returned url. It does not change the campaign: follow next. Read decisions back with trivet.campaign.read and id alone.',
     scope: 'campaigns:write', readOnly: false, classes: ['sensitive'], clauses: ['ADS-DECISION-001', 'ADS-AGENT-001'],
     inputSchema: {type: 'object', additionalProperties: false, required: ['id', 'choice', 'reasons', 'from', 'to'], properties: {

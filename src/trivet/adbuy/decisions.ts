@@ -22,12 +22,14 @@ export function decisionEvidence(row: Campaign, state: {read: string; reasons?: 
   const inquiries = results?.inquiries.filter(item => !elsewhere.has(JSON.stringify([item.source?.trim(), item.campaign?.trim()])))
   const joined = results && sourceResults(managedSpend(report, [row], tags, window.from, window.to), {through: results.through, inquiries: inquiries!},
     [{source: row.source, campaign: row.key}])
+  // A window the network has not reached yet has no cost. Its 0 is not a figure, as in the results beside it.
+  const reached = report.as_of && report.as_of.slice(0, 10) >= window.from
   const {weeks: _weeks, ...line} = joined?.sources[0] ?? {weeks: null}
   return {
     window: {...window, time_zone: 'UTC', end: 'exclusive'},
     campaign: {read: state.read, reasons: state.reasons ?? [], revision, status, pending, uncertainty, drift, currency, dailyBudgetMicros, capMicros,
       headroomMicros, capReached, network_state},
-    spend: {status: report.status, reasons: report.reasons, as_of: report.as_of, totals: report.totals.length ? report.totals : null},
+    spend: {status: report.status, reasons: report.reasons, as_of: report.as_of, totals: reached && report.totals.length ? report.totals : null},
     results: joined && {through: results.through, gaps: joined.gaps, source: 'source' in line ? line : null,
       unattributed: joined.unattributed, outsideWindow: joined.outsideWindow, otherCampaigns: results.inquiries.length - inquiries!.length},
   }

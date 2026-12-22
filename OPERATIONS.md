@@ -18,6 +18,16 @@ An archive from a prerelease checkout can have a different migration schema and 
 
 ## Update and put back
 
+### Trivet 0.1.30
+
+Migration `0031_campaign_decisions.sql` adds the table of campaign decisions. Apply it before the new Worker serves. Without it, campaign reads by `id`, the campaign list and **Campaigns** fail.
+
+For undo, keep the migrated store and never remove 0031 or its table. Check out signed 0.1.29, add the unchanged `migrations/core/0031_campaign_decisions.sql` from this release, build and run `pnpm exec rer deploy` with the same stores, bindings and secrets. Plain 0.1.29 is refused, because the database records a migration that its source does not have. `rer deploy --put-back` accepts only a version with the same migrations, so it does not cross this release.
+
+The 0.1.29 Worker ignores the table and keeps reading, buying, changing and stopping campaigns. Until you return, it has no `trivet.campaign.decide`, no **Campaigns** page and no `commitments`, and it refuses the `refunded` outcome. A held campaign purchase can be approved under either version. Reject a held decision before the undo, because approving it on 0.1.29 refuses it and closes the request. Saved decisions are there again when 0.1.30 returns.
+
+A local archive holds campaigns and their decisions and restores them. Export and restore with 0.1.30. The plain 0.1.29 commands refuse a store or archive that has 0031.
+
 ### Trivet 0.1.26
 
 From 0.1.25 retain 0030 and rer 0.2.262. Review existing access before switching. Missing developer tokens no longer block monthly reporting, inspection or pause. Follow the [connection and retained return guide](docs/google-connection.md#upgrade-reversal-and-return).
