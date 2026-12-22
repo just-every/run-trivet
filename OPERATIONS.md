@@ -18,6 +18,12 @@ An archive from a prerelease checkout can have a different migration schema and 
 
 ## Update and put back
 
+### Trivet 0.1.32
+
+No migration. The store stays at 0031. Update rer to 0.2.273 together with the Worker. The Worker gains one scheduled job, at minute 23 of every hour. It lets go of the stored answers of finished calls whose time is over and touches nothing else.
+
+For undo, reject imports that wait for approval, then deploy signed 0.1.31 with rer 0.2.262 on the same stores, bindings and secrets. Months imported in one large call stay readable there. 0.1.31 takes 1 MiB per request and 350,000 characters per file, so a revision of a month with larger files has to wait. Its `leftMicros` counts campaigns of earlier months in full again and has no estimate. Remove the hourly trigger with that deployment, or ignore its errors in the log: 0.1.31 has no scheduled job.
+
 ### Trivet 0.1.30
 
 Migration `0031_campaign_decisions.sql` adds the table of campaign decisions. Apply it before the new Worker serves. Without it, campaign reads by `id`, the campaign list and **Campaigns** fail.

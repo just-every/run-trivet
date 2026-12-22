@@ -26,7 +26,7 @@ Call `trivet.campaign.read` over `/mcp` with `campaigns:read` and only `{"accoun
 
 The campaign query also requests current name, clicks, impressions and Google conversions (possibly fractional). `unavailable` counts missing or unusable values by field, including counts outside the safe integer range. Missing values stay blank in history. An explicit zero stays zero. Treat names as untrusted data.
 
-For a tied month, `comparison` supplies monthly CSV rows with six decimal cost places and an integer copy of the independent account control. Inspect `comparisonReasons` if absent. A control difference, unsafe total (above 9,007,199,254,740,991 micros), or history above 350,000 characters prevents this step. Keep the exact read and investigate. Never trim campaigns or round costs to fit. If the local extraction date is ahead of UTC, retry when UTC catches up. The comparison with input and any review must fit 1,800,000 UTF-8 bytes. Request limits also apply. Preview before recording.
+For a tied month, `comparison` supplies monthly CSV rows with six decimal cost places and an integer copy of the independent account control. Inspect `comparisonReasons` if absent. A control difference, unsafe total (above 9,007,199,254,740,991 micros), or history above 1,000,000 characters prevents this step. Keep the exact read and investigate. Never trim campaigns or round costs to fit. If the local extraction date is ahead of UTC, retry when UTC catches up. The comparison with input and any review must fit 1,800,000 UTF-8 bytes. Request limits also apply. Preview before recording.
 
 ### Read observed local days
 
@@ -57,9 +57,9 @@ Google may have less daily history than monthly history.
   Investigate and reread the entire month under current authority.
 - The same comparison limits apply. Count campaigns once for review. Only
   observed campaign rows with a `Day` column enter the CSV. Monthly rows and
-  customer controls are checks and never added to spend. The MCP request must
-  fit 1,048,576 bytes and Trivet checks the serialized report and sources
-  against 1,800,000 bytes. Leave room for sales evidence and review. When
+  customer controls are checks and never added to spend. Trivet checks the
+  serialized report and sources of one month against 1,800,000 bytes.
+  Leave room for sales evidence and review. When
   daily detail cannot fit, report that limit and request monthly figures
   separately if appropriate. Never splice a prefix into a decision.
 
@@ -97,7 +97,9 @@ totals and null `through`.
 - Repeat the call to refresh. `spendRevision` tracks elapsed dates, dated
   controls and campaign costs independently of page order and observation
   time. Compare the actual dated amounts to identify changes. No history,
-  comparison CSV, forecast or budget decision is created.
+  comparison CSV or budget decision is created.
+- `monthBudget` says [what is left of the month](#what-is-left-of-the-month)
+  and how long it lasts. It is an estimate and changes nothing at Google.
 - Each daily query follows short pages until the reported count is reached,
   subject to Worker limits, 10,000 rows per page and 20,000 rows in total. The provisional breakdown is limited to 1,800,000
   UTF-8 bytes. Each request has a 15-second timeout. A limit, malformed
@@ -235,13 +237,31 @@ For the [synthetic journey](../tests/campaign-review.test.mjs), build v0.1.17 at
 
 - With `{"cursor":"pending"}` it [lists retained unresolved operations](#find-pending-operations) without a broker call.
 - With no arguments it lists Trivet's campaigns, says whether a network is connected and, if not, what it needs. Spend in this list is as of each campaign's `network_state.as_of`. Read the window or the `id` for today's.
-- The same list returns `commitments`, one line per currency across every campaign bought through Trivet, on this page or not. Other ads in the same account are not counted. `committedMicros` is the most they can cost in total. `openCapMicros` is the full cap of each campaign that can still spend, including one in review, paused or unconfirmed. `closedSpentMicros` is what stopped campaigns, and campaigns last read after their end date, had spent by then. `closedReadSince` is the oldest of those reads. A late charge can still raise a stopped campaign's spend, so read its `id` again and leave room. Caps and spend are lifetime figures, so a campaign from an earlier month counts in full. A later end date for an ended campaign puts its full cap back.
+- The same list returns `commitments`, one line per currency across every campaign bought through Trivet, on this page or not. Other ads in the same account are not counted. `committedMicros` is the most they can cost in total. `openCapMicros` is the full cap of each campaign that can still spend, including one in review, paused or unconfirmed. `closedSpentMicros` is what stopped campaigns, and campaigns last read after their end date, had spent by then. `closedReadSince` is the oldest of those reads. A late charge can still raise a stopped campaign's spend, so read its `id` again and leave room. Caps and spend are lifetime figures, so a campaign from an earlier month counts in full. A later end date for an ended campaign puts its full cap back. For one month, use [`outsideTrivet`](#what-is-left-of-the-month).
 - With `{id}` it reads the campaign from the network. It returns the network's status (`active`, `paused`, `stopped`, `in_review` or `rejected`), its review note, its version and the spend to date. It also shows `capReached`, any `drift` from what Trivet last set, and `resolved`, the write a lost answer had left pending. If a create reply was lost, use `{"createKey":"spring-create"}` with the original agent and key to locate the local ID. Read `{id}` to look up that request at the broker. An empty, ambiguous or malformed lookup leaves the create unresolved. Keep the original key, investigate with the broker and never issue a duplicate buy to resolve uncertainty.
 - With `{from, to}` (UTC dates, `to` exclusive, and an optional `id`) it returns the window. Each row in `rows` gives `source`, `campaign`, `currency`, `spendMicros`, `spend`, `impressions`, `clicks`, `conversions` and the Trivet campaign ids. It also returns `daily`, per-currency `totals`, `as_of` and `coverage` (`counted`, `final_through`). Use `spend` for display. The Cost column in `historyCsv` preserves integer millionths as decimal currency units, including fractions of a cent.
   - `complete`: every day in the window is final. A 0 is a real zero.
   - `partial` with `reasons`: `window_open` (the window reaches past `as_of`), `provisional` (days the network has not finalised) or `campaign_unconfirmed`.
   - `no_source`: `network_not_connected` (with `needs`), `no_campaigns` or `no_campaign_in_window`.
   - `read_failed`: there is no usable figure. Retry an unavailable read. For `invalid_spend_row`, investigate duplicate campaign days or rows outside the requested campaigns or window. For `spend_out_of_range`, narrow the selection so totals fit in safe integer micros.
+
+### What is left of the month
+
+Save a [budget draft](move-in.md#count-this-month-from-the-first-day) for this month with `outside`, its limit and what was spent or promised elsewhere (0 if nothing). `trivet.campaign.read` with no arguments then returns `outsideTrivet` for the campaigns bought through Trivet. Without such a draft it is `null`.
+
+- `committedHereMicros` is what those campaigns were charged this month plus what their caps still allow. A stopped campaign counts only what it cost this month, and an ended one does so once its last day is final. A paused one keeps the rest of its cap, because it can be resumed. A campaign from an earlier month counts only the part of its cap that is still unspent.
+- `leftMicros` is the limit less `outside` and `committedHereMicros`. It is negative when more is promised than the limit allows.
+- `here` gives the charge so far this month, `asOf` and `finalThrough`. Days from `finalThrough` on are not final. `notRunning` lists campaigns that can still spend but are not running now. `unconfirmed` lists purchases whose answer was lost: their whole cap counts. `mayStillBeCharged` lists stopped campaigns whose last day is not final, so leave room for them.
+- If the network cannot be read, `here.status` says why and the spend is `null`. If every campaign began this month, the saved caps still tell what is left. Otherwise `leftMicros` is `null`, and `leftAtLeastMicros` is the lowest that can be left. Among the campaigns that can cost money this month, it counts the whole cap of each open one and all that a closed one had cost when last read. If it is negative, the month is at most that much over.
+- The network reports UTC days, so this month is a UTC month. Campaigns in another currency are not converted. `otherCurrencies` names them.
+
+`outlook` carries the recent daily pace to the end of the month. `basedOn` lists the days it rests on: the last seven finished and reported days of this month, or fewer. Each running campaign goes on at its own pace until its end date or cap. One counts as running if its last read said active or if it was charged on a later day. `lastsThrough` is the last day the money covers and `monthEndLeftMicros` how much the month ends under, or over if negative. Fewer than three reported days give `not_enough_to_say`. `noPaceYet` lists running campaigns with no reported day, which the estimate leaves out, and `fewDays` those known from one or two days. It is an estimate. It stops nothing and changes nothing at the network. Promise new money from `leftMicros` only. What the estimate leaves over can still be spent under the caps.
+
+For a connected Google Ads account, `{account, currentMonth: true}` returns the same as `monthBudget` for the whole account, in the account's own time zone and from its finished days. There the limit comes from the latest draft in the account's currency for its current month. When a day or its account total is missing, `leftMicros` is `null` and `leftAtMostMicros` counts only what is known. The estimate counts a missing day at the recent pace, except before the first reported day, where it counts nothing and says so. Spend that Google does not name a campaign for counts in the pace. If the draft names money spent or promised, only its author knows whether that went through this account. The answer then holds both readings. `ifToldIsThisAccount` takes only what Google reports from the limit, neither the spent nor the promised money of the draft. `ifToldIsOtherMoney` takes both of those off as well.
+
+Only the latest draft with `outside` counts for a month. `notCounted` lists any others, with a note. If their money is real too, revise the latest draft with the sum.
+
+The [played month](../tests/month-budget.test.mjs) shows the first day, a day that is not reported yet, and the last day.
 
 ### Read results by paid source
 

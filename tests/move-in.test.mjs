@@ -19,7 +19,7 @@ globalThis.Date = class extends RealDate {
   static now() { return RealDate.now()+shift }
 }
 after(() => { globalThis.Date = RealDate })
-const setDay = day => { shift = RealDate.parse(day+'T14:00:00Z')-RealDate.now() }
+const setDay = (day,time = '14:00') => { shift = RealDate.parse(day+'T'+time+':00Z')-RealDate.now() }
 const usd = amount => Math.round(amount*1e6)
 const account = '4825550137'
 const trace = process.env.TRIVET_MOVE_TRACE
@@ -150,8 +150,8 @@ test('a company moves a year of agency-run ads in, loses nothing, and works from
   note('MOVE',move)
 
   const {id:nellId} = await (await worker.database()).prepare("SELECT id FROM oa_operators WHERE role='owner'").first()
-  const morning = async day => {
-    setDay(day)
+  const morning = async (day,time) => {
+    setDay(day,time)
     await worker.restart()
     await worker.policy()
     nellBrowser = await worker.operator(nellId) // she signs in again
@@ -205,14 +205,53 @@ test('a company moves a year of agency-run ads in, loses nothing, and works from
   // Google goes on spending on the budgets the agency left. Trivet shows it and stops nothing by itself.
   const last = friday.days.slice(-3).reduce((sum,row) => sum+Number(row.spendMicros),0)/3, left = usd(promise.limit)-Number(friday.spendMicros)
   assert.ok(left > 0 && left < last*8)
+  // The read says so itself. The draft names this same account, so its money is not taken off twice.
+  const {monthBudget} = friday, {outlook} = monthBudget.ifToldIsThisAccount
+  assert.deepEqual([monthBudget.timeZone,monthBudget.told.source,monthBudget.unreportedDays,monthBudget.ifToldIsThisAccount.leftMicros,monthBudget.ifToldIsOtherMoney.leftMicros],
+    ['America/Chicago','Google Ads, read by Trivet',[],left,left-usd(promise.limit)])
+  // Every campaign goes on at its own pace, so the pump campaign that started on the 21st counts with its full days.
+  const pace = friday.days.slice(-2).reduce((sum,row) => sum+Number(row.spendMicros),0)/2
+  assert.deepEqual([outlook.basedOn.length,outlook.basedOn.at(-1),outlook.dailyPaceMicros,outlook.lastsThrough,outlook.monthEndLeftMicros],
+    [7,'2032-04-22',pace,'2032-04-'+(22+Math.floor(left/pace)),left-pace*8])
+  assert.deepEqual(outlook.fewDays,['21044118010'])
   count.questions++
-  note(`AGENT to Nell: ${Math.round(left/1e6)} dollars of April are left for 8 days, and Google spends ${Math.round(last/1e6)} a day. Lower the shared budget in Google Ads, or which campaign may I pause?`)
+  note(`AGENT to Nell: ${Math.round(left/1e6)} dollars of April are left for 8 days. ${outlook.says} Lower the shared budget in Google Ads, or which campaign may I pause?`)
   assert.match(await nell('/app?campaigns'),/Google Ads, read by Trivet/)
   // Taking the import back now keeps the month Trivet has worked on since.
   const late = await ok('decisions:write','history.import',{undo:back.importId,idempotency_key:'late-undo'})
   assert.deepEqual([late.kept,late.removed.length],[['2032-03'],11])
+
+  await morning('2032-05-01','03:00') // Already May in UTC. In Chicago it is the evening of 30 April, so the account's month is still April.
+  const evening = (await current()).monthBudget
+  assert.deepEqual([evening.month,evening.through,evening.limitMicros],['2032-04','2032-04-29',usd(promise.limit)])
+  assert.match(evening.ifToldIsThisAccount.outlook.says,/was used up after 2032-04-24 and the month ends/)
+  await morning('2032-05-01') // The first day of May. No day of it is over and nobody has set a limit.
+  const may = (await current()).monthBudget
+  assert.deepEqual([may.month,may.spentMicros,may.limitMicros,may.leftMicros,may.outlook.status],['2032-05',null,null,null,'not_enough_to_say'])
   note('TOTAL',count)
   assert.deepEqual([count.refused,violations],[0,[]])
+})
+
+test('two years by day go in with one call, and files that are too large are refused with what to send instead',async t => {
+  setDay(today)
+  const worker = await campaignWorker(t,undefined,() => shift)
+  const past = Array.from({length:24},(_,i) => new Date(Date.UTC(2030,3+i,1)).toISOString().slice(0,7))
+  const history = ['Campaign ID,Campaign,Day,Cost,Clicks,Impr.,Conversions'], totals = ['Month,Cost']
+  for (const month of past) {
+    const days = new RealDate(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5)),0)).getUTCDate()
+    for (let day = 1; day <= days; day++) for (let c = 0; c < 20; c++)
+      history.push(`${21044118001+c},"Service area ${c}, search and call ads",${month}-${String(day).padStart(2,'0')},12.50,3,90,1`)
+    totals.push(`${month},${days*20*12.5}`)
+  }
+  const sales = writeRows([evidenceHead,...past.map((month,i) => ['C'+i,'J'+i,'R'+i,'','21044118001',account,month+'-02',month+'-03',month+'-04',month+'-05','800','800','USD'])])
+  const args = {account,currency:'USD',timeZone:'America/Chicago',extracted:today,asOf:today,qualification:'v1',windowDays:30,source:'Old tool',
+    accountCsv:totals.join('\n'),historyCsv:history.join('\n'),evidenceCsv:sales}
+  assert.ok(args.historyCsv.length > 1_000_000)
+  const saved = await worker.call('decisions:write','history.import',{...args,idempotency_key:'years'})
+  assert.deepEqual([saved.saved,saved.totals.differenceMicros,saved.totals.spendMicros,saved.totals.receivedMicros],[24,0,usd(731*20*12.5),usd(24*800)],JSON.stringify(saved).slice(0,400))
+  assert.ok((await worker.call('decisions:read','history.preview',args)).months.every(row => row.status === 'already_saved'))
+  const large = await worker.call('decisions:read','history.preview',{...args,historyCsv:args.historyCsv+'\n'.repeat(3_000_000)})
+  assert.match(large.message,/^The three files hold 4,\d{3},\d{3} characters and one call carries 4,000,000\. Send the campaign report in two parts by month/)
 })
 
 test('an import waits for approval, stops with Pause and says what is wrong without quoting the files',async t => {

@@ -10,10 +10,10 @@ import { loadDraft, draftChains } from './budget/drafts.ts'
 import { budgetView } from './budget/view.ts'
 import { page, workspacePage } from './page.ts'
 import { save } from './record.ts'
-import { outsideThisMonth } from './budget/outside.ts'
+import { monthLeft } from './budget/month-left.ts'
 import { campaignsView } from './adbuy/page.ts'
 import { campaignDecisions } from './adbuy/decisions.ts'
-import { campaignTags, commitments, listCampaigns, loadCampaign } from './adbuy/store.ts'
+import { allCampaigns, campaignTags, commitments, listCampaigns, loadCampaign } from './adbuy/store.ts'
 
 const headers = {
   'cache-control':'private, no-store',
@@ -67,9 +67,9 @@ export async function workspace(request: Request, env: Bindings, actor: {id:stri
     if (id && !linked || after && !await loadCampaign(env.DB,after)) return new Response('Unknown campaign',{status:404,headers})
     const {campaigns,nextCursor} = await listCampaigns(env.DB,after || undefined,50)
     if (linked && !campaigns.some(row => row.id === linked.id)) campaigns.unshift(linked)
-    const [latest] = await draftChains(env.DB), committed = await commitments(env.DB)
+    const [latest] = await draftChains(env.DB), bought = await allCampaigns(env.DB)
     return html(workspacePage(name,campaignsView(campaigns,await campaignDecisions(env.DB,campaigns.map(row => row.id)),
-      committed,await campaignTags(env.DB),latest?.[0],nextCursor,await outsideThisMonth(env.DB,committed,Date.now())),'campaigns',list.length > 0))
+      commitments(bought),await campaignTags(env.DB),latest?.[0],nextCursor,await monthLeft(env.DB,bought,Date.now())),'campaigns',list.length > 0))
   }
   const drafts = params.has('budgets')
   if (params.has('budget') || drafts || (!list.length && !params.has('new') && !params.has('id'))) {
@@ -77,7 +77,7 @@ export async function workspace(request: Request, env: Bindings, actor: {id:stri
     const draft = id ? await loadDraft(env.DB,id) : null
     if (id !== null && !draft) return new Response('Unknown budget proposal',{status:404,headers})
     const saved = await draftChains(env.DB)
-    return html(saved.length ? workspacePage(name,budgetView(saved,draft,(await commitments(env.DB)).length > 0),'drafts',list.length > 0)
+    return html(saved.length ? workspacePage(name,budgetView(saved,draft,(await allCampaigns(env.DB)).length > 0),'drafts',list.length > 0)
       : workspacePage(name,entry(drafts),'entry',list.length > 0))
   }
   const id = params.get('id') ?? (params.has('new') ? undefined : list[0]?.id)

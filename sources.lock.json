@@ -117,7 +117,7 @@
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "1156819cddcfc257a3293912230e1162184c7fd16854e5216c5efc23f9008053",
+      "sha256": "577def13892d9d9d55481decc7b75711b5f14d2c80fe802201956ee4502a33a5",
       "executable": false
     },
     "docs/budget.md": {
@@ -125,7 +125,7 @@
       "executable": false
     },
     "docs/campaigns.md": {
-      "sha256": "2709a0125bca7c454cd91596b1414233e9c4530fecaf702f2eb52fac772ad0cd",
+      "sha256": "6a9cda7e1a84608e5e9ab7ac1f65c9975d466c722351e8b654ecb9faf0174b39",
       "executable": false
     },
     "docs/change.md": {
@@ -181,7 +181,7 @@
       "executable": false
     },
     "docs/move-in.md": {
-      "sha256": "f21be0283ada5010b0a66db70bf35b17fbc2738b2f30c153a4791554042280c9",
+      "sha256": "96a39a583679f177e9736e5f6a0201c3689f5f67e9653fcd0e790378d53c3c35",
       "executable": false
     },
     "docs/policy-limits.md": {
@@ -353,7 +353,7 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "0c36ad81711adc5c65fec2a3c412b48441e040fe24d5875760ce60b82e2439d5",
+      "sha256": "79b629f2220ea2296644f075f01777d7c0110f95642982d877a7bb2ba76c89ea",
       "executable": false
     },
     "package.json": {
@@ -2325,7 +2325,7 @@
       "executable": false
     },
     "src/trivet/adbuy/page.ts": {
-      "sha256": "301b02a80e4ccd4b4f19d8bd4ef8d558997a573e915170fd9b22dd7941251a63",
+      "sha256": "5554e9c60c9adaa1c3a09a37ba5d04cab1406b698ae6c74eb894689991957cc6",
       "executable": false
     },
     "src/trivet/adbuy/paid-spend.ts": {
@@ -2353,11 +2353,11 @@
       "executable": false
     },
     "src/trivet/adbuy/store.ts": {
-      "sha256": "9e2187947cafd0f0e596f821e0dc8624fb7caa798cc10113bd7aad31841b6101",
+      "sha256": "3e49faa467689ce9463ee24a6dc29e3c00166a0255faa4e48063cecd4416c020",
       "executable": false
     },
     "src/trivet/adbuy/tools.ts": {
-      "sha256": "b6dbaca0fab5ac8a93eabcf2d8492b6fcb9f40f0b8421ee31734d6cdf94f6db2",
+      "sha256": "d4932c3b444fd111344d455a7f13d4ff84e4ae58c63245c9bb49c472c32644e9",
       "executable": false
     },
     "src/trivet/agent.ts": {
@@ -2385,15 +2385,15 @@
       "executable": false
     },
     "src/trivet/budget/month-left.ts": {
-      "sha256": "40ffc5b3d445674e15a85c48119dff2e7846a90a8efacc3091eff96b18a74222",
+      "sha256": "c75da75e353a942ba8bb6e9c4c6340a15473830ddd85fbe191c0ef1813157710",
       "executable": false
     },
     "src/trivet/budget/outlook.ts": {
-      "sha256": "f23561f55c86886c57e813ea42d66b4f6d73bc1dba5f14eb0e15de4c923cf2f0",
+      "sha256": "d4a940ce273431f193b546c30f1be424692065a544632bce5f82d68bde7fba14",
       "executable": false
     },
     "src/trivet/budget/outside.ts": {
-      "sha256": "8cb68d5ce08231b15257c2420d4e2d409dae4fa9ce4d9a5d762aa8e65440d913",
+      "sha256": "27897f233402005ec066bbd96c12f1d6cd5f2a238771c406a4bc829a51ec2563",
       "executable": false
     },
     "src/trivet/budget/plan.ts": {
@@ -2653,7 +2653,7 @@
       "executable": false
     },
     "src/trivet/routes.ts": {
-      "sha256": "b1bbd79607441816a2b16d93fc9120bddc6a194fcb100c42f95c03ba2eab258a",
+      "sha256": "5c6e9b19620d533a6145a8004842bc3e8bbcfff0bbb7335a6d10c07f643728ea",
       "executable": false
     },
     "src/trivet/signal.ts": {
@@ -2857,7 +2857,7 @@
       "executable": false
     },
     "tests/month-budget.test.mjs": {
-      "sha256": "047f1b5f88e41db9c38df30116072b8b417824d85ee49a1e60128d28979a0327",
+      "sha256": "dd76f6ce1b3a444dd366eed2e485166667b613475a0304b5f7c71353441c87fb",
       "executable": false
     },
     "tests/month.mjs": {
@@ -2869,7 +2869,7 @@
       "executable": false
     },
     "tests/move-in.test.mjs": {
-      "sha256": "aad4c2a66506e310448e391d0717f61ff5bc8f6554c5ee8b9675098a6acb7221",
+      "sha256": "6a769223797d96b658339108e497c08c224339afafde51bb94afb2013964c249",
       "executable": false
     },
     "tests/observation-reversal.mjs": {
@@ -2937,7 +2937,7 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "986cb4bd2c2a1ffb3c048230b6c562fd7cc8bf7e472a9b47cfebd27de0127f84",
+      "sha256": "228b87d93701ae06e600be6f8fc4f1fc3caf10aa4e35e933c3300198b312aa77",
       "executable": false
     },
     "vite.config.ts": {

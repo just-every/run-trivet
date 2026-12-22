@@ -8,7 +8,7 @@ The owner can send this as it is:
 
 > We are moving our ad reporting to our own tool. Please send these before your last day. Please do not pause, start or change any campaign for this.
 >
-> 1. **Campaigns by month.** In Google Ads, open Campaigns and include paused and removed ones. Set the dates to the last 12 full months, segment by Month, and show the columns Campaign ID, Budget name, Currency code, Cost, Clicks, Impr. and Conversions. Download it as **.csv**, not Excel .csv.
+> 1. **Campaigns by month.** In Google Ads, open Campaigns and include paused and removed ones. Set the dates to the last 24 full months, segment by Month, and show the columns Campaign ID, Budget name, Currency code, Cost, Clicks, Impr. and Conversions. Download it as **.csv**, not Excel .csv.
 > 2. **The account total by month.** The same dates and Month segment for the whole account, with Customer ID, Currency code and Cost.
 > 3. **This month so far.** Campaigns with Campaign ID, status, Budget, Budget name, Budget type and Cost, and the last day it covers. Tell us which campaigns share a budget.
 > 4. **Conversions by action.** File 1 again, segmented by conversion action, with a note of what each action counts. Tell us if one web form or call is counted twice.
@@ -32,7 +32,7 @@ The agent needs `decisions:read` and `decisions:write`.
 
 To take it back, send `{"undo":"<importId>"}` with a new key. A month that somebody has decided on or revised since is kept and named. To add a date you found later, undo, correct the sheet and import again.
 
-A request can hold about one million characters. If a year by day is too large, import by month, or send fewer months at a time.
+One call takes up to 24 closed months, by month or by day, as long as the three files together hold no more than 4,000,000 characters. That is about two years by day for 40 campaigns with 6,000 inquiries. If yours are larger, send the campaign report in two parts by month, each with the same account report and sales file. If a person must approve the call, it can carry at most 1,800,000 bytes, which is about 1,700,000 characters, or two years by day for 14 campaigns with 3,000 inquiries. Split a larger one the same way. Each part then needs its own approval.
 
 ## Count this month from the first day
 
@@ -44,7 +44,9 @@ The month that is still running is not history. Save what was spent and promised
   "outside":{"source":"Brightwick Media, Google Ads","through":"2032-04-13","spentMicros":1843640000,"promisedMicros":1756360000,"limitMicros":3600000000}}}
 ```
 
-`trivet.campaign.read` with no arguments then returns `outsideTrivet` with `leftMicros`: the limit less what was spent, promised and bought here. It is only as fresh as `through`, so name that day with it. The owner sees both under **Campaigns**. An agency's fee is not ad spend, so leave it out and say so in the rationale. Save a new version when the figures change. This is information. It does not stop Google from spending.
+`trivet.campaign.read` with no arguments then returns `outsideTrivet` with `leftMicros`: the limit less what was spent, promised and bought here for this month. It is only as fresh as `through`, so name that day with it. The owner sees the draft under **Campaigns**. An agency's fee is not ad spend, so leave it out and say so in the rationale. Save a new version with `previousId` when the figures change. If two separate drafts hold money spent elsewhere, only the latest counts and `notCounted` names the others.
+
+Once Google reporting is connected, `trivet.campaign.read` with `{"account":"4825550137","currentMonth":true}` adds `monthBudget`: what the account spent, what is left of the limit and, in `outlook.says`, how long that lasts at the recent pace. If the draft also names money, you get two answers. Use `ifToldIsThisAccount` if that money went through this same account, as in an agency's figure for it, and `ifToldIsOtherMoney` if it comes on top. This is information. It does not stop Google from spending. What is left of the month (`docs/campaigns.md`) explains every field.
 
 ## Before the agency leaves
 

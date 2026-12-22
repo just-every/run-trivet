@@ -1,4 +1,4 @@
-import { outsideThisMonth } from '../budget/outside.ts'
+import { googleMonthLeft, monthLeft } from '../budget/month-left.ts'
 import { googleMonth } from './google.ts'
 import { prepareBearerWrite, defineTool, ToolRefusal, type ToolContext, type ClassAndFacts } from '../../modules/agent-door/index.ts'
 import { withMoneyDisplay } from '../../modules/agent-door/page-words.ts'
@@ -13,7 +13,7 @@ import { spendWindow } from './spend.ts'
 import { managedSpend, googleSpend } from './paid-spend.ts'
 import { parseResults, resultsSchema, sourceResults } from './results.ts'
 import { campaignDecisions, decisionChoices, decisionEvidence, latestDecisions, savedDecision, saveDecision, type DecisionChoice } from './decisions.ts'
-import { beginChange, failChange, deleteCampaign, hash, insertCampaign, listCampaigns, pendingCampaigns, loadCampaign, campaignTags, commitments, markPending, taggedCampaigns, newer, observationIssue, flagObservation, observe, view, type Campaign, type PendingChange } from './store.ts'
+import { allCampaigns, beginChange, failChange, deleteCampaign, hash, insertCampaign, listCampaigns, pendingCampaigns, loadCampaign, campaignTags, commitments, markPending, taggedCampaigns, newer, observationIssue, flagObservation, observe, view, type Campaign, type PendingChange } from './store.ts'
 
 const ops = ['create', 'change', 'pause', 'resume', 'stop'] as const
 type Op = typeof ops[number]
@@ -438,14 +438,16 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
   })
   const read = defineTool({
     name: 'trivet.campaign.read', title: 'Read campaigns and their spend',
-    description: 'For provisional Google Ads spend use only account and currentMonth=true. Read finished account-local days through yesterday, daily controls, campaign totals, gaps and spendRevision. No decision source or forecast. '
+    description: 'For provisional Google Ads spend use only account and currentMonth=true. Read finished account-local days through yesterday, daily controls, campaign totals, gaps, spendRevision and monthBudget. Not a source for a saved comparison. '
       + 'Google reporting is read-only. The operator configures an eligible Google Ads API Cloud project, one client and either offline OAuth renewal per report or a current access token. Never supply credentials here. On refresh_denied stop and ask the operator to check consent. '
       + 'account (10 digits) and month (YYYY-MM), optionally daily=true for observed local dates and daily controls: reconcile direct Google Ads spend in a closed account month, with exact decimal-string micros. Spread comparison into trivet.decision.compare with evidenceCsv, asOf, windowDays and qualification. Check unavailable fields and comparisonReasons. '
       + 'No arguments: list Trivet campaigns. For list and window reads pass nextCursor as cursor until null. Optional pageSize up to 500. campaign_page totals cover that page only. createKey alone: locate this agent’s local create by its original idempotency key. After a lost create read by ID to reconcile, then by ID again. Never buy again to get a receipt. '
       + 'Start with cursor "pending" and optional pageSize only for retained unresolved writes. Follow nextCursor until null. Check pending and hasPendingChange together. No broker call or proof of delivery, settlement, available funds or safe retry. Read each id separately to reconcile. '
       + 'id alone also returns decisions saved with trivet.campaign.decide, newest first. The list adds the latest decision and revisit date per campaign. '
       + 'It also adds commitments per currency: committedMicros is the most the campaigns bought here can cost in total, open caps plus what ended campaigns had spent when last read. A late charge can still add to it, and other ads in the account are not counted. Check it against the company budget before raising a cap. '
-      + 'outsideTrivet is what the latest budget draft for this month says was spent or promised elsewhere, as told, not measured. Its leftMicros takes that and committedMicros from the limit for the month. Name through whenever you name leftMicros: spending elsewhere after that day is not in it. null means nobody recorded it. '
+      + 'outsideTrivet is what the latest budget draft for this month says was spent or promised elsewhere, as told, not measured. null means nobody recorded it. Its leftMicros takes that and committedHereMicros from the limit for the month: what campaigns bought here were charged this month plus what their caps still allow. Name through whenever you name leftMicros: spending elsewhere after that day is not in it. here.finalThrough is the first day that is not final. If the network cannot be read, leftAtLeastMicros is the lowest that can be left: negative means at most that much over. '
+      + 'Its outlook carries the recent daily pace of the campaigns running now to the end of the month. says tells through which day the money lasts and how much the month ends over or under, basedOn the days it rests on. It is an estimate and stops nothing. Promise new money from leftMicros only: what the outlook leaves over can still be spent under the caps. null in either is unknown, except that lastsThrough null in an estimate with a limit means the money covers no day. '
+      + 'The Google currentMonth read returns the same for the whole account as monthBudget. If the draft names other money, it answers twice, because only you know whether that money went through this account. notCounted lists other drafts whose money is left out. '
       + 'id alone: compare brokerConfiguration and its differences, version and as_of with saved campaign intent. Configuration cannot prove placement or settlement. Check read, pending, uncertainty, network_state, drift and effectiveCapMicros. Only rely on confirmed headroomMicros. '
       + 'from and to (UTC dates, to exclusive): spend, impressions, clicks and conversions by utm source and campaign, by day, with as_of, coverage and '
       + 'status complete, partial (reasons), no_source or read_failed. A 0 under complete is a real zero. '
@@ -482,7 +484,8 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
       if (args.currentMonth !== undefined) {
         if (args.currentMonth !== true || typeof args.account !== 'string' || Object.keys(args).length !== 2)
           throw new ToolRefusal('invalid_arguments', 'Supply only account and currentMonth=true for provisional Google Ads spend.')
-        return reportResult(ctx,await withResults(await googleMonth(env, ctx, args.account, {currentMonth:true}, reader)))
+        const report = await googleMonth(env, ctx, args.account, {currentMonth:true}, reader), monthBudget = await googleMonthLeft(ctx.db,report)
+        return reportResult(ctx,{...await withResults(report),...(monthBudget ? {monthBudget} : {})})
       }
       if (args.account !== undefined || args.month !== undefined || args.daily !== undefined) {
         if (typeof args.account !== 'string' || typeof args.month !== 'string' || Object.keys(args).some(key => !['account','month','daily'].includes(key)))
@@ -533,9 +536,10 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
         const page = await spend(campaigns,window,Boolean(args.cursor || nextCursor))
         return checked({...page,nextCursor})
       }
-      const committed = await commitments(ctx.db)
+      const bought = await allCampaigns(ctx.db)
+      await checkDispatch()
       return checked({campaigns: campaigns.map(row => view(row)), decisions: await latestDecisions(ctx.db,campaigns.map(row => row.id)),
-        commitments: committed, outsideTrivet: await outsideThisMonth(ctx.db,committed,ctx.now()), nextCursor, network: network.name, connected: !network.missing.length,
+        commitments: commitments(bought), outsideTrivet: await monthLeft(ctx.db,bought,ctx.now(),network), nextCursor, network: network.name, connected: !network.missing.length,
         ...(network.missing.length ? {needs: network.missing} : {})})
     },
   })

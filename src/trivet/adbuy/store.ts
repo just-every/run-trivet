@@ -61,6 +61,14 @@ export async function taggedCampaigns(db: D1Database, source: string, key: strin
 /** Its last day was over when the network last answered. Network days are UTC. */
 export const pastEnd = ({observed, observedAt}: Campaign) =>
   Boolean(observed?.endDate && observedAt!.slice(0, 10) > observed.endDate)
+/** Nothing Trivet asked for is unanswered and the network's answers agree. */
+const isSettled = ({observed: o, pending}: Campaign) => Boolean(o && !pending && !o.pendingChange && !o.uncertainty)
+export const isStopped = (c: Campaign) => isSettled(c) && c.observed!.status === 'stopped'
+export const highestCap = ({spec, observed: o}: Campaign) =>
+  Math.max(spec.capMicros, o?.capMicros ?? 0, o?.pendingChange?.set.capMicros ?? 0, o?.spentMicros ?? 0)
+
+export const allCampaigns = async (db: D1Database) =>
+  (await db.prepare(`SELECT ${columns} FROM trivet_campaigns`).all<Row>()).results.map(parse)
 
 /**
  * The most the campaigns bought here can cost in total, per currency. One that can still spend counts its whole
@@ -72,21 +80,20 @@ export interface Commitment {
   closedCampaigns: number; closedSpentMicros: number; closedReadSince: string | null
   committedMicros: number
 }
-export async function commitments(db: D1Database) {
+export function commitments(campaigns: Campaign[]) {
   const totals = new Map<string, Commitment>()
-  for (const c of (await db.prepare(`SELECT ${columns} FROM trivet_campaigns`).all<Row>()).results.map(parse)) {
+  for (const c of campaigns) {
     const {currency} = c.spec, o = c.observed
     if (!totals.has(currency)) totals.set(currency, {currency, openCampaigns: 0, openCapMicros: 0,
       closedCampaigns: 0, closedSpentMicros: 0, closedReadSince: null, committedMicros: 0})
     const total = totals.get(currency)!
-    const settled = o && !c.pending && !o.pendingChange && !o.uncertainty
-    if (settled && (o.status === 'stopped' || pastEnd(c))) {
+    if (o && (isStopped(c) || isSettled(c) && pastEnd(c))) {
       total.closedCampaigns++
       total.closedSpentMicros += o.spentMicros
       if (!total.closedReadSince || c.observedAt! < total.closedReadSince) total.closedReadSince = c.observedAt
     } else {
       total.openCampaigns++
-      total.openCapMicros += Math.max(c.spec.capMicros, o?.capMicros ?? 0, o?.pendingChange?.set.capMicros ?? 0, o?.spentMicros ?? 0)
+      total.openCapMicros += highestCap(c)
     }
     total.committedMicros = total.openCapMicros + total.closedSpentMicros
   }

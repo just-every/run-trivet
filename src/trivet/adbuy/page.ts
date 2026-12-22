@@ -3,7 +3,8 @@ import { proposedAmount } from '../budget/proposal.ts'
 import type { Revision } from '../budget/drafts.ts'
 import { decisionsKept, type CampaignDecision } from './decisions.ts'
 import type { NetworkStatus } from './network.ts'
-import { outsideText, type outsideThisMonth } from '../budget/outside.ts'
+import type { MonthLeft } from '../budget/month-left.ts'
+import { outsideText } from '../budget/outside.ts'
 import { pastEnd, type Campaign, type CampaignTag, type Commitment } from './store.ts'
 
 const when = (iso: string) => `<time datetime="${escape(iso)}">${escape(iso.replace('T',' ').slice(0,16))} UTC</time>`
@@ -79,9 +80,16 @@ function commitment(c: Commitment) {
 }
 
 /** What the agent bought, decided and measured, for the owner. It reads saved records and calls no network. */
-export function campaignsView(campaigns: Campaign[], decisions: CampaignDecision[], commitments: Commitment[], tags: CampaignTag[], proposal: Revision|undefined, next: string|null, elsewhere: Awaited<ReturnType<typeof outsideThisMonth>>) {
-  const outside = elsewhere ? `<p>This month, as told to Trivet: ${outsideText(elsewhere,elsewhere.currency)}${elsewhere.leftMicros === null ? ''
-    : ` After what was bought here, <strong>${money(elsewhere.leftMicros,elsewhere.currency)}</strong> is left, going by spending outside Trivet through ${escape(elsewhere.through)}.`} <a href="/app?budget=${escape(elsewhere.budgetId)}">Open the draft it comes from</a></p>` : ''
+export function campaignsView(campaigns: Campaign[], decisions: CampaignDecision[], commitments: Commitment[], tags: CampaignTag[], proposal: Revision|undefined, next: string|null, elsewhere: MonthLeft|null) {
+  const left = (micros: number, exact: boolean) =>
+    ` After what was bought here, ${exact ? '' : 'at least '}<strong>${money(micros,elsewhere!.currency)}</strong> is left, going by spending outside Trivet through ${escape(elsewhere!.through)}.`
+  // Saved records cannot split a campaign from an earlier month, so then at most a lowest figure is known.
+  const atLeast = elsewhere && 'leftAtLeastMicros' in elsewhere ? elsewhere.leftAtLeastMicros : null
+  const outside = elsewhere ? `<p>This month, as told to Trivet: ${outsideText(elsewhere,elsewhere.currency)}${
+    typeof elsewhere.leftMicros === 'number' ? left(elsewhere.leftMicros,true) : typeof atLeast !== 'number' ? ''
+      : (atLeast > 0 ? left(atLeast,false) : '')+` A campaign that began before this month makes what is left ${atLeast > 0 ? 'uncertain' : 'unknown'} on this page. Your agent can read it.`
+    } <a href="/app?budget=${escape(elsewhere.budgetId)}">Open the draft it comes from</a>${
+    elsewhere.notCounted ? ` ${escape(elsewhere.notCounted.says)}` : ''}</p>` : ''
   if (!campaigns.length) return '<h1 class="draft-title">Campaigns</h1><p>No campaigns bought through Trivet yet.</p>'+outside
   return `<h1 class="draft-title">Campaigns</h1>
     <p class="overline">Saved figures. Each decision keeps the ones it was made on.</p>
