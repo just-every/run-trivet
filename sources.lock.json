@@ -153,7 +153,7 @@
       "executable": false
     },
     "docs/delete-a-person.md": {
-      "sha256": "83dd0ee071ddca8f60467501e2918217130b8c03cc6a1b4a9a9a847fd78c66dc",
+      "sha256": "33d039b3142fe03a53e54d7b83efee3af0ab86cc4b83b1b4faa020dfa94ecf3e",
       "executable": false
     },
     "docs/exclusions.md": {
@@ -193,7 +193,7 @@
       "executable": false
     },
     "docs/move-in.md": {
-      "sha256": "9f63e214509eac2344990ffffce87b7ff0b1541802d716f959e019b3bfd0ff69",
+      "sha256": "01393acc28cdb9639f81ab8c3d39751b533b3e3a47ae4619e1d8690ee347ae4f",
       "executable": false
     },
     "docs/policy-limits.md": {
@@ -233,7 +233,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "07809661eaf3ee602e16b60669df1196c522aeaf355a986c1c823df21f30258b",
+      "sha256": "cf3f674b83fc207343cabddde6b160ed3274d42d9d44a30ff6e122407e506d60",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -362,6 +362,10 @@
     },
     "migrations/core/0032_agent_standing_approvals.sql": {
       "sha256": "49d58abec9f02597edb30cc138c434c4e6b9275faaccd8d20c0685c35f7ee295",
+      "executable": false
+    },
+    "migrations/core/0033_staged_comparisons.sql": {
+      "sha256": "de041a9f0486fe2f0833734ecaad7e7f022cd21957571c0f87f0387fdacd53f0",
       "executable": false
     },
     "OPERATIONS.json": {
@@ -2317,7 +2321,7 @@
       "executable": false
     },
     "src/server.ts": {
-      "sha256": "b98756123605aa100555a3d37494de8551e8eb0365c7abfbf66fbf4489934175",
+      "sha256": "0a1b1c774dfdff4f1f4c40153294bc4107844644179fd75f82276440fcec564e",
       "executable": false
     },
     "src/site/docs.ts": {
@@ -2573,7 +2577,7 @@
       "executable": false
     },
     "src/trivet/csv.ts": {
-      "sha256": "b82d1566633ac5cdcc3da4172349471aaa8ab8dfb7ce42a04dd7b342fa2de64a",
+      "sha256": "158436d52b193e7ef5968815bf51dfeeee3547e2890d453cb6ecd409a7ce7b2f",
       "executable": false
     },
     "src/trivet/decision.ts": {
@@ -2613,7 +2617,7 @@
       "executable": false
     },
     "src/trivet/evidence/reconcile.ts": {
-      "sha256": "74845a4dff0483a247d18d81df038750741d2a028ed75d8e1a71477f2a561846",
+      "sha256": "1ea59fa7db4aeda3fb8fb3bf9d9624c58b09eb6bd888fb997cf3c6c1c822129e",
       "executable": false
     },
     "src/trivet/evidence/scope.ts": {
@@ -2621,7 +2625,7 @@
       "executable": false
     },
     "src/trivet/evidence/source.ts": {
-      "sha256": "d0425d26d6dc794df050ed6d38a96180b545a726f446d6c02480da1f05cbe93e",
+      "sha256": "58e8ae1a1162a6e4da6df6877ab711d561ef7391e400299dc1cbac2aa28f9d92",
       "executable": false
     },
     "src/trivet/evidence/values.ts": {
@@ -2665,11 +2669,11 @@
       "executable": false
     },
     "src/trivet/history/tools.ts": {
-      "sha256": "9e11dcb0a2467e786241fa6fc9ae7c0607cbf9109067a17dc8c897d8e3f3fb0e",
+      "sha256": "8d9ba8de463e5fb3606a48505d93ad6f49f64d6094d3fd60079670aab1dc5f6d",
       "executable": false
     },
     "src/trivet/history/year.ts": {
-      "sha256": "c93702c8cbf021228abdb12fb524c900389869c22812f3ffb910c1747f16b815",
+      "sha256": "bd9677bddf1fc7c618dbc0cc50d7aa3a2d36d20f2cee71dcd97807e6370caa7d",
       "executable": false
     },
     "src/trivet/model.ts": {
@@ -2685,11 +2689,11 @@
       "executable": false
     },
     "src/trivet/people.ts": {
-      "sha256": "b4375b2ed459c7166ccefe87daa92dd7d9a4c9a5fc7fc4c8f80aab6419396926",
+      "sha256": "285326be0bd21bd415f4130ba5d9a3406cba3e41238ece5cd1a04f7bf5ce8933",
       "executable": false
     },
     "src/trivet/period.ts": {
-      "sha256": "a1e63180751938bf0df795b059394e20fd86a3be517ee7642900f015b54fe52b",
+      "sha256": "473f409fe28be3e234be64b383674a86ccdb295b4ffe6af8c1c0fe9df18cd419",
       "executable": false
     },
     "src/trivet/planning.ts": {
@@ -2765,11 +2769,15 @@
       "executable": false
     },
     "src/trivet/source-error.ts": {
-      "sha256": "d7dd7964f0d19eccc2912f8483834ca183f4847f132c9652045d5dc1508628e8",
+      "sha256": "b38f93ae4c39d1887a9f26658db0732df3bd284f7ff134ef2cb163a14aaf17dd",
+      "executable": false
+    },
+    "src/trivet/staged.ts": {
+      "sha256": "b61d8a755920bc3528695fc45fab1a780785cd5bf99d356ebb9b1fd245786541",
       "executable": false
     },
     "src/trivet/store.ts": {
-      "sha256": "5dd61aec8bcc935b678b14c9392322505b68ed0dce39b796c9c81603c57d1c25",
+      "sha256": "b353ecdc771cbcd8afc62b6927341d13d197c6ad2d64bd9edcd2fdeded22b3d8",
       "executable": false
     },
     "src/trivet/transfer.ts": {
@@ -2897,7 +2905,7 @@
       "executable": false
     },
     "tests/google-pause-return.mjs": {
-      "sha256": "14d4bf1dc1138103e8e2d16ce38c9766f007cef3eac043311452743804252ebf",
+      "sha256": "11d820afd6ac263a184e7911ce3fcdfee5a8bd001037c5dc4e0063cb4143ebc9",
       "executable": false
     },
     "tests/google-pause.mjs": {
@@ -2957,7 +2965,7 @@
       "executable": false
     },
     "tests/move-in.test.mjs": {
-      "sha256": "c64165ac7055f46eb6d4d0437a1c493f3351076feadb66f523367af66dde9bdc",
+      "sha256": "1cdb80746f21ffafa9c52785b07a5ca09053849176902e21abd82b186e77e1d9",
       "executable": false
     },
     "tests/observation-reversal.mjs": {
@@ -2981,7 +2989,7 @@
       "executable": false
     },
     "tests/receipt-return.mjs": {
-      "sha256": "ac0e5e060253359a6b8d137bd14ad3c7b8915b0110441338d9c388d5becb27a8",
+      "sha256": "0df1f927ac7e155b7e6ef295c5a8a7bff4126f0739a804c46293aaa77d5ae643",
       "executable": false
     },
     "tests/receipt.test.mjs": {
@@ -2993,11 +3001,11 @@
       "executable": false
     },
     "tests/release-34-return.mjs": {
-      "sha256": "f3491b0e2670aaf08f241fe84eb52991b874bae7121e615b0368dfed1ddf5d66",
+      "sha256": "bc7a22924d37ee71c8ed9bd0313f0c3cfd4ceaab0ccb55d878d1feb9f7320792",
       "executable": false
     },
     "tests/release-35-return.mjs": {
-      "sha256": "89bd0668ac04eaa3b4d4f824f0c7b3e2e6d09585a9e4dbe6ac0d08ddb4fd0bab",
+      "sha256": "de366a6508f6bfbe57579e62296c6feac409dce367a1ad09691e14d7392fcedb",
       "executable": false
     },
     "tests/revisit.test.mjs": {
