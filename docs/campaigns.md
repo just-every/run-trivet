@@ -11,6 +11,17 @@ The owner sets these as deployment secrets (`--env-file`, never Git):
 
 The no-argument campaign list’s `connected` flag describes HTTP broker management. [Direct Google pause](google-pause.md) requires separate access. Google reporting stays read-only. Meta and Microsoft still need an HTTP network.
 
+### Replace the network token
+
+When the network answers HTTP 401, reads and writes return `network_refused` with `needs: ["TRIVET_AD_NETWORK_TOKEN …"]`. The token has expired or was withdrawn. Campaigns at the network keep running and spending. To stop one before the token is replaced, the owner uses the network's own page.
+
+1. The owner issues a new token for the same ad account at the network and keeps `TRIVET_AD_NETWORK_URL` as it is. A different host makes every earlier campaign answer `network_mismatch`.
+2. In a local installation, replace the `TRIVET_AD_NETWORK_TOKEN` line in `.dev.vars` in the Trivet folder. Stop and start Trivet with the command it runs under, `dev` or `preview`. Hosted, put the line in a private file and run `pnpm exec rer deploy --env-file FILE`, then delete the file.
+3. Read each running campaign with `trivet.campaign.read {"id":"…"}` and require `read: "complete"`. Send again only a request that was refused with this answer, with a new `idempotency_key`. Nothing of it was carried out. A purchase or change whose answer was lost earlier is settled by the read.
+4. Save the settings with the backups again (`OPERATIONS.md`, step 4 of "Back up"), because the older copy holds the dead token. Delete the file or page the new token came in.
+
+Trivet does not know when a token expires. Note the date the network gives and replace the token before it. `connected: true` in the campaign list means only that a network is set. A read by `id` shows whether it answers.
+
 ## Read a Google Ads month
 
 An owner can connect **one client account** for reporting. This gives existing authorised `campaigns:read` agents access to account-wide spend, including campaigns created outside Trivet. Review those grants first. Choose the Google mode on an installation that does not need the HTTP network at the same time. Leave HTTP installations unchanged to keep buying and reading managed campaigns.

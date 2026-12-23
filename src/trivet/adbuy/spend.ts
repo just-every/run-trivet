@@ -1,4 +1,4 @@
-import { NetworkFailure, type AdNetwork } from './network.ts'
+import { NetworkFailure, tokenRefused, type AdNetwork } from './network.ts'
 import { decimal, historyCost } from './spec.ts'
 import type { Campaign } from './store.ts'
 
@@ -27,7 +27,8 @@ export async function spendWindow(network: AdNetwork, campaigns: Campaign[], fro
   let report
   try { report = placed.length ? await network.spend(placed.map(c => c.networkId!), from, to) : null }
   catch (error) {
-    if (error instanceof NetworkFailure) return empty('read_failed', [error.kind === 'refused' ? 'network_refused' : 'network_unavailable'], { detail: error.message })
+    if (error instanceof NetworkFailure) return empty('read_failed', [error.kind === 'refused' ? 'network_refused' : 'network_unavailable'],
+      { detail: error.message, ...(error.details.needs ? { needs: error.details.needs, next: tokenRefused.next } : {}) })
     throw error
   }
   if (!report) return empty('no_source', ['campaign_unconfirmed'], { coverage: { unconfirmed } })

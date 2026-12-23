@@ -75,6 +75,13 @@ export interface AdNetwork {
   spend(ids: string[], from: string, to: string): Promise<SpendReport>
 }
 
+/** An expired or withdrawn token looks like any other refusal to an agent, and ads go on spending meanwhile. Say both. */
+export const tokenRefused = {
+  message: 'The ad network does not accept the access token in Trivet’s settings (HTTP 401). It has probably expired or was withdrawn. Nothing changed at the network, and campaigns that run there keep running and spending.',
+  needs: ['TRIVET_AD_NETWORK_TOKEN, a current bearer token from the ad network'],
+  next: 'Ask the owner to issue a new token at the ad network and replace TRIVET_AD_NETWORK_TOKEN, with Replace the network token in docs/campaigns.md. To stop an ad before that, the owner uses the network’s own page. Then read each campaign by id.',
+}
+
 /**
  * `refused`: the network answered no; nothing changed. `unavailable`: no usable answer, so a
  * write's outcome is unknown until read back. `not_connected`: the owner has not supplied the

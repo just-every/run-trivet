@@ -5,7 +5,7 @@ import { withMoneyDisplay } from '../../modules/agent-door/page-words.ts'
 import { canonical } from '../../modules/agent-door/policy/document.ts'
 import type { Bindings } from '../../auth.server'
 import { campaignAuthority, facts, permit } from '../authority.ts'
-import { NetworkFailure, type AdNetwork, type CampaignSpec, type DesiredStatus, type NetworkCampaign } from './network.ts'
+import { NetworkFailure, tokenRefused, type AdNetwork, type CampaignSpec, type DesiredStatus, type NetworkCampaign } from './network.ts'
 import { adNetwork } from './providers.ts'
 import { audienceSchema, creativeSchema, campaignSchema, changeSchema, changed, FieldError, minorUnits, newCampaign, publicUrl } from './spec.ts'
 import { pendingReduction, statuses, summary, type Intent } from './review.ts'
@@ -143,6 +143,7 @@ async function write(ctx: ToolContext, admitted: string, row: Pick<Campaign, 'id
         next: 'Read the campaign with trivet.campaign.read {id} before any other change; the read reconciles it with the network.'}
     }
     if (op === 'create') await deleteCampaign(ctx.db, row.id)
+    if (error.details.needs) throw unavailable(error)
     // Network messages and arbitrary detail strings may quote report values.
     const {code,field} = error.details
     const fields = [...Object.keys(campaignSchema.properties),
@@ -221,6 +222,7 @@ async function apply(i: Intent, ctx: ToolContext, admitted: string) {
 
 function unavailable(error: unknown) {
   if (!(error instanceof NetworkFailure)) return error
+  if (error.details.needs) return new ToolRefusal('network_refused', error.message, {network_code: error.details.code, needs: error.details.needs, next: tokenRefused.next})
   return new ToolRefusal(error.kind === 'refused' ? 'network_refused' : 'network_unavailable',
     'The campaign preflight read failed.', {next: 'Use trivet.campaign.read with id alone to check the broker before any new change.'})
 }
@@ -297,6 +299,7 @@ async function reconcile(network: AdNetwork, row: Campaign, ctx: ToolContext, ad
       resolved: intent.pending ? null : latest.pending, campaign: view(saved)}
   } catch (error) {
     if (!(error instanceof NetworkFailure)) throw error
+    if (error.details.needs) return {...failed('network_refused', error.message), needs: error.details.needs, next: tokenRefused.next}
     return failed('network_' + error.kind, error.kind === 'refused' ? 'The broker refused the read.' : error.message)
   }
 }
