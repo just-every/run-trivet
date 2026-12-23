@@ -20,13 +20,13 @@ Your agent works through `/mcp` on your own installation, with a key of its own.
 | Choice | What the agent can do |
 | --- | --- |
 | **Look only** | Read campaigns, budgets, monthly decisions, plans, events and [what each advert brought](results.md). It cannot change anything. |
-| **Look and work** | Also buy and change campaigns, save budget drafts and check a file before it is brought in. |
+| **Look and work** | Also buy and change campaigns, save budget drafts and turn [an evidence file](transfer.md) into a record it holds itself. |
 
-A key does not save monthly decisions, bring past months in, delete a customer's records or reach a [Google Ads connection](google-connection.md). Use one of the other two ways where they offer it.
+A key does not save monthly decisions, bring past months in, delete a customer's records or open the separate tools that [find](google-inventory.md) and [pause](google-pause.md) campaigns in Google Ads. The first three come with the job `reconciliation` of an installer key. All of them can come from a Business.
 
 Until you change the policy, anything that commits money waits for your yes on **Agents**. A key can never give that yes. **Stop** beside a key ends it at once and leaves the others alone. **Pause agents** holds all of them. A key also ends on its day, and when the role or status of the owner who made it changes. `401` from `/mcp` then means: ask the owner for a new one.
 
-**Is Trivet linked to a Business?** Your own keys work there too, under the Business's policy. If you get no mail from Trivet, open Trivet from the Business before you make a key or say yes. That shows that it is you, and it lasts for that session. If a page says that a person must sign in, do the same.
+**Is Trivet linked to a Business?** Your own keys work there too, under the Business's policy. Before you make a key or say yes, open Trivet from the Business, or sign in with a mailed link. That shows it is you, and it lasts for that session. A page that needs it says so and links to your Business.
 
 ## Get access with an installer key
 

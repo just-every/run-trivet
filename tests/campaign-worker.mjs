@@ -68,9 +68,12 @@ export async function campaignWorker(t, edge, instant, broker = false, reporting
     await rm(path,{recursive:true,force:true})
     assert.equal(outbound,0)
   })
+  let cookie, opened = false
   async function restart(server) {
     await worker.dispose()
     worker = new Miniflare(options(server))
+    // After the update the owner opens Trivet from the Business once, before the next yes.
+    if (baseline && !server && !opened && bindings.RER_BUSINESS_TRUST && cookie) await signIn()
   }
   const database = () => worker.getD1Database('DB')
   const db = await database()
@@ -107,12 +110,13 @@ export async function campaignWorker(t, edge, instant, broker = false, reporting
     bindings.RER_BUSINESS_TRUST=trust
     await restart()
   }
-  let cookie = cookies(claimed)
+  cookie = cookies(claimed)
   const client = cookie => (path,init={}) => send(new Request(origin+path,{...init,headers:{cookie,origin,'content-type':'application/json'}}))
   // The claim's own session only reads once Trivet is linked. A yes needs an Open from the Business, as in the product.
   // fetch cannot say that it is a page navigation, so these requests go out as plain HTTP.
   async function signIn() {
     const loopback = await worker.ready
+    opened = true
     cookie = await openFromBusiness({db:await database(),keys,origin,send:(path,{method,headers,body}) => new Promise((resolve,reject) => {
       httpRequest(new URL(path,loopback),{method,headers:{...headers,'mf-original-url':origin+path}},response => {
         const found = new Headers()
@@ -121,7 +125,7 @@ export async function campaignWorker(t, edge, instant, broker = false, reporting
       }).on('error',reject).end(body)
     })})
   }
-  // A published version starts from its claim. Its test signs in again after the update.
+  // A published version starts from its claim. Its owner opens Trivet from the Business after the update, in restart().
   if (!baseline) await signIn()
   // A session as a mailed link begins one, for a synthetic operator and without the mail.
   async function operator(id) {

@@ -22,7 +22,7 @@ test('0.1.34 records and requests survive the update, the way back and the retur
   assert.deepEqual([migrations.at(-1).name,added.name,more.map(m => m.name)],
     ['0031_campaign_decisions.sql','0032_agent_standing_approvals.sql',['0033_orders.sql','0034_business_open.sql']])
   let bought = 0
-  const {call,policy,owner,database,restart,signIn} = await campaignWorker(t,async request => {
+  const {call,policy,owner,database,restart} = await campaignWorker(t,async request => {
     if (request.method === 'POST' && new URL(request.url).pathname === '/campaigns') bought++
     const answer = await network.fetch(request)
     return new Response(await answer.text(),{status:answer.status})
@@ -72,7 +72,6 @@ test('0.1.34 records and requests survive the update, the way back and the retur
   // The update. The owner opens Trivet from the Business once more before a yes.
   await addTables(added,...more)
   await restart()
-  await signIn()
   // The page of a purchase and of a monthly decision says more or in another order, so these two close and buy or save nothing.
   assert.deepEqual(await answers(old),answered)
   assert.equal(bought,1)

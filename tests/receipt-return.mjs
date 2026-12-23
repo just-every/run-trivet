@@ -11,7 +11,7 @@ test('upgrade populated 0.1.22, isolate the retained Worker, return without repl
   assert.ok(server,'Set TRIVET_PARENT_22 to the retained 0.1.22 dist/server directory')
   const migrations = spec.migrations.slice(0,27)
   assert.equal(migrations.at(-1).name,'0027_campaigns.sql')
-  const {policy,rpc,owner,database,restart,call,signIn} = await campaignWorker(t,undefined,undefined,false,{}, {server,migrations})
+  const {policy,rpc,owner,database,restart,call} = await campaignWorker(t,undefined,undefined,false,{}, {server,migrations})
   await policy(false,heldPolicy())
   const record = key => rpc('decisions:write','tools/call',{name:'trivet.decision.record',arguments:{...month,idempotency_key:key}})
   const handle = async key => (await record(key))._meta['com.runeditrun/error'].approval.id
@@ -36,7 +36,6 @@ test('upgrade populated 0.1.22, isolate the retained Worker, return without repl
   assert.deepEqual(deltas.map(m=>m.name),['0028_agent_review_version.sql','0029_agent_saved_authority.sql','0030_google_pauses.sql','0031_campaign_decisions.sql','0032_agent_standing_approvals.sql','0033_orders.sql','0034_business_open.sql'])
   for (const {sql} of deltas) await before.batch(splitSqlStatements(sql).map(s=>before.prepare(s)))
   await restart()
-  await signIn()
   const db = await database()
   assert.deepEqual(await reviewRow(db),unmarked)
   assert.equal(await db.prepare('SELECT version FROM agent_door_reviews WHERE id=?').bind(review).first('version'),0)

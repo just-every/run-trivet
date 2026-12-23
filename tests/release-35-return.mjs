@@ -36,7 +36,7 @@ test('0.1.35 records and requests survive the update, the way back and the retur
   const migrations = spec.migrations.slice(0,32), added = spec.migrations.slice(32)
   assert.deepEqual([migrations.at(-1).name,added.map(m => m.name)],['0032_agent_standing_approvals.sql',['0033_orders.sql','0034_business_open.sql']])
   const writes = [], bought = () => writes.filter(path => path === '/campaigns').length
-  const {call,policy,owner,database,restart,signIn} = await campaignWorker(t,async request => {
+  const {call,policy,owner,database,restart} = await campaignWorker(t,async request => {
     if (request.method !== 'GET') writes.push(new URL(request.url).pathname)
     const answer = await network.fetch(request)
     return new Response(await answer.text(),{status:answer.status})
@@ -193,7 +193,6 @@ test('0.1.35 records and requests survive the update, the way back and the retur
   const db = await database()
   for (const {sql} of added) await db.batch(splitSqlStatements(sql).map(s => db.prepare(s)))
   await restart()
-  await signIn()
   assert.deepEqual(await answers(old),answered)
   assert.equal(bought(),6)
   assert.deepEqual(await records(),before)
