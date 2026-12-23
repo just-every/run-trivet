@@ -472,6 +472,7 @@ test('live approval binds the paused ad, checks the broker cap and cannot undo S
   assert.equal(proposal.summary.amount,undefined)
   assert.match(items(proposal),/Now · paused/)
   assert.match(items(proposal),/After a yes · its ads run again/)
+  assert.match(items(proposal),/The ads can spend what is left of the hard lifetime cap of USD 25\.000001/)
   assert.ok(items(proposal).includes(campaign.creative.body))
   assert.equal(writes.length,1)
   assert.equal((await decide(proposal)).state,'executed')

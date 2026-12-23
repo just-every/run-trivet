@@ -13,8 +13,8 @@ export type Intent =
 export const statuses = {pause: 'paused', resume: 'active', stop: 'stopped'} as const
 
 /** What a yes does to the ads, for an owner who knows no ad terms. */
-const outcome = (i: Exclude<Intent, {op: 'close'}>) => i.op === 'create' ? i.launch ? 'the campaign is bought and its ads run once the network accepts them' : 'the campaign is bought paused, so no ads run yet'
-  : i.op === 'change' ? `the campaign stays ${i.row.status}`
+const outcome = (i: Exclude<Intent, {op: 'close'}>, ended: string | null) => i.op === 'create' ? i.launch ? 'the campaign is bought and its ads run once the network accepts them' : 'the campaign is bought paused, so no ads run yet'
+  : i.op === 'change' ? ended ? `its ads run again${i.next.endDate ? ' through '+i.next.endDate : ''}` : `the campaign stays ${i.row.status}`
   : {pause: 'its ads pause', resume: 'its ads run again', stop: 'its ads stop for good'}[i.op]
 
 const names: Record<string, string> = {name: 'name', dailyBudgetMicros: 'daily budget', capMicros: 'lifetime cap', startDate: 'start date', endDate: 'end date',
@@ -81,12 +81,13 @@ export function summary(i: Intent, today: string, figures: string[] = []) {
   ]}
   const row = i.op === 'create' ? undefined : i.row
   const spec = i.op === 'create' ? i.spec : i.op === 'change' ? i.next : i.row.spec
+  const ended = restarts(i, today)
   const items = [
     'The answer of the ad network can get lost. The campaigns page then says that this is not confirmed until the agent has checked it there.',
     `Broker host ${quote(i.network.source)} (${i.network.name}) · Campaign tag ${quote(i.op === 'create' ? i.key : i.row.key)}`,
     ...(row ? [`Campaign revision ${row.revision} · Broker ID ${row.networkId ? quote(row.networkId) : 'unconfirmed'}`,
       `Now · ${row.status}${row.pending ? `, and a ${row.pending} is not confirmed yet` : ''}`] : []),
-    `After a yes · ${outcome(i)}`,
+    `After a yes · ${outcome(i, ended)}`,
   ]
   // The approver can answer weeks after the dates were proposed. The first line is true on any day. The second one changes
   // the request once there is nothing left to run, so an old yes no longer buys it.
@@ -94,7 +95,6 @@ export function summary(i: Intent, today: string, figures: string[] = []) {
   if (i.op === 'create' && spec.endDate && spec.endDate < today) items.push(`The end date ${spec.endDate} is over, so there is nothing left to run.`)
   const target = {name: `${i.op[0].toUpperCase() + i.op.slice(1)} campaign ${quote(spec.name)}`, ...(row ? {id: row.id} : {})}
   if (i.op === 'pause' || i.op === 'stop') return {target, items}
-  const ended = restarts(i, today)
   if (ended) items.push(`This campaign ended on ${ended}. The later end date makes its ads run again.`)
 
   const increase = i.op === 'create' ? spec.capMicros : i.op === 'change' ? spec.capMicros - i.row.spec.capMicros : 0
@@ -113,6 +113,8 @@ export function summary(i: Intent, today: string, figures: string[] = []) {
   items.push(...figures)
   if (i.op === 'change') items.push('Changes · ' + Object.keys(i.set).sort().map(field => names[field] ?? field).join(', '))
   const cap = i.op === 'resume' && pendingReduction(i.row)
+  // Neither request commits new money, but ads that run again spend. A later end date carries the last read spend among its figures.
+  if (ended || i.op === 'resume') items.push(`The ads can spend what is left of the hard lifetime cap of ${money(cap || spec.capMicros, spec.currency)}.${figures.length ? '' : ' The campaigns page shows what is spent.'}`)
   if (cap) items.push('Resume only at the lower broker cap. Reserve the full commitment until readback.')
   const before = row && fields(row.spec)
   const after = fields(cap ? {...spec, capMicros: cap} : spec)
