@@ -13,7 +13,7 @@ const files = {
   account:text,currency:text,timeZone:{...text,description:'The time zone of the ad account, such as America/Chicago.'},
   extracted:{...text,description:'The day the ad files were downloaded, YYYY-MM-DD. Months that were not over by then are left out and listed.'},
   asOf:{...text,description:'The day the sales records were taken, YYYY-MM-DD, on or after extracted.'},
-  qualification:{...text,description:'What makes an inquiry qualified, with a version.'},windowDays:{type:'integer',minimum:1,maximum:3650},
+  qualification:{...text,description:'What makes an inquiry qualified, with a version.'},windowDays:{type:'integer',minimum:1,maximum:3650,description:'An inquiry counts as qualified when its Qualified date is at most this many days after its Interaction date. Orders and payments have no such limit. If the owner has no rule, take a number that the slowest inquiry in the sheet fits in, such as 90, and tell the owner.'},
   source:{...text,maxLength:200,description:'Where the files come from, such as "Google Ads, downloaded by the agency" or "Meta Ads Manager".'},
   notes:{type:'string',minLength:1,maxLength:1000,description:'What a later reader must know about the old figures, such as conversions counted twice. Shown beside every month.'},
   accountCsv:{...csv,description:`The ad account’s own report by month: Google Ads with Month and Cost, or Meta Ads Manager with Reporting starts, Reporting ends and Amount spent. Up to ${mostMonths} months.`},

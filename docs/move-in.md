@@ -24,12 +24,14 @@ From your own side the agent needs the sheet of inquiries, jobs and payments, th
 
 Nobody has to leave here, and Meta Ads Manager cannot be cancelled while your ads run in it. Trivet has no connection to Meta: it reads, starts, pauses and stops nothing there. What moves is the monthly comparison of spend and sales, the look back, the budget for the month and your decisions. The spreadsheet stays for what Trivet has no place for: names and phone numbers, inquiries of the month that is not over, and money still owed.
 
+**Download the lead forms today** (file 4). Meta keeps leads for 90 days only, so each day of waiting loses the oldest.
+
 The owner downloads these once:
 
 1. **Campaigns by month.** In Ads Manager, the Campaigns table with every campaign, also the ones that are off, for the full months to bring in. Choose Breakdown, By time, Month. Show Campaign name, Campaign ID, Amount spent, Results, Link clicks and Impressions. Export the table data as .csv.
-2. **The account's own total for each of these months**, not added up from file 1.
+2. **The account's own total for each of these months**, not added up from file 1: a report with only the account, the month and Amount spent. If the owner cannot make one, set the dates to one month at a time and note the amount spent that Account overview shows (`facebook.com/business/help/149770628855079`).
 3. **This month by day**, the same table broken down by day.
-4. **The lead forms** as .csv. Meta keeps leads for download for 90 days only, so keep each download. A newer one no longer has the older leads.
+4. **The lead forms** as .csv, every form. Keep each download, because a newer one no longer has the older leads.
 5. **What changes the ads without a person:** automated rules, end dates, daily budgets, and people or partners with access. Expect a typed list or pictures of the screen.
 6. **The sheet** of inquiries, orders and payments, the rule for a qualified inquiry, and the most this month may cost.
 
@@ -58,7 +60,7 @@ To take it back, send `{"undo":"<importId>"}` with a new key. A month that someb
 
 **When a payment, an order or a missing date comes in later,** you need no undo. Make the three files again and send them with `"update":true` and a new key. A payment counts in the month the customer first wrote, so an old month can still change. Preview marks such a month `differs`, with the saved figures in `was`, so you can tell the owner what changed. Each changed month gets a new version, the other months stay as they are and the old version can still be read. If `canUpdate` is false, either somebody has decided on the month, so replace it with `trivet.decision.record`, or the new report has no row for the campaigns in `campaignsMissing`. Download it again with paused and removed campaigns.
 
-One call takes up to 24 closed months, by month or by day, as long as the three files together hold no more than 4,000,000 characters. That is about two years by day for 40 campaigns with 6,000 inquiries. If yours are larger, send the campaign report in two parts by month, each with the same account report and sales file. If a person must approve the call, it can carry at most 1,800,000 bytes, which is about 1,700,000 characters, or two years by day for 14 campaigns with 3,000 inquiries. Split a larger one the same way. Each part then needs its own approval.
+One call takes up to 24 closed months, and older ones go in with another call. It takes them by month or by day, as long as the three files together hold no more than 4,000,000 characters. That is about two years by day for 40 campaigns with 6,000 inquiries. If yours are larger, send the campaign report in two parts by month, each with the same account report and sales file. If a person must approve the call, it can carry at most 1,800,000 bytes, which is about 1,700,000 characters, or two years by day for 14 campaigns with 3,000 inquiries. Split a larger one the same way. Each part then needs its own approval.
 
 ## Count this month from the first day
 
@@ -88,7 +90,7 @@ Keep the list of rules, access and open work with `trivet.operations.plan` and i
 
 ## When the old tool can go
 
-All of these must be true:
+For Meta and a spreadsheet, use [the shorter list](move-in.md#if-you-run-your-own-meta-ads-and-keep-a-spreadsheet). For Google Ads, all of these must be true:
 
 - `trivet.decision.list` with `from` and `to` shows every month, and the totals agree with the old reports or the difference is explained.
 - The rows in `withheld` and `leftOut` have been read by the person who keeps the sheet.
