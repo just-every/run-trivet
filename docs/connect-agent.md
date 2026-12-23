@@ -2,7 +2,7 @@
 
 Your agent works through `/mcp` on your own installation, with a key of its own. It never uses your sign-in. There are three ways to give it one.
 
-**You make a key on a page.** The shortest way for an agent you run yourself. It needs no Business account and no mail. [Make a key](#make-a-key-for-your-own-agent).
+**You make a key on a page.** The shortest way for an agent you run yourself. It needs no Business account and no mail. The next section shows it.
 
 **Linked to a Run Edit Run Business.** The Business issues the agent's access and holds the rules. Pair the agent there.
 
@@ -13,16 +13,16 @@ Your agent works through `/mcp` on your own installation, with a key of its own.
 1. Sign in as the owner and open `/agents/keys`. **Your own agent** on the **Agents** page leads there.
 2. Name the agent. Choose **Look only** or **Look and work**, and 7, 30 or 90 days. Select **Make key**.
 3. Copy the line for Claude Code or the lines for Codex into your agent. Any other MCP client takes the address and sends the key as a bearer token. The key is shown this once. Keep it out of chats and shared files.
-4. Ask the agent to [make the first call](#make-the-first-call).
+4. Ask the agent to make the first call, as shown further down.
 
 **A copy on your own computer** works the same way. Its address opens only on that computer and while Trivet runs, so the agent must run there too. An agent in the cloud cannot reach it.
 
 | Choice | What the agent can do |
 | --- | --- |
-| **Look only** | Read campaigns, budgets, monthly decisions, plans, events and [what each advert brought](results.md). It cannot change anything. |
-| **Look and work** | Also buy and change campaigns, save budget drafts and turn [an evidence file](transfer.md) into a record it holds itself. |
+| **Look only** | Read campaigns, budgets, monthly decisions, plans, events and what each advert cost and brought. It cannot change anything. |
+| **Look and work** | Also buy and change campaigns, save budget drafts and turn an evidence file into a record it holds itself. |
 
-A key does not save monthly decisions, bring past months in, delete a customer's records or open the separate tools that [find](google-inventory.md) and [pause](google-pause.md) campaigns in Google Ads. The first three come with the job `reconciliation` of an installer key. All of them can come from a Business.
+A key does not save monthly decisions, bring past months in, delete a customer's records or open the separate tools that find and pause campaigns in Google Ads. The first three come with the job `reconciliation` of an installer key. All of them can come from a Business.
 
 Until you change the policy, anything that commits money waits for your yes on **Agents**. A key can never give that yes. **Stop** beside a key ends it at once and leaves the others alone. **Pause agents** holds all of them. A key also ends on its day, and when the role or status of the owner who made it changes. `401` from `/mcp` then means: ask the owner for a new one.
 
