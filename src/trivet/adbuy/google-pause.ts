@@ -181,7 +181,8 @@ export function googlePauseTools(env: Bindings, checkReader: (ctx: ToolContext) 
       async summary(args,ctx) {
         const {resourceName} = connection(env,args,ctx)
         admissions.set(args,await admit(ctx))
-        return {target:{id:resourceName},items:['Google Ads • Enabled client and campaign only','Campaign status ENABLED → PAUSED','No budget change',
+        return {target:{id:resourceName},items:['Google Ads • Enabled client and campaign only','Campaign status ENABLED → PAUSED',
+          'Known here by its ID only. Its name and status were not read, so check the ID in Google Ads.','No budget change',
           ...(args.afterRequest ? ['New decision after '+args.afterRequest] : ['First attempt'])]}
       },
       async run(args,ctx) {
