@@ -30,8 +30,8 @@ export function parseCsv(text: string): string[][] {
 }
 
 /** Whether a spreadsheet can take this cell for a formula, also where it splits cells at semicolons or tabs. A number is a number. */
-export const readsAsFormula = (cell: string) => !/^\s*[+-]?[\d.,\s]*%?\s*$/.test(cell) &&
-  /(?:^|[;\t\r\n])[\s"\p{Cc}\p{Cf}]*[=+\-@＝＋－＠]/u.test(cell)
+export const readsAsFormula = (cell: string) => !/^[+-]?[\d.,\s]*%?$/.test(cell.trim()) &&
+  /(?:^|[;\t\r\n])(?:(?![\t\r\n])[\s"\p{Cc}\p{Cf}])*[=+\-@＝＋－＠]/u.test(cell)
 
 export function writeRows(grid: string[][]): string {
   return grid.map(cells => cells.map(cell => !cell || /[",\r\n]/.test(cell) ? '"' + cell.replaceAll('"', '""') + '"' : cell)

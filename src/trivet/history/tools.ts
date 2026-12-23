@@ -4,6 +4,7 @@ import { retire } from '../../modules/agent-door/retired-refs.ts'
 import { quote } from '../adbuy/review.ts'
 import { facts, invalid, permit } from '../authority.ts'
 import { credited } from '../credited.ts'
+import { stagesOf } from '../evidence/source.ts'
 import { deletedRows } from '../people.ts'
 import type { Imported, Report, Submission } from '../model.ts'
 import { amount, beside, figures, reportFigures } from './figures.ts'
@@ -45,6 +46,8 @@ type Status = 'new'|'saved'|'already_saved'|'differs'|'updated'
 type Saved = {id: string; month: string; imported: string|null; untouched: number}
 type Was = {spendMicros: number; qualified: number; won: number; received: Month['line']['received']; campaignsMissing?: string[]}
 type Held = {status: Status; saved?: {id: string; imported: string|null}; canUpdate?: boolean; was?: Was; supersedes?: string; figures?: string[]}
+type Kept = {snapshot: string; sources: string}
+const shown = ({snapshot,sources}: Kept) => reportFigures(JSON.parse(snapshot) as Report,(JSON.parse(sources) as Submission).evidenceCsv)
 // The day a file was downloaded does not make it a different file.
 const same = (a: Submission, b: Submission) => (['historyCsv','evidenceCsv','controlMicros','currency','timeZone','windowDays','qualification'] as const)
   .every(key => a[key] === b[key])
@@ -62,24 +65,24 @@ async function held(db: D1Database, year: Year) {
     .bind(year.account,JSON.stringify(year.months.map(row => row.month))).all<Saved>()
   const inputs = new Map(year.months.map(row => [row.month,row.input])), matches = new Set<string>()
   // Read the saved files a few months at a time, because all of them together can be as large as the ones sent.
-  const pages = async (rows: Saved[], column: 'sources'|'snapshot', use: (saved: Saved, value: string) => void) => {
+  const pages = async (rows: Saved[], columns: 'sources'|'snapshot,sources', use: (saved: Saved, page: Kept) => void) => {
     for (let i = 0; i < rows.length; i += 6) {
-      const ids = rows.slice(i,i+6), page = await db.prepare(`SELECT id,${column} AS value FROM trivet_decisions WHERE id IN (SELECT value FROM json_each(?))`)
-        .bind(JSON.stringify(ids.map(saved => saved.id))).all<{id: string; value: string}>()
-      for (const {id,value} of page.results) use(ids.find(saved => saved.id === id)!,value)
+      const ids = rows.slice(i,i+6), page = await db.prepare(`SELECT id,${columns} FROM trivet_decisions WHERE id IN (SELECT value FROM json_each(?))`)
+        .bind(JSON.stringify(ids.map(saved => saved.id))).all<Kept & {id: string}>()
+      for (const row of page.results) use(ids.find(saved => saved.id === row.id)!,row)
     }
   }
-  await pages(results,'sources',(saved,value) => { if (same(JSON.parse(value),inputs.get(saved.month)!)) matches.add(saved.id) })
+  await pages(results,'sources',(saved,{sources}) => { if (same(JSON.parse(sources),inputs.get(saved.month)!)) matches.add(saved.id) })
   const found = new Map(year.months.map(row => {
     const rows = results.filter(saved => saved.month === row.month), last = rows[0]
     // Figures that went back to an earlier import are a change again.
     const match = last?.untouched ? matches.has(last.id) ? last : undefined : rows.find(saved => matches.has(saved.id))
     return [row.month,{status:match ? 'already_saved' : last ? 'differs' : 'new',saved:match ?? last} as Held]
   }))
-  await pages(results.filter(saved => found.get(saved.month)!.status === 'differs' && found.get(saved.month)!.saved!.id === saved.id),'snapshot',(saved,value) => {
-    const report = JSON.parse(value) as Report, {spendMicros,qualified,won,received} = lineOf(report), now = new Set(year.months.find(row => row.month === saved.month)!.campaigns)
+  await pages(results.filter(saved => found.get(saved.month)!.status === 'differs' && found.get(saved.month)!.saved!.id === saved.id),'snapshot,sources',(saved,kept) => {
+    const report = JSON.parse(kept.snapshot) as Report, {spendMicros,qualified,won,received} = lineOf(report), now = new Set(year.months.find(row => row.month === saved.month)!.campaigns)
     const campaignsMissing = report.campaigns.map(c => c.campaign).filter(id => !now.has(id))
-    Object.assign(found.get(saved.month)!,{canUpdate:Boolean(saved.untouched) && !campaignsMissing.length,figures:reportFigures(report),
+    Object.assign(found.get(saved.month)!,{canUpdate:Boolean(saved.untouched) && !campaignsMissing.length,figures:shown(kept),
       was:{spendMicros,qualified,won,received,...(campaignsMissing.length ? {campaignsMissing} : {})}})
   })
   return found
@@ -170,14 +173,14 @@ async function goes(db: D1Database, id: string) {
   const {results} = await db.prepare(`SELECT id,month,json_extract(snapshot,'$.revision.supersedes') AS supersedes FROM trivet_decisions WHERE ${mine} ORDER BY month`)
     .bind(id).all<{id: string; month: string; supersedes: string|null}>()
   const read = async (decision: string) => {
-    const row = await db.prepare('SELECT snapshot FROM trivet_decisions WHERE id=?').bind(decision).first<{snapshot: string}>()
-    return row && JSON.parse(row.snapshot) as Report
+    const row = await db.prepare('SELECT snapshot,sources FROM trivet_decisions WHERE id=?').bind(decision).first<Kept>()
+    return row && shown(row)
   }
   const pages: string[] = []
   for (const {id:gone,month,supersedes} of results) {
     const now = await read(gone), before = supersedes ? await read(supersedes) : null
-    if (now) pages.push(before ? beside(`${month} goes back to the version before.`,reportFigures(now),reportFigures(before))
-      : [`${month} is removed. No earlier version counts.`,'',...reportFigures(now)].join('\n'))
+    if (now) pages.push(before ? beside(`${month} goes back to the version before.`,now,before)
+      : [`${month} is removed. No earlier version counts.`,'',...now].join('\n'))
   }
   return pages
 }
@@ -216,19 +219,20 @@ export const historyImport = defineTool({
         ...await goes(ctx.db,args.undo)]}
     }
     const year = read(args,ctx), {months,imported,left} = year, {input} = months[0], {rows,received} = imported.undated, back = await deletedRows(ctx.db,String(args.evidenceCsv))
-    // Whoever says yes sees each month that gets a new version, with the figures before and after.
-    const now = args.update === true ? await held(ctx.db,year) : undefined
-    const newer = months.flatMap(({month,line,records}) => now?.get(month)!.canUpdate
-      ? [beside(`New version of ${month}. The older version stays readable.`,now.get(month)!.figures!,figures([line],records,year.currency))] : [])
-    return {target:{name:'Ad account '+year.account},items:[`${months.length} past months in these files: ${months.map(row => row.month).join(', ')}`,
-      ...figures(months.map(row => row.line),months.reduce((sum,row) => sum+row.records,0),year.currency),
+    // Whoever says yes sees what is saved and nothing else: the new months, and each month that gets a new version before and after.
+    const now = await held(ctx.db,year), stages = stagesOf(input.evidenceCsv), named = (rows: Month[]) => rows.map(row => row.month).join(', ')
+    const updated = months.filter(({month}) => args.update === true && now.get(month)!.canUpdate)
+    const saved = months.filter(row => now.get(row.month)!.status === 'new' || updated.includes(row)), stay = months.filter(row => !saved.includes(row))
+    const newer = updated.map(row => beside(`New version of ${row.month}. The older version stays readable.`,now.get(row.month)!.figures!,figures([row],year.currency,stages)))
+    return {target:{name:'Ad account '+year.account},items:[
+      ...(saved.length ? [`Save ${saved.length} past month${saved.length > 1 ? 's' : ''}: ${named(saved)}`,...figures(saved,year.currency,stages)] : ['Nothing to save. Trivet already has a comparison of every month in these files.']),
+      ...(stay.length ? ['Not saved, because a comparison is already there: '+named(stay)] : []),
       ...(rows ? [`Sales rows without an inquiry date, in no month: ${rows}`+received.map(({currency,micros}) =>
         // The currency is the file's own text. Only a code can be written as money.
         micros === null || !/^[A-Z]{3}$/.test(currency ?? '') ? ', with an amount or currency nobody could read' : `, with ${amount(micros,currency!)}`).join('')] : []),
       ...(left.length ? ['Left out: '+left.map(row => row.month).join(', ')] : []),'From '+quote(imported.source),
       ...(imported.notes ? ['Notes: '+quote(imported.notes)] : []),`Ads files of ${input.extracted}, sales records of ${input.asOf}, ${quote(input.timeZone)}`,
-      `Qualified within ${input.windowDays} days: ${quote(input.qualification)}`,...newer,...(back.length ? [deletedNotice(back)+' and '+(back.length > 1 ? 'bring' : 'brings')+' them back'] : []),
-      newer.length ? 'Any other month that already has a comparison stays as it is.' : 'A month that already has a comparison stays as it is.','Past figures only. No ads change.']}
+      `Qualified within ${input.windowDays} days: ${quote(input.qualification)}`,...newer,...(back.length ? [deletedNotice(back)+' and '+(back.length > 1 ? 'bring' : 'brings')+' them back'] : []),'Past figures only. No ads change.']}
   },
   async run(args,ctx) {
     permit(ctx.person)

@@ -11,7 +11,7 @@ import { calendar, columnNames, googleDate, headings, span, totalLabel, unknown 
 
 // Files that cover many months become one ordinary comparison a month, with the rows of that month only.
 // The comparison is kept as the text that will be stored. Two years of them as objects would fill the Worker's memory.
-export type Month = {month: string; input: Submission; snapshot: string; line: ReturnType<typeof lineOf>; campaigns: string[]; records: number}
+export type Month = {month: string; input: Submission; snapshot: string; line: ReturnType<typeof lineOf>; campaigns: string[]; records: number; rows: Uint32Array}
 export type Left = {month: string; reason: 'month_not_over'|'no_campaign_rows'; controlMicros: number|null; historyRows: number; evidenceRows: number}
 export const mostMonths = 24
 /** What one call can carry in all three files. Measured on the built Worker: 24 months in 3.7 million characters import inside a
@@ -128,9 +128,10 @@ function evidenceMonths(csv: string, account: string, asOf: string) {
   })}}
 }
 
-/** One line a month, to set beside the old tool's own totals. Money is in millionths. */
-export function lineOf(report: Report, sales: number[] = []) {
-  const {period,history,evidence,campaigns} = report, row = (evidenceRow: number) => sales[evidenceRow-2]
+/** One line a month, to set beside the old tool's own totals. Money is in millionths. sales gives the row that each row
+ * of this month has in the whole sales file. */
+export function lineOf(report: Report, sales?: number[]) {
+  const {period,history,evidence,campaigns} = report, row = (evidenceRow: number) => sales ? sales[evidenceRow-2] : evidenceRow
   const data = coverage(period.currency,history,evidence), sum = (values: (number|null)[]) =>
     values.includes(null) ? null : values.reduce<number>((total,value) => total+value!,0)
   return {
@@ -181,7 +182,8 @@ export function yearOf(args: Record<string,unknown>) {
     }
     const line = lineOf(report,sales)
     if (history.results && report.campaigns.length > 1) line.reportedConversions = null
-    months.push({month,input,snapshot:JSON.stringify(report),line,campaigns:report.campaigns.map(c => c.campaign),records:report.evidence.matches.length})
+    months.push({month,input,snapshot:JSON.stringify(report),line,campaigns:report.campaigns.map(c => c.campaign),records:report.evidence.matches.length,
+      rows:Uint32Array.from(new Set(report.evidence.matches.map(match => sales[match.row-2])))})
     history.months.delete(month)
   }
   if (!months.length) throw new PlainError('No closed month in these files has campaign rows.')

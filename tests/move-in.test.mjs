@@ -7,7 +7,7 @@ import { appendFileSync, writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
 import { autonomousPolicy, heldPolicy } from '../node_modules/@runeditrun/rer/modules/agent-door/conformance/crypto.mjs'
-import { parseCsv, writeRows } from '../src/trivet/csv.ts'
+import { parseCsv, readsAsFormula, writeRows } from '../src/trivet/csv.ts'
 import { campaignWorker, Response } from './campaign-worker.mjs'
 import { campaigns, controls, daily, files, months, promise, rules, sheet, spent, through, today } from './move-in-files.mjs'
 
@@ -379,12 +379,35 @@ test('a Meta Ads Manager export goes in as downloaded, and a row that fits no mo
   assert.deepEqual([left.updated,left.months[0].status,left.months[0].canUpdate,await month('2032-02')],[0,'differs',false,[[decided.id,usd(580)]]],JSON.stringify(decided))
   // The files say how many cells a spreadsheet would work out, and keep them as they were. A refund is a number.
   assert.equal((await worker.call('decisions:read','history.export',{from:'2032-02',to:'2032-03'})).formulaCells,undefined)
-  const odd = await campaignWorker(t,undefined,() => shift), named = {...args,historyCsv:args.historyCsv.replace('Showroom Saturdays','=Showroom'),
+  const odd = await campaignWorker(t,undefined,() => shift), named = {...args,source:'Sheet of Anna Blum',historyCsv:args.historyCsv.replace('Showroom Saturdays','=Showroom'),
     evidenceCsv:args.evidenceCsv+`\r\nC1,O1,O1-refund,,${id},1048837261940277,2032-02-10,2032-02-12,2032-02-20,2032-03-12,1450,-80,USD`}
   assert.equal((await odd.call('decisions:write','history.import',{...named,idempotency_key:'odd'})).saved,2)
   const files = await odd.call('decisions:read','history.export',{from:'2032-02',to:'2032-03'})
   assert.equal(files.formulaCells.count,1)
   assert.match(files.files[0].import.historyCsv,/\r\n=Showroom,/)
+  // The name of the source is typed as well, so a deleted customer leaves it too.
+  const gone = await odd.call('decisions:write','person.delete',{person:['Anna Blum'],idempotency_key:'anna'})
+  assert.deepEqual([gone.deleted?.comparisons.length,gone.left?.none],[2,true],JSON.stringify(gone))
+  const clean = await odd.call('decisions:read','history.export',{from:'2032-02',to:'2032-03'})
+  assert.deepEqual([clean.files[0].import.source,clean.imports[0].source,clean.files[0].import.historyCsv],['Sheet of [deleted]','Sheet of [deleted]',files.files[0].import.historyCsv])
+  // The page adds up only what a yes saves, counts a sales row once and does not call a stage without a column zero.
+  const plainSales = {evidenceCsv:writeRows([['Contact ID','Receipt ID','Campaign ID','Account ID','Interaction date','Payment date','Amount','Currency'],
+    ['C5','R5',id,'1048837261940277','2032-02-10','2032-02-21','70','USD'],['C5','R6',id,'1048837261940277','2032-03-10','2032-03-21','30','USD']])}
+  const bare = await page({...args,...plainSales,account:'act_2048837261940277',accountCsv:args.accountCsv.replaceAll('1048837261940277','2048837261940277'),
+    evidenceCsv:plainSales.evidenceCsv.replaceAll('1048837261940277','2048837261940277'),idempotency_key:'bare-page'})
+  assert.ok(bare.includes('Save 2 past months: 2032-02, 2032-03'),JSON.stringify(bare))
+  assert.ok(bare.some(item => /^Sales rows read: 2\. Counted: qualified not known, because the sales file has no column for it and won not known/.test(item)),JSON.stringify(bare))
+  const other3 = Object.fromEntries(Object.entries(args).map(([key,value]) => [key,typeof value === 'string' ? value.replaceAll('1048837261940277','3048837261940277') : value]))
+  assert.equal((await worker.call('decisions:write','history.import',{...other3,historyCsv:other3.historyCsv.split('\n').filter(line => !line.includes('2032-03')).join('\n'),idempotency_key:'one-month'})).saved,1)
+  const march = await page({...other3,idempotency_key:'march-page'})
+  assert.deepEqual(march.slice(0,5),['Save 1 past month: 2032-03','Account spend: USD 320.00 (320000000 micros)','Spend in the campaign rows: USD 320.00 (320000000 micros)',
+    'No usable sales records','Not saved, because a comparison is already there: 2032-02'])
+  assert.equal((await page({...args,idempotency_key:'nothing-page'}))[0],'Nothing to save. Trivet already has a comparison of every month in these files.')
+  // A cell padded with thousands of spaces is read as fast as any other.
+  const began = performance.now()
+  for (const pad of [' ','\t','\n','; ']) assert.equal(readsAsFormula(pad.repeat(200_000)+'Tables'),false)
+  assert.ok(performance.now()-began < 1000)
+  for (const [cell,formula] of [['=1',true],['  @x',true],['a; -x',true],['+x',true],['-12.50',false],['+1 555 010',false],['-5%',false],['a-b',false]]) assert.equal(readsAsFormula(cell),formula,cell)
   // Two weeks in a closed month would replace each other. They are refused, as is money in another currency.
   for (const [change,message] of [
     [{historyCsv:[head,`Tables,active,${id},1,1,1,10,2032-02-01,2032-02-14`,`Tables,active,${id},1,1,1,10,2032-02-15,2032-02-29`].join('\n')},/^History rows 2, 3 have no readable Month or Day\. In Meta Ads Manager choose Breakdown, By time, Month or Day/],
@@ -430,6 +453,19 @@ test('an import waits for approval, stops with Pause and says what is wrong with
   assert.ok(approval.summary.items.some(item => item.endsWith(`Counted: ${totals.qualified} qualified and ${totals.won} won`)),JSON.stringify(approval.summary))
   assert.ok(approval.summary.items.some(item => item.startsWith('Received less refunds: ') && item.endsWith(`(${totals.receivedMicros} micros)`)),JSON.stringify(approval.summary))
   assert.equal(await rows(),0)
+  // A budget revision is a whole new draft. The page says which money outside Trivet and which limit it replaces or drops.
+  await worker.policy()
+  const outside = {source:'Agency',through:today,spentMicros:usd(5000),promisedMicros:usd(700),limitMicros:usd(9000)}
+  const draft = {month:'2032-04',newSpendMicros:usd(100),currency:'USD',rationale:'One test.',outside}
+  const {id} = await worker.call('budgets:write','budget.save',{proposal:draft,idempotency_key:'draft'})
+  await worker.policy(false,heldPolicy())
+  const {outside:_,...without} = draft, money = 'the money recorded outside Trivet: USD 5000.00 (5000000000 micros) spent, USD 700.00 (700000000 micros) promised', limit = 'the company limit for the month of USD 9000.00 (9000000000 micros)'
+  for (const [key,proposal,told] of [['same',draft,[]],['lower',{...draft,outside:{...outside,spentMicros:usd(1),promisedMicros:0}},['Replaces '+money]],
+    ['euro',{...draft,currency:'EUR'},['Replaces '+money,'Changes '+limit]],['gone',without,['Removes '+money,'Removes '+limit]]]) {
+    const {approval:{id:request}} = await worker.call('budgets:write','budget.save',{proposal,previousId:id,idempotency_key:key})
+    const {items} = (await (await worker.owner('/agents/api/approvals/'+request)).json()).approval.summary
+    assert.deepEqual(items.filter(item => /^(Replaces the|Changes|Removes) /.test(item)),told,JSON.stringify(items))
+  }
   await worker.policy(true)
   assert.match((await write({...base,idempotency_key:'paused'})).code,/paused/)
   assert.equal(await rows(),0)

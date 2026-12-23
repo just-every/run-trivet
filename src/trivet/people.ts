@@ -111,7 +111,8 @@ function cleaned(target: Who, {contacts,links,found}: Theirs, row: Pick<Row,'sna
   }
   const rows = grid.length-left.length
   const reasons = without(target,report.review?.reasons,found), notes = without(target,report.imported?.notes,found)
-  const text = reasons !== report.review?.reasons || notes !== report.imported?.notes
+  const source = without(target,report.imported?.source,found)
+  const text = reasons !== report.review?.reasons || notes !== report.imported?.notes || source !== report.imported?.source
   if (!rows && !text) return null
   const next = rows ? {...input,evidenceCsv:writeRows(left)} : input
   // The saved decision, its date and its place in the history stay. Only what the rows add up to is worked out again.
@@ -120,7 +121,7 @@ function cleaned(target: Who, {contacts,links,found}: Theirs, row: Pick<Row,'sna
   const base = rows ? {...compare(period,report.history,reconcileRows(period,report.history,left)),revisit,
     ...(imported ? {imported} : {}),...(revision ? {revision} : {}),...(review ? {review,recommendation} : {})} : report
   return {rows,text,sources:JSON.stringify(next),snapshot:JSON.stringify({...base,
-    ...(base.review ? {review:{...base.review,reasons}} : {}),...(base.imported ? {imported:{...base.imported,...(notes ? {notes} : {})}} : {})})}
+    ...(base.review ? {review:{...base.review,reasons}} : {}),...(base.imported ? {imported:{...base.imported,source:source!,...(notes ? {notes} : {})}} : {})})}
 }
 
 /** Every place that holds these people, and what it says once they are gone. Reads only. */

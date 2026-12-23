@@ -1,4 +1,5 @@
 import { accountId } from '../account.ts'
+import { parseCsv } from '../csv.ts'
 export { writeRows } from '../csv.ts'
 
 // Canonical CSV headers (case-sensitive, in any order). Cells may be blank.
@@ -71,6 +72,13 @@ export function readSource(grid: string[][]): { rows: Source[]; finding?: string
     rows.push(row)
   }
   return { rows }
+}
+
+/** The stages a sales file has a column for. Without the column, nobody has counted who reached the stage. */
+export function stagesOf(csv: string) {
+  const names = parseCsv(csv)[0]?.map(cell => cell.trim()) ?? []
+  const has = (stage: 'qualified' | 'won') => columns[stage].some(name => names.includes(name))
+  return { qualified: has('qualified'), won: has('won') }
 }
 
 /** Where a person can stand in a sales export: the contact ID, IDs that link rows, and columns Trivet does not read, such as a name. */

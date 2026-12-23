@@ -80,7 +80,7 @@ function monthly(record: boolean) {
     summary(args,ctx) {
       const {input,report} = analyze(args,ctx), {review,campaigns} = report
       return {target:{name:'Ad account '+input.account},items:[input.month, input.currency,'Historical comparison only',
-        ...reportFigures(report),`Ads file of ${input.extracted}, sales records of ${input.asOf}, ${quote(input.timeZone)}`,
+        ...reportFigures(report,input.evidenceCsv),`Ads file of ${input.extracted}, sales records of ${input.asOf}, ${quote(input.timeZone)}`,
         `Qualified within ${input.windowDays} days: ${quote(input.qualification)}`,
         ...(review ? [...review.calls.map(({campaign,choice},i) => `${choice}: ${quote(campaigns[i].name)} (campaign ${quote(campaign)})`),
           'Reasons: '+quote(review.reasons),'Revisit: '+report.revisit] : ['No call on any campaign']),
