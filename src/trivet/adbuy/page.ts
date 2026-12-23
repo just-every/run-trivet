@@ -80,7 +80,7 @@ function section(c: Campaign, decisions: CampaignDecision[], tags: CampaignTag[]
     : ` · A ${escape(op)} is not confirmed yet`
   return `<section class="campaign" id="${escape(c.id)}">
     <h2>${escape(c.spec.name)}</h2>
-    <p><strong>${!o ? 'Not confirmed by the network' : o.status === 'active' && pastEnd(c) ? 'Ended '+escape(o.endDate) : delivery[o.status]}</strong>${pending.map(unsettled).join('')}${o?.uncertainty ? ' · The last network answer conflicts with an earlier one' : ''}
+    <p><strong>${!o ? 'Not confirmed by the network' : o.status === 'active' && pastEnd(c) ? 'Ended '+escape(o.endDate) : o.status === 'in_review' && !o.review ? 'The network is still checking the ad, so it does not run yet' : delivery[o.status]}</strong>${pending.map(unsettled).join('')}${o?.uncertainty ? ' · The last network answer conflicts with an earlier one' : ''}
       · ${o ? `${cap(o.spentMicros)} spent of a ${cap(c.spec.capMicros)} cap${asked === undefined ? '' : ` · A ${cap(asked)} cap was requested`}${
         o.capMicros === c.spec.capMicros ? '' : ` · The network has a ${cap(o.capMicros)} cap`} · Last read ${when(c.observedAt!)}`
         : `Cap ${cap(c.spec.capMicros)} · Spend unknown`}</p>

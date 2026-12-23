@@ -135,6 +135,13 @@ test('a whole amount is named once in plain figures and stays on the page of the
   assert.equal((await decide(row)).state,'executed')
   const done = await page()
   for (const line of ['Exact commitment · USD 400.00.','Daily budget · USD 25.00','Hard lifetime cap · USD 400.00']) assert.ok(done.includes(line),line)
+  // The usual check before an ad runs asks nothing of the owner, so the page does not call the ad held.
+  const [{id,networkId}] = (await read({})).campaigns
+  network.revise(networkId,{status:'in_review',review:null})
+  await read({id})
+  const checking = await (await owner('/app?campaigns')).text()
+  assert.match(checking,/The network is still checking the ad, so it does not run yet/)
+  assert.doesNotMatch(checking,/Held for review|has not confirmed/)
 })
 
 test('a late yes is announced on the page and buys nothing once the end date is over',async t=>{
