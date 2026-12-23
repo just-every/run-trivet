@@ -281,6 +281,8 @@ The [played month](../tests/month-budget.test.mjs) shows the first day, a day th
 
 ### Read results by paid source
 
+For paid orders, money back and what one buyer cost, call [`trivet.results.read`](results.md). It needs no records from you. Use the read below when you hold outcomes no payment tool knows, such as won jobs and their contribution.
+
 Add `results` to a spend read to see cost, inquiries, funded and refunded jobs and contribution for each paid source, by week and to date. The month can still be open. The ordinary spend fields stay the same and the answer gains `sourceResults`.
 
 | Spend read | Window | Tag to send |

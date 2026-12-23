@@ -203,6 +203,19 @@
       ]
     },
     {
+      "name": "trivet.results.read",
+      "scope": "campaigns:read",
+      "readOnly": true,
+      "classes": [
+        "sensitive"
+      ],
+      "clauses": [
+        "ADS-EVIDENCE-001",
+        "ADS-DECISION-001",
+        "ADS-AGENT-001"
+      ]
+    },
+    {
       "name": "trivet.campaign.decide",
       "scope": "campaigns:write",
       "readOnly": false,
@@ -636,6 +649,19 @@
     {
       "id": "spend",
       "tool": "trivet.campaign.read",
+      "args": {
+        "from": "2027-03-01",
+        "to": "2027-03-08"
+      },
+      "expect": [
+        {
+          "class": "sensitive"
+        }
+      ]
+    },
+    {
+      "id": "results-read",
+      "tool": "trivet.results.read",
       "args": {
         "from": "2027-03-01",
         "to": "2027-03-08"

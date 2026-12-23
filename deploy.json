@@ -95,6 +95,36 @@
       "verifyStandIn": "verification-only-ad-token"
     },
     {
+      "binding": "TRIVET_ORDERS_KEY",
+      "environment": "TRIVET_ORDERS_KEY",
+      "optional": true
+    },
+    {
+      "binding": "TRIVET_VISITS_URL",
+      "environment": "TRIVET_VISITS_URL",
+      "optional": true
+    },
+    {
+      "binding": "TRIVET_VISITS_KEY",
+      "environment": "TRIVET_VISITS_KEY",
+      "optional": true
+    },
+    {
+      "binding": "TRIVET_VISITS_SITE",
+      "environment": "TRIVET_VISITS_SITE",
+      "optional": true
+    },
+    {
+      "binding": "TRIVET_VISITS_GOAL",
+      "environment": "TRIVET_VISITS_GOAL",
+      "optional": true
+    },
+    {
+      "binding": "TRIVET_TIME_ZONE",
+      "environment": "TRIVET_TIME_ZONE",
+      "optional": true
+    },
+    {
       "binding": "TRIVET_GOOGLE_CUSTOMER_ID",
       "environment": "TRIVET_GOOGLE_CUSTOMER_ID",
       "optional": true,

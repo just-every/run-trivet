@@ -494,7 +494,8 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
       + 'status complete, partial (reasons), no_source or read_failed. A 0 under complete is a real zero. '
       + credited + ' Say so to the owner. '
       + 'coverage.not_final lists days whose figures can still change. coverage.not_reported lists, per campaign, finished days the network has sent no figure for yet: that cost is unknown, not zero, and is missing from totals and from network_state.spentMicros. '
-      + 'Before new money, add results (one row per inquiry from your own records) to from and to, account and currentMonth, or account, month and daily=true. '
+      + 'For paid orders and what one buyer cost, use trivet.results.read, which needs no records from you. '
+      + 'Before new money, you can also add results (one row per inquiry from your own records) to from and to, account and currentMonth, or account, month and daily=true. '
       + 'sourceResults then sets what each paid source has cost beside its inquiries, funded and refunded jobs and contribution, by week and to date, any day of the month. '
       + 'An order on a payment page counts as a row too: funded, with the order ID as id and the price less fees as contributionMicros. Spend divided by funded is what one buyer cost. '
       + 'Read gaps and unattributed first. null is unknown. Nothing is saved as a record.',

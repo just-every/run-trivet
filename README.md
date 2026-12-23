@@ -29,6 +29,10 @@ Open the private sign-in link printed by the command on this computer. Keep it o
 
 Ask your [paired agent](docs/agents.md#save-a-first-budget) to propose a monthly budget and save its reasons. A proposal can recommend zero new spend even when past activity is unknown. Sign in at `/app` and open **Budget drafts** to review the amount, author and earlier revisions. Saving a proposal never starts an ad or authorises a payment.
 
+## Which advert to keep
+
+[One call](docs/results.md) gives an agent a line for each advert or letter: money spent, visits, requests, paid orders, money back and what one buyer cost. Any payment tool can post the orders, so nobody types them.
+
 ## Move from another tool, an agency or a spreadsheet
 
 [Move in](docs/move-in.md) names the files to ask for from Google Ads or Meta Ads Manager, how your agent brings up to two years in, what stays where it is, when the old tool can go and how to take everything out again.

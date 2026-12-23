@@ -10,6 +10,7 @@ import { setupStateResponse } from './base/setup-state'
 import { expireReplayCalls, isAgentDoorPath } from './modules/agent-door/index.ts'
 import { agentDoor } from './trivet/agent.ts'
 import { boundedBody } from './trivet/bounded-body.ts'
+import { ordersDoor, ordersPath } from './trivet/results/orders.ts'
 import { business, authResponse, operatorAuth, runtimeBindings, type Bindings } from './auth.server'
 import { identity } from './identity'
 
@@ -46,6 +47,8 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
       const response = await agentDoor(bindings, [], request).handle(request)
       if (response) return rejectedResponse(request,response)
     }
+    // Payment tools carry their own signature, so this door comes before sign-in.
+    if (path === ordersPath) return rejectedResponse(request,await ordersDoor(request,bindings))
     const auth = await authResponse(request, env, work => execution.waitUntil(work))
     if (auth) return auth
     // The installed variant: the Lobby at / and the public claim state it reads.

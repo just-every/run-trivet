@@ -29,6 +29,12 @@ export interface Bindings {
  TRIVET_AD_NETWORK?: string
  TRIVET_AD_NETWORK_URL?: string
  TRIVET_AD_NETWORK_TOKEN?: string
+ TRIVET_ORDERS_KEY?: string
+ TRIVET_VISITS_URL?: string
+ TRIVET_VISITS_KEY?: string
+ TRIVET_VISITS_SITE?: string
+ TRIVET_VISITS_GOAL?: string
+ TRIVET_TIME_ZONE?: string
  RER_AGENT_INSTALLER_KEYS?: string
  RER_OWNER_CLAIM_ISSUER?: string
  RER_OWNER_CLAIM_INSTALLATION_ID?: string
@@ -81,7 +87,7 @@ function options(env: Bindings, waitUntil?: (work: Promise<unknown>) => void) {
 }
 export function business(env: Bindings) {
  return createBusinessSettings({db:env.DB,trust:env.RER_BUSINESS_TRUST,team:createOperatorAuth(options(env)).businessTeam,
-  business:{settings:1,values:['display_name','brand_color','logo'],team:{roles:{admin:'admin',member:'member'}}}})
+  business:{settings:1,values:['display_name','brand_color','logo','timezone'],team:{roles:{admin:'admin',member:'member'}}}})
 }
 export function operatorAuth(env: Bindings, waitUntil?: (work: Promise<unknown>) => void) {
  return createOperatorAuth({...options(env,waitUntil), businessSettings:business(env)})

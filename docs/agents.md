@@ -76,6 +76,16 @@ These figures are provisional. Google can revise costs. Keep budget choices
 separate and never submit these rows to decision tools. Discard the read to
 undo it. After local month end, request a fresh closed month below.
 
+## Which advert to keep, and what a buyer cost
+
+Call `trivet.results.read` with `campaigns:read` and no arguments. You supply no records. Each entry in `lines` is one advert or letter with its spend, visits, requests, paid orders, money received and given back, and `oneBuyerCost`.
+
+```json
+{"name":"trivet.results.read","arguments":{}}
+```
+
+Read `unknownSource` and `gaps` before you compare lines. `null` is unknown, never zero. If `connect` is not empty, pass its steps to the owner. When you answer a request by mail or form, put the label the buyer came with on the payment link you send, so that the order reaches its line. [Results](results.md) explains the fields, the set-up and what a payment tool sends.
+
 ## Check paid sources before spending more
 
 Any day of the month, set what each paid source has cost beside what it has brought back. Use `trivet.campaign.read` with `campaigns:read`, a window and `results` built from your own inquiry records.
