@@ -41,6 +41,7 @@ test('a visitor can compare campaign outcomes and reach local run instructions f
     }
     await page.locator('header a[href="/docs"]').press('Enter')
     await page.locator('article a[href="/docs/exports"]').click()
+    await page.waitForURL(site.url+'/docs/exports')
     await page.reload()
     assert.ok((await page.locator('article pre').first().innerText()).includes(month.historyCsv.split('\n')[0]))
   }

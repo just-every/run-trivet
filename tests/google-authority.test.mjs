@@ -32,7 +32,8 @@ test('sensitive review and approval run through the native door, stale evidence 
   const review = reply._meta['com.runeditrun/review']
   const [saved] = (await inspect('reviews')).reviews
   assert.equal(saved.id,review.id)
-  assert.deepEqual(saved.summary.arguments,march)
+  // The review of a read says who read and when, and not what was looked for.
+  assert.deepEqual([saved.summary.arguments,saved.summary.withheld],[undefined,['arguments']])
   const rows = await audit()
   assert.ok(rows.some(row=>row.review?.id===review.id && row.decision==='review'))
   assert.ok(rows.some(row=>row.approval?.id===approval.id && row.outcome==='done'))

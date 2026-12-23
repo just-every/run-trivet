@@ -133,7 +133,8 @@ test('scoped block, review and native audit across restart',async t=>{
   assert.equal((await read()).status,'complete')
   await restart()
   const [review]=(await inspect('reviews')).reviews
-  assert.deepEqual(review.summary.arguments,args)
+  // The review of a read says who read and when, and not what was looked for.
+  assert.deepEqual([review.summary.arguments,review.summary.withheld],[undefined,['arguments']])
   assert.ok((await inspect('audit')).rows.some(row=>row.review?.id===review.id && row.decision==='review'))
 })
 

@@ -64,7 +64,9 @@ test('only a successful collection returns the original monthly receipt and evid
   assert.deepEqual(JSON.parse(prior.usage).map(row=>JSON.parse(row)[0].facts.measure),[measure(original)])
   const saved = JSON.parse(prior.result)
   const {result} = await record(a)
-  assert.deepEqual(result.structuredContent,saved.result)
+  // The door adds its line about outside words to the answer and not to the stored result.
+  const answered = ({structuredContent:{_notice,...rest}}) => { assert.match(_notice,/words from people outside the company/); return rest }
+  assert.deepEqual(answered(result),saved.result)
   assert.equal(result._meta[receipt].id,saved.receipt.id)
   assert.equal(result._meta[receipt].decision_id,original.decision_id)
   assert.equal(result._meta[receipt].decision.classes[0].facts.measure,measure(original))
@@ -78,7 +80,7 @@ test('only a successful collection returns the original monthly receipt and evid
   withheld(await record(a),'unauthenticated')
   client = await credential('decisions:write')
   const collected = (await record(a)).result
-  assert.deepEqual(collected.structuredContent,saved.result)
+  assert.deepEqual(answered(collected),saved.result)
   assert.deepEqual(collected._meta[receipt],result._meta[receipt])
   assert.deepEqual(await evidence(),prior)
   await policy(false,blocked)

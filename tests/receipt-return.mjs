@@ -47,7 +47,9 @@ test('upgrade populated 0.1.22, isolate the retained Worker, return without repl
   const collect = async () => {
     const result = await record('approved')
     assert.equal(result._meta['com.runeditrun/receipt'].id,original.receipt.id)
-    assert.deepEqual(result.structuredContent,original.result)
+    // The door marks each answer it sends for outside words. The kept answer does not carry the mark.
+    const {_notice:_,...said} = result.structuredContent
+    assert.deepEqual(said,original.result)
   }
   await collect()
   const {events} = await call('events:read','events.list',{})

@@ -14,10 +14,15 @@ export const proposal = {
 // their measure, and nothing else. Take that part out of a copy, so that a test can check the rest and the part apart.
 export function splitHeld(answer) {
   const own = 'com.runeditrun/business-request'
-  const rest = structuredClone(answer), meta = rest.result?._meta, error = meta?.['com.runeditrun/error']
+  // A record that is read as a resource answers with an error, which has it in the same two places.
+  const rest = structuredClone(answer), refused = rest.error?.data, meta = (rest.result ?? refused)?._meta, error = meta?.['com.runeditrun/error']
   const request = meta?.[own] ?? error?.business_request
   if (!request) return {rest}
-  if (meta[own]) delete meta[own]
+  if (refused) {
+    assert.deepEqual(refused.business_request,request)
+    delete refused.business_request
+    delete meta[own]
+  } else if (meta[own]) delete meta[own]
   else {
     const words = JSON.parse(rest.result.content[0].text)
     assert.deepEqual(words.business_request,request)

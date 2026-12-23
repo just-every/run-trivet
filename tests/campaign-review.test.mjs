@@ -326,7 +326,10 @@ test('the daily money ceiling is rechecked at execution and lost purchases keep 
   const saved = JSON.parse(await db.prepare('SELECT result FROM agent_door_approvals WHERE id=?').bind(first.id).first('result'))
   assert.deepEqual([saved.receipt.approval_id,saved.receipt.decision_id,saved.result.state,saved.result.campaign.id],
     [first.id,first.decision_id,'unknown',id])
-  assert.deepEqual(collected.structuredContent,saved.result)
+  // The door adds its line about outside words to the answer and not to the stored result.
+  const {_notice,...answered} = collected.structuredContent
+  assert.match(_notice,/words from people outside the company/)
+  assert.deepEqual(answered,saved.result)
   assert.equal(receipt(collected).id,saved.receipt.id)
   assert.match(saved.result.detail,/503/)
   assert.equal((await apply(create('after-confirmation'))).code,'policy_blocked')

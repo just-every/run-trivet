@@ -25,14 +25,14 @@ test('a purchase shows the limit of the month, what is committed and what a yes 
     proposal:{month,newSpendMicros:0,currency:'USD',rationale:'The month.',outside:{...outside,...extra}}})).code,undefined)
   await draft('no-limit',{})
   assert.deepEqual(lines(await request(ad('told',100))).slice(1),[`Limit for ${month} · not recorded`,
-    `Already spent or promised outside Trivet · USD 100.00 (100000000 micros) spent and USD 50.00 (50000000 micros) promised, as told through ${day(0)}`,
-    'Already committed to ads bought here · USD 0.00 (0 micros)','Left after a yes · not known without a recorded limit'])
+    `Already spent or promised outside Trivet · USD 100.00 spent and USD 50.00 promised, as told through ${day(0)}`,
+    'Already committed to ads bought here · USD 0.00','Left after a yes · not known without a recorded limit'])
   await draft('limit',{limitMicros:usd(400)})
   const second = await request(ad('second',200)), third = await request(ad('third',120))
-  assert.deepEqual(lines(second).slice(1),[`Limit for ${month} · USD 400.00 (400000000 micros)`,
-    `Already spent or promised outside Trivet · USD 100.00 (100000000 micros) spent and USD 50.00 (50000000 micros) promised, as told through ${day(0)}`,
-    'Already committed to ads bought here · USD 0.00 (0 micros)',
-    'Left after a yes · USD 50.00 (50000000 micros), counting all of the new USD 200.00 (200000000 micros). Other requests that wait are not counted.'])
+  assert.deepEqual(lines(second).slice(1),[`Limit for ${month} · USD 400.00`,
+    `Already spent or promised outside Trivet · USD 100.00 spent and USD 50.00 promised, as told through ${day(0)}`,
+    'Already committed to ads bought here · USD 0.00',
+    'Left after a yes · USD 50.00, counting all of the new USD 200.00. Other requests that wait are not counted.'])
   assert.deepEqual(lines(await request(ad('euros',10,{currency:'EUR'})))[1],`Limit for ${month} · not recorded`)
   assert.ok((await (await owner('/agents/approvals/'+second.id)).text()).includes(`Limit for ${month} · USD 400.00`))
 
@@ -45,17 +45,17 @@ test('a purchase shows the limit of the month, what is committed and what a yes 
 
   // A new request sees all of it, and says that the month would be over.
   const over = lines(await request(ad('over',10)))
-  assert.equal(over[3],'Already committed to ads bought here · USD 420.00 (420000000 micros)')
-  assert.match(over[4],/^Left after a yes · minus USD 180\.00 \(180000000 micros\)/)
+  assert.equal(over[3],'Already committed to ads bought here · USD 420.00')
+  assert.match(over[4],/^Left after a yes · minus USD 180\.00, counting/)
   // A later draft in another currency leaves the limit in this one as it is.
   assert.equal((await call('budgets:write','budget.save',{idempotency_key:'euros-limit',
     proposal:{month,newSpendMicros:0,currency:'EUR',rationale:'The month.',outside:{...outside,limitMicros:usd(900)}}})).code,undefined)
   assert.deepEqual(lines(await request(ad('over-again',10))).slice(1),over.slice(1))
-  assert.equal(lines(await request(ad('euros-again',10,{currency:'EUR'})))[1],`Limit for ${month} · EUR 900.00 (900000000 micros)`)
+  assert.equal(lines(await request(ad('euros-again',10,{currency:'EUR'})))[1],`Limit for ${month} · EUR 900.00`)
   // A higher cap is new money too.
   const {campaigns} = await call('campaigns:read','campaign.read',{}), bought = campaigns.find(row => row.campaign === 'third')
   const raise = await request({op:'change',id:bought.id,revision:bought.revision,set:{capMicros:usd(150)},idempotency_key:'raise'})
-  assert.match(lines(raise).find(line => line.startsWith('Left')),/^Left after a yes · minus USD 200\.00 .*new USD 30\.00/)
+  assert.match(lines(raise).find(line => line.startsWith('Left')),/^Left after a yes · minus USD 200\.00, .*new USD 30\.00/)
 })
 
 test('a higher cap for an ended campaign that runs on counts the cap its end had freed',async t => {
@@ -82,13 +82,13 @@ test('a higher cap for an ended campaign that runs on counts the cap its end had
   await next(3,'this-month')
   await read({id:ended.id})
   // The other one was not read since it ended, so its whole cap still counts.
-  assert.equal(await left(ended.id,'on',{endDate:day(5)}),'Left after a yes · at least USD 280.00 (280000000 micros), counting all of the new USD 20.00 (20000000 micros)'
-    + ' and USD 90.00 (90000000 micros) that its end had freed. Other requests that wait are not counted.')
+  assert.equal(await left(ended.id,'on',{endDate:day(5)}),'Left after a yes · at least USD 280.00, counting all of the new USD 20.00'
+    + ' and USD 90.00 that its end had freed. Other requests that wait are not counted.')
   assert.match(committed,/not known by month, because some .* were not read since they ended$/)
-  assert.match(await left(ended.id,'only-higher',{}),/at least USD 370\.00 .*new USD 20\.00 \(20000000 micros\)\. Other/)
+  assert.match(await left(ended.id,'only-higher',{}),/at least USD 370\.00, .*new USD 20\.00\. Other/)
   // In a later month it counts nothing until it runs on.
   await next(30,'next-month')
-  assert.match(await left(unread.id,'later',{endDate:day(5)}),/^Left after a yes · USD 380\.00 .*new USD 20\.00 .*and USD 100\.00 .*had freed/)
+  assert.match(await left(unread.id,'later',{endDate:day(5)}),/^Left after a yes · USD 380\.00, .*new USD 20\.00 .*and USD 100\.00 .*had freed/)
 })
 
 test('a higher cap is held against the month its ad starts in',async t => {
@@ -100,9 +100,9 @@ test('a higher cap is held against the month its ad starts in',async t => {
   const {campaign:{id}} = await call('campaigns:write','campaign.apply',ad('later',50,{startDate:start,endDate:first.slice(0,8)+'20'}))
   await policy(false,held)
   const raised = lines(await request({op:'change',id,revision:1,set:{capMicros:usd(80)},idempotency_key:'raise'}))
-  assert.equal(raised[2],`Limit for ${first.slice(0,7)} · USD 300.00 (300000000 micros)`)
-  assert.equal(raised[4],'Already committed to ads bought here · USD 50.00 (50000000 micros)')
-  assert.match(raised[5],/^Left after a yes · USD 220\.00 .*new USD 30\.00/)
+  assert.equal(raised[2],`Limit for ${first.slice(0,7)} · USD 300.00`)
+  assert.equal(raised[4],'Already committed to ads bought here · USD 50.00')
+  assert.match(raised[5],/^Left after a yes · USD 220\.00, .*new USD 30\.00/)
 })
 
 test('an extension shows the last read spend with its time, and a later read does not end the request',async t => {
@@ -115,7 +115,7 @@ test('an extension shows the last read spend with its time, and a later read doe
   const longer = (endDate,key) => ({op:'change',id,revision:1,set:{endDate},idempotency_key:key})
   const asked = await request(longer(day(30),'longer-a'))
   assert.deepEqual(lines(asked).slice(1),
-    [`Last read spend · USD 12.00 (12000000 micros), read ${seen.network_state.as_of.slice(0,16).replace('T',' ')} UTC`])
+    [`Last read spend · USD 12.00, read ${seen.network_state.as_of.slice(0,16).replace('T',' ')} UTC`])
   assert.deepEqual(lines(await request(longer(day(10),'shorter'))),[])
 
   network.deliver(networkId,day(0),{spendMicros:usd(15)})
