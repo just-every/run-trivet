@@ -161,10 +161,10 @@ export const historyImport = defineTool({
         ...gone.length < months.length ? [`Keep ${months.length-gone.length} that people have worked on${named(months.filter(row => !row.removable))}`] : []]}
     }
     const year = read(args,ctx), {months,imported} = year, {input} = months[0]
-    return {target:{name:'Google Ads '+year.account},items:[`${months.length} past months: ${months.map(row => row.month).join(', ')}`,
+    return {target:{name:'Google Ads '+year.account},items:[`${months.length} past months in these files: ${months.map(row => row.month).join(', ')}`,
       usd(months.reduce((sum,{line}) => sum+line.spendMicros,0),year.currency)+' of past spend','From '+quote(imported.source),
       ...(imported.notes ? ['Notes: '+quote(imported.notes)] : []),`Ads files of ${input.extracted}, sales records of ${input.asOf}, ${quote(input.timeZone)}`,
-      `Qualified within ${input.windowDays} days: ${quote(input.qualification)}`,'Past figures only. No ads change.']}
+      `Qualified within ${input.windowDays} days: ${quote(input.qualification)}`,'A month that already has a comparison stays as it is.','Past figures only. No ads change.']}
   },
   async run(args,ctx) {
     permit(ctx.person)

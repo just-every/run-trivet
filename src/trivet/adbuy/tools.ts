@@ -8,10 +8,10 @@ import { campaignAuthority, facts, permit } from '../authority.ts'
 import { NetworkFailure, type AdNetwork, type CampaignSpec, type DesiredStatus, type NetworkCampaign } from './network.ts'
 import { adNetwork } from './providers.ts'
 import { audienceSchema, creativeSchema, campaignSchema, changeSchema, changed, FieldError, minorUnits, newCampaign, publicUrl } from './spec.ts'
-import { pendingReduction, quote, statuses, summary, type Intent } from './review.ts'
+import { pendingReduction, quote, statuses, summary, money, type Intent } from './review.ts'
 import { spendWindow } from './spend.ts'
 import { managedSpend, googleSpend } from './paid-spend.ts'
-import { parseResults, resultsSchema, sourceResults } from './results.ts'
+import { parseResults, resultsOnly, resultsSchema, sourceResults } from './results.ts'
 import { campaignDecisions, decisionChoices, decisionEvidence, latestDecisions, savedDecision, saveDecision, type DecisionChoice } from './decisions.ts'
 import { allCampaigns, beginChange, failChange, deleteCampaign, hash, insertCampaign, listCampaigns, pendingCampaigns, loadCampaign, campaignTags, commitments, markPending, taggedCampaigns, newer, observationIssue, flagObservation, observe, view, type Campaign, type PendingChange } from './store.ts'
 
@@ -361,6 +361,8 @@ function decideTool(env: Bindings) {
         .map(outcome => `${results?.inquiries.filter(item => item.outcome === outcome).length} ${outcome ?? 'unknown'}`).filter(line => !line.startsWith('0 '))
       return {target: {id: row.id, name: quote(row.spec.name)}, items: ['Decision: ' + choice, 'Window: ' + window.from + ' to ' + window.to + ' (exclusive)',
         'Inquiries supplied: ' + (results ? `${results.inquiries.length} through ${results.through}${outcomes.length ? ` (${outcomes.join(', ')})` : ''}` : 'none, results unknown'),
+        ...(results ? resultsOnly(results.inquiries).contribution : []).map(({currency, contributionMicros: micros}) =>
+          'Contribution supplied: ' + (micros < 0 ? 'minus ' : '') + money(Math.abs(micros), currency)),
         'Revisit: ' + (revisit ?? 'not set'), 'Reasons: ' + quote(reasons),
         'Record only. No change at the network.']}
     },

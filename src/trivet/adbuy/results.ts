@@ -98,7 +98,7 @@ function tally(inquiries: Inquiry[]) {
   }
 }
 
-function resultsOnly(inquiries: Inquiry[]) {
+export function resultsOnly(inquiries: Inquiry[]) {
   const {counts, contribution} = tally(inquiries)
   return {...counts, contribution: [...contribution].map(([currency, micros]) => ({currency, contributionMicros: exact(micros)}))}
 }
