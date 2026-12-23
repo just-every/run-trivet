@@ -2,6 +2,7 @@ import { calendar, costNumber, headings, metricNames, readRows } from './rows.ts
 import { difference, grouped, newer, reconcileCosts, revisions, rollup, sum, totals } from './rollup.ts'
 import { idText, type History, type Spend, type Submission } from '../model.ts'
 import type { Metrics, SourceRow } from './rows.ts'
+import { mostStored, tooLarge } from '../source-error.ts'
 
 interface Overlap {
   campaign: string
@@ -42,11 +43,14 @@ export function reconcileHistory(input: Submission, table: string[][]): HistoryS
   const campaigns: Spend[] = []
   const overlaps: Overlap[] = []
   const dailyCosts = new Map<string, (number | null)[]>()
-  let incompleteSelectedCost = false
+  let incompleteSelectedCost = false, missing = 0
   for (const [campaign, rows] of grouped(active.filter(row => !row.total), row => row.campaign)) {
     const byDate = grouped(rows, row => row.day ?? '')
     const dailyDates = dates.filter(day => byDate.has(day))
     const missingDates = dates.filter(day => !byDate.has(day))
+    // The comparison names each missing date twice, at 13 bytes. Stop here when these alone are more than can be stored.
+    missing += missingDates.length
+    if (missing*26 > mostStored) throw tooLarge()
     const days = dailyDates.map(day => {
       const metrics = rollup(byDate.get(day)!, `Campaign ${idText(campaign)} on ${day}`, findings, gap)
       const costs = dailyCosts.get(day) ?? []

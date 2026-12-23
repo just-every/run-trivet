@@ -1,6 +1,10 @@
 /** Its message is written here or in a parser and never quotes a source value, so an agent may read it. */
 export class PlainError extends Error { plain = true }
 
+/** The most one comparison and its two exports may take in the store. */
+export const mostStored = 1_800_000
+export const tooLarge = () => new PlainError('The comparison is too large. Limit both exports to the selected account and month.')
+
 export type Source = 'historyCsv'|'evidenceCsv'|'accountCsv'
 
 /** These name our own columns and record numbers. Any other finding can quote a private cell. */
@@ -19,6 +23,7 @@ export class SourceError extends Error {
 export function fromSource<T>(source: Source, read: () => T): T {
   try { return read() }
   catch (error) {
+    if (error instanceof PlainError) throw error
     throw new SourceError(source,error instanceof Error ? error.message : 'Check the CSV data.')
   }
 }
