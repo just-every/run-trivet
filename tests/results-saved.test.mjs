@@ -94,6 +94,25 @@ test('a month brought in counts once on its line and leaves when it is taken out
     assert.match(answer.gaps.join(),/Spend from saved months counts days in the time zone of the ad account/)
   })
 
+  await t.test('an import that stopped halfway counts nowhere, not in the results and not in the money of the month',async () => {
+    const outside = {source:'Old agency',through:'2032-04-14',spentMicros:usd(300),promisedMicros:0,limitMicros:usd(2000)}
+    const draft = await call('budgets:write','budget.save',{proposal:{month:'2032-04',newSpendMicros:0,currency:'USD',rationale:'April so far.',revisit:'2032-04-28',outside},idempotency_key:'april'})
+    assert.ok(draft.id,JSON.stringify(draft))
+    const figures = async () => {
+      const {commitments,outsideTrivet} = await call('campaigns:read','campaign.read',{}), {months} = await call('decisions:read','decision.list',{from:'2032-01',to:'2032-03'})
+      assert.ok(outsideTrivet.committedHereMicros > 0,JSON.stringify(outsideTrivet))
+      return {commitments,outsideTrivet,months,lines:(await read(march)).lines,quarter:(await read(quarter)).lines,longer:(await read({from:'2032-01-01',to:'2032-04-01'})).lines}
+    }
+    const before = await figures(), db = await database()
+    // Whole months as an import prepares them: again those that are saved, and one that is not.
+    await db.batch([db.prepare(`INSERT INTO trivet_staged(job,id,at,month,snapshot,sources) SELECT 'stopped',id,?,month,snapshot,sources FROM trivet_decisions`).bind(Date.now()),
+      db.prepare(`INSERT INTO trivet_staged(job,id,at,month,snapshot,sources) SELECT 'stopped','january',?,'2032-01',replace(snapshot,'2032-02','2032-01'),replace(sources,'2032-02','2032-01')
+        FROM trivet_decisions WHERE month='2032-02'`).bind(Date.now())])
+    assert.equal(await db.prepare('SELECT count(*) AS n FROM trivet_staged').first('n'),3)
+    assert.deepEqual(await figures(),before)
+    await db.prepare('DELETE FROM trivet_staged').run()
+  })
+
   await t.test('part of a month, a missing month and an agent without decisions:read leave it unknown, never short',async () => {
     const part = (await read({from:'2032-03-02',to:'2032-04-01'})).of('m2')
     assert.deepEqual(cost(part),[null,null,null])
