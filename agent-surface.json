@@ -73,6 +73,31 @@
       ]
     },
     {
+      "name": "trivet.person.find",
+      "scope": "decisions:read",
+      "readOnly": true,
+      "classes": [
+        "sensitive"
+      ],
+      "clauses": [
+        "ADS-EVIDENCE-001",
+        "ADS-AGENT-001"
+      ]
+    },
+    {
+      "name": "trivet.person.delete",
+      "scope": "decisions:write",
+      "readOnly": false,
+      "classes": [
+        "sensitive",
+        "destructive"
+      ],
+      "clauses": [
+        "ADS-EVIDENCE-001",
+        "ADS-AGENT-001"
+      ]
+    },
+    {
       "name": "trivet.events.list",
       "scope": "events:read",
       "readOnly": true,
@@ -348,6 +373,37 @@
       "expect": [
         {
           "class": "sensitive"
+        }
+      ]
+    },
+    {
+      "id": "person-find",
+      "tool": "trivet.person.find",
+      "args": {
+        "person": [
+          "B2"
+        ]
+      },
+      "expect": [
+        {
+          "class": "sensitive"
+        }
+      ]
+    },
+    {
+      "id": "person-delete",
+      "tool": "trivet.person.delete",
+      "args": {
+        "person": [
+          "B2"
+        ]
+      },
+      "expect": [
+        {
+          "class": "sensitive"
+        },
+        {
+          "class": "destructive"
         }
       ]
     },

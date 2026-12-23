@@ -71,6 +71,14 @@ export function readSource(grid: string[][]): { rows: Source[]; finding?: string
   return { rows }
 }
 
+/** Where a person can stand in a sales export: the contact ID, IDs that link rows, and columns Trivet does not read, such as a name. */
+export function personColumns(head: string[]): { contact: number[]; links: number[]; other: number[] } {
+  const names = head.map(cell => cell.trim())
+  const at = (known: readonly string[]) => names.flatMap((name, index) => known.includes(name) ? [index] : [])
+  return { contact: at(columns.contact), links: at([...columns.deal, ...columns.receipt, ...columns.click]),
+    other: names.flatMap((name, index) => headers.has(name) ? [] : [index]) }
+}
+
 export function removeRows(grid: string[][], target: ErasureTarget): string[][] {
   if (target.kind === 'row') return grid.filter((_, index) => index === 0 || index + 1 !== target.row)
   const names = grid[0]?.map(cell => cell.trim()) ?? []

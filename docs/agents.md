@@ -125,6 +125,10 @@ To move from an agency, a spreadsheet or another tool, follow [Move in](move-in.
 
 To look something up, call `trivet.decision.list` with only `from` and `to`, such as `{"from":"2031-04","to":"2031-04"}` for the same month last year. It returns spend, qualified inquiries and money received per campaign for up to 24 months. `null` means no sales record names that campaign. `imports` gives the notes and the undated sales rows of each import behind these months. `otherReceived` is money in another currency. When `complete` is false, ask for fewer months.
 
+### See or delete what is kept about a customer
+
+`trivet.person.find` (`decisions:read`) shows where Trivet holds one customer. `trivet.person.delete` (`decisions:write`, in the destructive class) deletes them from every version of every month and returns a list to keep with the backups. Follow [See or delete a customer's data](delete-a-person.md), also after restoring a backup.
+
 ### Find calls to revisit
 
 Ask the paired manager to check reviews through a calendar date, explain revised evidence and leave delivery unchanged. With current `decisions:read`, check `tools/list` for a cursor accepting `reviews` plus `asOf` and `decisionId` on `trivet.decision.list`. Use only this read tool for the following steps.

@@ -10,7 +10,8 @@
       { "slug": "exclusions", "title": "Exclusions and exceptions", "file": "exclusions.md" },
       { "slug": "close", "title": "Close a month", "file": "close.md" },
       { "slug": "decisions", "title": "Record a decision", "file": "decisions.md" },
-      { "slug": "revisions", "title": "Revisions and CSV export", "file": "revisions.md" }
+      { "slug": "revisions", "title": "Revisions and CSV export", "file": "revisions.md" },
+      { "slug": "delete-a-person", "title": "See or delete a customer's data", "file": "delete-a-person.md" }
     ] }
   ]
 }
