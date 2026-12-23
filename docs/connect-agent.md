@@ -28,6 +28,8 @@ Until you change the policy, a new campaign and a higher cap wait for your yes o
 
 **Is Trivet linked to a Business?** Your own keys work there too, under the Business's policy. Before you make a key or say yes, open Trivet from the Business, or sign in with a mailed link. That shows it is you, and it lasts for that session. A page that needs it says so and links to your Business.
 
+**Does Trivet send you mail?** Then make a key within 10 minutes of a sign-in with a mailed link or an Open from the Business. Later, `/agents/keys` offers **Mail me a link**. Open that link in the same browser and you can make keys for 10 minutes. A copy without mail, such as the one on your own computer, does not ask. Keys you already made go on working.
+
 ## Get access with an installer key
 
 Run these in a private folder. They need rer 0.2.281 or later. `npx -y @runeditrun/rer agent-grant` prints the full usage.
@@ -73,3 +75,5 @@ The second answer says whether an ad network is connected and, if not, what the 
 ## What the owner keeps
 
 Open **Agents** at `/agents`. There the owner sees what the agent did, answers what waits, changes the rules, pauses every agent and takes this one's access away. Until the owner changes the rules, a new campaign and a higher cap wait for the owner. Other work runs, also starting a paused ad again within its approved cap.
+
+If Trivet is linked to a Business, the page also has **Records coming in**. The owner can turn it off there, and then no agent saves a [past month](move-in.md#if-records-coming-in-is-off) or a monthly decision with its files. Everything else goes on.

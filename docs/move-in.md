@@ -60,6 +60,12 @@ To take it back, send `{"undo":"<importId>"}` with a new key. A month that someb
 
 **When a payment, an order or a missing date comes in later,** you need no undo. Make the three files again, with the same Contact IDs, Deal IDs and Receipt IDs as last time and the campaign IDs you had already repaired, and send them with `"update":true` and a new key. A payment counts in the month the customer first wrote, so an old month can still change. Preview marks such a month `differs`, with the saved figures in `was`, so you can tell the owner what changed. Each changed month gets a new version, the other months stay as they are and the old version can still be read. If a person must approve it, the page shows each changed month before and after. If `canUpdate` is false, either somebody has decided on the month, so replace it with `trivet.decision.record`, or the new report has no row for the campaigns in `campaignsMissing`. Download it again with paused and removed campaigns. If the sheet still holds a customer who was [deleted](delete-a-person.md), nothing is saved and the answer names the rows to take out.
 
+### If records coming in is off
+
+In a Trivet linked to a Business the owner decides on **Agents**, under **Records coming in**, whether agents may bring records in. The link opens it. While it is off, `trivet.history.import` and `trivet.decision.record` answer `imports_closed`, also for a request that was waiting for a yes. `next` says who can open it and where. They answer the same after the link to the Business has ended, until the owner turns it on again there for Trivet's own agents, and where Trivet is deployed with `RER_IMPORT_DOOR=off`.
+
+The owner's switch does not stop `undo`, previews, budgets, the owner's own upload in Trivet or paid orders. A Trivet without a Business has no such switch and takes imports as before.
+
 One call takes up to 24 closed months, and older ones go in with another call. It takes them by month or by day, as long as the three files together hold no more than 4,000,000 characters and the sales file no more than 400,000 rows. That is about two years by day for 40 campaigns with 6,000 inquiries. If yours are larger, send the campaign report in two parts by month, each with the same account report and sales file. If a person must approve the call, it can carry at most 1,800,000 bytes, which is about 1,700,000 characters, or two years by day for 14 campaigns with 3,000 inquiries. Split a larger one the same way. Each part then needs its own approval.
 
 ## Count this month from the first day

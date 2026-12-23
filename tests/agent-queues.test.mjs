@@ -36,12 +36,12 @@ test('a named member can reach and decide older work across two invisible window
   const review = await openReview()
   const expected = {approvals:[changed,draft],reviews:[review]}
 
-  // Keep the real decisions below 400 newer rows assigned to distinct other people.
+  // Keep the real decisions below 400 newer rows of distinct other agents, assigned to distinct other people.
   for (const queue of queues) {
     const refs = queue==='approvals' ? 'approvers' : 'reviewers'
     const {meta} = await db.prepare(`WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<400)
       INSERT INTO agent_door_${queue}(id,state,saved)
-      SELECT 'hidden-'||n,state,json_set(saved,'$.${refs}',json_array('person:other-'||n),'$.summary.target.name','hidden-work')
+      SELECT 'hidden-'||n,state,json_set(saved,'$.${refs}',json_array('person:other-'||n),'$.principal.agent.id','other-'||n,'$.summary.target.name','hidden-work')
       FROM agent_door_${queue},seq WHERE id=?`).bind(expected[queue][0]).run()
     assert.equal(meta.changes,400)
   }

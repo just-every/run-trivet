@@ -111,7 +111,7 @@ export async function campaignWorker(t, edge, instant, broker = false, reporting
     await restart()
   }
   cookie = cookies(claimed)
-  const client = cookie => (path,init={}) => send(new Request(origin+path,{...init,headers:{cookie,origin,'content-type':'application/json'}}))
+  const client = cookie => (path,init={}) => send(new Request(origin+path,{...init,headers:{cookie,origin,'content-type':init.type ?? 'application/json'}}))
   // The claim's own session only reads once Trivet is linked. A yes needs an Open from the Business, as in the product.
   // fetch cannot say that it is a page navigation, so these requests go out as plain HTTP.
   async function signIn() {

@@ -17,7 +17,8 @@ test('an owner without a Business and without mail lets two agents in, says yes,
   const SETUP_TOKEN = randomBytes(24).toString('hex')
   let bought = 0
   const hosted = await serveHosted(process.cwd(),{
-    bindings:{SETUP_TOKEN,OWNER_EMAIL:'owner@example.com',TRIVET_AD_NETWORK:'http',TRIVET_AD_NETWORK_URL:'https://broker.invalid',TRIVET_AD_NETWORK_TOKEN:crypto.randomUUID()},
+    // Without these two the host fills in a mail service that nobody chose.
+    bindings:{SETUP_TOKEN,OWNER_EMAIL:'owner@example.com',MAIL_PROVIDER:'none',MAIL_FROM:'',TRIVET_AD_NETWORK:'http',TRIVET_AD_NETWORK_URL:'https://broker.invalid',TRIVET_AD_NETWORK_TOKEN:crypto.randomUUID()},
     async outboundService(request) {
       assert.equal(new URL(request.url).origin,'https://broker.invalid')
       if (request.method === 'POST' && new URL(request.url).pathname === '/campaigns') bought++
