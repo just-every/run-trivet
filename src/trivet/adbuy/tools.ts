@@ -458,6 +458,7 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
       + 'Google reporting is read-only. The operator configures an eligible Google Ads API Cloud project, one client and either offline OAuth renewal per report or a current access token. Never supply credentials here. On refresh_denied stop and ask the operator to check consent. '
       + 'account (10 digits) and month (YYYY-MM), optionally daily=true for observed local dates and daily controls: reconcile direct Google Ads spend in a closed account month, with exact decimal-string micros. Spread comparison into trivet.decision.compare with evidenceCsv, asOf, windowDays and qualification. Check unavailable fields and comparisonReasons. '
       + 'No arguments: list Trivet campaigns. For list and window reads pass nextCursor as cursor until null. Optional pageSize up to 500. campaign_page totals cover that page only. createKey alone: locate this agent’s local create by its original idempotency key. After a lost create read by ID to reconcile, then by ID again. Never buy again to get a receipt. '
+      + 'The list also names source, the utm_source every ad bought here will carry, so a page or payment link can be labelled before the first purchase. '
       + 'Start with cursor "pending" and optional pageSize only for retained unresolved writes. Follow nextCursor until null. Check pending and hasPendingChange together. No broker call or proof of delivery, settlement, available funds or safe retry. Read each id separately to reconcile. '
       + 'id alone also returns decisions saved with trivet.campaign.decide, newest first. The list adds the latest decision and revisit date per campaign. '
       + 'It also adds commitments per currency: committedMicros is the most the campaigns bought here can cost in total, open caps plus what ended campaigns had spent when last read. A late charge can still add to it, and other ads in the account are not counted. Check it against the company budget before raising a cap. '
@@ -472,6 +473,7 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
       + 'coverage.not_final lists days whose figures can still change. coverage.not_reported lists, per campaign, finished days the network has sent no figure for yet: that cost is unknown, not zero, and is missing from totals and from network_state.spentMicros. '
       + 'Before new money, add results (one row per inquiry from your own records) to from and to, account and currentMonth, or account, month and daily=true. '
       + 'sourceResults then sets what each paid source has cost beside its inquiries, funded and refunded jobs and contribution, by week and to date, any day of the month. '
+      + 'An order on a payment page counts as a row too: funded, with the order ID as id and the price less fees as contributionMicros. Spend divided by funded is what one buyer cost. '
       + 'Read gaps and unattributed first. null is unknown. Nothing is saved as a record.',
     scope: 'campaigns:read', readOnly: true, classes: ['sensitive'], clauses: [...clauses, 'ADS-HISTORY-001'],
     inputSchema: {type: 'object', additionalProperties: false, properties: {
@@ -559,7 +561,7 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
       await checkDispatch()
       return checked({campaigns: campaigns.map(row => view(row)), decisions: await latestDecisions(ctx.db,campaigns.map(row => row.id)),
         commitments: commitments(bought), outsideTrivet: await monthLeft(ctx.db,bought,ctx.now(),network), nextCursor, network: network.name, connected: !network.missing.length,
-        ...(network.missing.length ? {needs: network.missing} : {})})
+        ...(network.missing.length ? {needs: network.missing} : {source: network.source})})
     },
   })
   return [withMoneyDisplay(apply_, {money: {USD: 'minor'}, summary: {USD: 'major'}}), read, decideTool(env)]

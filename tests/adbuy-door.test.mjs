@@ -98,7 +98,8 @@ test('an agent buys, changes, reads back and stops paid campaigns under the owne
   assert.ok(refused.needs.some(item=>/eligible Google Ads API Cloud project/.test(item)))
   assert.doesNotMatch(JSON.stringify(refused.needs),/developer token/i)
   assert.deepEqual((await read({from:'2027-03-01',to:'2027-03-02'})).reasons,['network_not_connected'])
-  assert.equal((await read({})).connected,false)
+  const waiting = await read({})
+  assert.deepEqual([waiting.connected,waiting.source],[false,undefined])
 
   ads = {TRIVET_AD_NETWORK:'http',TRIVET_AD_NETWORK_URL:'http://127.0.0.1:'+server.address().port,TRIVET_AD_NETWORK_TOKEN:'test-only'}
   assert.equal((await read({from:'2027-03-01',to:'2027-03-02'})).status,'no_source')
@@ -107,7 +108,9 @@ test('an agent buys, changes, reads back and stops paid campaigns under the owne
   assert.deepEqual([bad.code,bad.field],['invalid_arguments','campaign.dailyBudgetMicros'])
   const policyRefusal = await apply({op:'create',campaign:{...campaign,creative:{...campaign.creative,headline:'Guaranteed bookings'}}})
   assert.deepEqual([policyRefusal.code,policyRefusal.network_code,policyRefusal.field],['network_refused','ad_policy','creative.headline'])
-  assert.equal((await read({})).campaigns.length,0)
+  // A page can be labelled before anything is bought: the source is the one the first ad will carry.
+  const before = await read({})
+  assert.deepEqual([before.campaigns.length,before.connected,before.source],[0,true,'127.0.0.1'])
 
   // Create paused, autonomously under this policy; the destination carries the join keys.
   const createArgs = {op:'create',campaign,idempotency_key:crypto.randomUUID()}
