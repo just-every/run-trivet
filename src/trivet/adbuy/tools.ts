@@ -6,6 +6,7 @@ import { canonical } from '../../modules/agent-door/policy/document.ts'
 import type { Bindings } from '../../auth.server'
 import { campaignAuthority, facts, permit } from '../authority.ts'
 import { credited } from '../credited.ts'
+import { heldReport } from '../held-read.ts'
 import { NetworkFailure, tokenRefused, type AdNetwork, type CampaignSpec, type DesiredStatus, type NetworkCampaign } from './network.ts'
 import { adNetwork } from './providers.ts'
 import { audienceSchema, creativeSchema, campaignSchema, changeSchema, changed, FieldError, minorUnits, newCampaign, publicUrl } from './spec.ts'
@@ -325,7 +326,7 @@ async function reconcile(network: AdNetwork, row: Campaign, ctx: ToolContext, ad
 
 // An approved read runs again on collection. A failed fresh report must
 // be a refusal so the door cannot attach the original success receipt.
-function reportResult<T>(ctx: ToolContext, result: T) {
+async function reportResult<T>(ctx: ToolContext, result: T) {
   if (ctx.approvers.length && result && typeof result === 'object') {
     const status = 'read' in result ? result.read : 'status' in result ? result.status : undefined
     if (status === 'read_failed' || status === 'no_source') {
@@ -333,7 +334,7 @@ function reportResult<T>(ctx: ToolContext, result: T) {
       throw new ToolRefusal(status,'The approved report is unavailable. Check access and the source.',{reasons})
     }
   }
-  return {result}
+  return {result: await heldReport(ctx,'trivet.campaign.read',result)}
 }
 
 const nextStep: Record<DecisionChoice, string> = {

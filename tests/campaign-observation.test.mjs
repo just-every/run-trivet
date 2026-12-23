@@ -58,14 +58,17 @@ test('collecting a held read checks the broker again and never substitutes the a
   assert.deepEqual(reads,[])
   assert.equal((await decide(await get(approval.id))).state,'executed')
   assert.equal(reads.length,1)
-  network.revise(networkId,{creative:{...creative,body:'A later offer'}})
+  network.deliver(networkId,new Date().toISOString().slice(0,10),{spendMicros:1250000,clicks:3})
   const wrong = await read(pending.requestState,{createKey:'held-read'})
   assert.equal(wrong._meta['com.runeditrun/error'].code,'invalid_arguments')
   const collected = await read(pending.requestState)
   assert.equal(collected._meta['com.runeditrun/receipt'].approval_id,approval.id)
-  const fresh = collected.structuredContent
-  assert.equal(fresh.brokerConfiguration.creative.body,'A later offer')
-  assert.deepEqual(fresh.brokerConfiguration.differences,['creative.body'])
+  assert.equal(collected.structuredContent.campaign.network_state.spentMicros,1250000)
+  // A new entry in a list was not in the approved answer. The door would hide it, so the collection is refused instead.
+  network.revise(networkId,{creative:{...creative,body:'A later offer'}})
+  const later = await read(pending.requestState)
+  assert.equal(later._meta['com.runeditrun/error'].code,'approval_evidence_changed')
+  assert.equal(later.structuredContent,undefined)
   network.revise(networkId,{creative:{...creative,body:null}})
   const failed = await read(pending.requestState)
   assert.equal(failed._meta['com.runeditrun/error'].code,'read_failed')
@@ -73,7 +76,7 @@ test('collecting a held read checks the broker again and never substitutes the a
   assert.equal(failed._meta['com.runeditrun/receipt'],undefined)
   assert.doesNotMatch(JSON.stringify(failed),/brokerConfiguration|A later offer|garden centre|25000001|measure|spentMicros/)
   assert.ok(!JSON.stringify(failed).includes(collected._meta['com.runeditrun/receipt'].id))
-  assert.deepEqual([reads.length,writes.length],[3,1])
+  assert.deepEqual([reads.length,writes.length],[4,1])
 })
 
 test('a full audience and expanded tagged URL survive intact, without broker metadata',async t=>{

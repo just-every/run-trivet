@@ -86,6 +86,8 @@ Check the report's own status even for a completed call.
 
 Pass the original `requestState` with the same arguments. Each successful
 collection reads Google again and returns the original approval receipt.
+A campaign or day that was not in the approved report ends it with
+`approval_evidence_changed`. Ask again without `requestState`.
 If the fresh report fails, the tool refuses with `read_failed` or `no_source`
 and safe reasons. Stop on `refresh_denied`. Never substitute the earlier
 figures. For any installation that has applied 0028 or 0029, follow the

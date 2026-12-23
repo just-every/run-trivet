@@ -2,6 +2,7 @@ import type { Bindings } from '../../auth.server'
 import { defineTool, ToolRefusal, type ToolContext } from '../../modules/agent-door/index.ts'
 import { campaignAuthority, permit } from '../authority.ts'
 import { credited } from '../credited.ts'
+import { heldReport } from '../held-read.ts'
 import { googleReporting, ReadFailure, version } from './google-access.ts'
 
 const date = {type:'string',pattern:'^[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}$'}
@@ -186,6 +187,8 @@ export function googleInventory(env:Bindings, reader:(ctx:ToolContext)=>Promise<
       interval(env,args,ctx)
       return [{class:'sensitive',facts:{kind:'advertising',measure:1}}]
     },
-    async run(args,ctx) { return {result:await discover(env,ctx,interval(env,args,ctx),()=>reader(ctx))} },
+    async run(args,ctx) {
+      return {result:await heldReport(ctx,'trivet.campaign.google_inventory',await discover(env,ctx,interval(env,args,ctx),()=>reader(ctx)))}
+    },
   })
 }
