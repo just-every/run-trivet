@@ -40,3 +40,7 @@ Repeat a receipt ID across associated contacts. Give a refund its own receipt ID
 
 
 Use the standard dashed Google account ID or its numeric form consistently. Include all known associations for the outcomes you are comparing, even when an outcome references clicks in two months. Trivet withholds amounts with competing cohorts, missing IDs or conflicting payment evidence and shows their source rows and candidate native amounts. Withheld amounts are separate from cash totals and must not be summed across months. Unrelated columns and their contents are omitted from the comparison CSV. Raw uploads stay in the private installation.
+
+## The comparison CSV
+
+**Export comparison** saves the month, the decision and the open amounts as one file. Columns that end in `_micros` count millionths of the currency: 725000000 is $725.00. `google_conversions` holds the conversions the ad platform reported, also for a Meta month.
