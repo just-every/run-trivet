@@ -13,6 +13,7 @@ import { agentDoor } from './trivet/agent.ts'
 import { boundedBody } from './trivet/bounded-body.ts'
 import { lookAgain } from './trivet/adbuy/lost.ts'
 import { ordersDoor, ordersPath } from './trivet/results/orders.ts'
+import { dropAbandoned } from './trivet/staged.ts'
 import { business, authResponse, operatorAuth, runtimeBindings, type Bindings } from './auth.server'
 import { identity } from './identity'
 
@@ -64,6 +65,8 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
   // Without this, files in a call nobody decided stay stored until the next agent call.
   async scheduled(_controller, env) {
     await expireReplayCalls({ options: { db: env.DB }, now: Date.now })
+    // An import or a deletion that stopped halfway leaves customer rows it never saved.
+    await dropAbandoned(env.DB, Date.now())
     // Anyone can add a sign-in counter by asking for a link. Past its window it counts nothing.
     await operatorAuth(runtimeBindings(env)).expireLimits()
     // An ad purchase whose answer was lost can still turn up at the network and cost money.

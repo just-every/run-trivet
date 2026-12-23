@@ -7,6 +7,8 @@ import { credited } from '../credited.ts'
 import { stagesOf } from '../evidence/source.ts'
 import { deletedRows } from '../people.ts'
 import type { Imported, Report, Submission } from '../model.ts'
+import { staging } from '../staged.ts'
+import { inPages, reconcile } from '../store.ts'
 import { amount, beside, figures, reportFigures } from './figures.ts'
 import { fileLimit, lineOf, mostMonths, yearOf, type Month } from './year.ts'
 
@@ -43,7 +45,7 @@ const hex = async (value: unknown) => Array.from(new Uint8Array(await crypto.sub
   n => n.toString(16).padStart(2,'0')).join('')
 
 type Status = 'new'|'saved'|'already_saved'|'differs'|'updated'
-type Saved = {id: string; month: string; imported: string|null; untouched: number}
+type Saved = {id: string; month: string; imported: string|null; untouched: number; size: number}
 type Was = {spendMicros: number; qualified: number; won: number; received: Month['line']['received']; campaignsMissing?: string[]}
 type Held = {status: Status; saved?: {id: string; imported: string|null}; canUpdate?: boolean; was?: Was; supersedes?: string; figures?: string[]}
 type Kept = {snapshot: string; sources: string}
@@ -60,19 +62,22 @@ const untouched = `json_extract(snapshot,'$.imported.id') IS NOT NULL AND NOT EX
 
 /** What Trivet already holds for these months, and for one that differs what it says now. */
 async function held(db: D1Database, year: Year) {
-  const {results} = await db.prepare(`SELECT id,month,json_extract(snapshot,'$.imported.id') AS imported,${untouched} AS untouched FROM trivet_decisions
+  const {results} = await db.prepare(`SELECT id,month,json_extract(snapshot,'$.imported.id') AS imported,${untouched} AS untouched,length(snapshot)+length(sources) AS size FROM trivet_decisions
     WHERE account=? AND month IN (SELECT value FROM json_each(?)) ORDER BY recorded DESC,rowid DESC`)
     .bind(year.account,JSON.stringify(year.months.map(row => row.month))).all<Saved>()
-  const inputs = new Map(year.months.map(row => [row.month,row.input])), matches = new Set<string>()
-  // Read the saved files a few months at a time, because all of them together can be as large as the ones sent.
+  const matches = new Set<string>()
+  // Read the saved files a few months at a time, because all of them together can be larger than the ones sent.
   const pages = async (rows: Saved[], columns: 'sources'|'snapshot,sources', use: (saved: Saved, page: Kept) => void) => {
-    for (let i = 0; i < rows.length; i += 6) {
-      const ids = rows.slice(i,i+6), page = await db.prepare(`SELECT id,${columns} FROM trivet_decisions WHERE id IN (SELECT value FROM json_each(?))`)
-        .bind(JSON.stringify(ids.map(saved => saved.id))).all<Kept & {id: string}>()
-      for (const row of page.results) use(ids.find(saved => saved.id === row.id)!,row)
+    for (const some of inPages(rows)) {
+      const ids = new Map(some.map(saved => [saved.id,saved])), page = await db.prepare(`SELECT id,${columns} FROM trivet_decisions WHERE id IN (SELECT value FROM json_each(?))`)
+        .bind(JSON.stringify([...ids.keys()])).all<Kept & {id: string}>()
+      for (const row of page.results) use(ids.get(row.id)!,row)
     }
   }
-  await pages(results,'sources',(saved,{sources}) => { if (same(JSON.parse(sources),inputs.get(saved.month)!)) matches.add(saved.id) })
+  for (const {month,input} of year.months) {
+    const versions = results.filter(saved => saved.month === month), sent = versions.length ? input() : null
+    await pages(versions,'sources',(saved,{sources}) => { if (same(JSON.parse(sources),sent!)) matches.add(saved.id) })
+  }
   const found = new Map(year.months.map(row => {
     const rows = results.filter(saved => saved.month === row.month), last = rows[0]
     // Figures that went back to an earlier import are a change again.
@@ -135,29 +140,35 @@ async function refuse(db: D1Database, code: string, message: string): Promise<ne
 const commit = async (ctx: ToolContext, effect: D1PreparedStatement, rest: D1PreparedStatement[]) =>
   void (ctx.approvalBatch ? await ctx.approvalBatch(effect,rest) : await ctx.db.batch([effect,...rest]))
 
-/** All these months or none. Each statement runs only if the one before it wrote its row. An updated month names the version it replaces. */
+/** All these months or none, from the rows staged for them. Each statement runs only if the one before it wrote its row. An updated month names the version it replaces. */
 async function save(ctx: ToolContext, year: Year, rows: Month[], replaced: Map<string,string>) {
   const {db,actor,person} = ctx, recorded = new Date(ctx.now()).toISOString()
   const key = ['trivet.history.import',person.id,ctx.agent.id,ctx.idempotencyKey], id = await hex(key)
-  const columns = 'INSERT INTO trivet_decisions(id,recorded,actor,account,month,snapshot,sources,actor_id) SELECT ?,?,?,?,?,?,?,? WHERE'
-  const imported = `,"imported":${JSON.stringify({id,...year.imported} satisfies Imported)}}`
-  const saved = await Promise.all(rows.map(async ({month,input,snapshot}) => {
-    const own = await hex([...key,month]), supersedes = replaced.get(month)
-    return {month,id:own,values:[recorded,actor.label,input.account,month,
-      snapshot.slice(0,-1)+(supersedes ? `,"revision":${JSON.stringify({id:own,supersedes})}` : '')+imported,JSON.stringify(input),person.id]}
-  }))
+  const columns = `INSERT INTO trivet_decisions(id,recorded,actor,account,month,snapshot,sources,actor_id)
+    SELECT id,?,?,?,month,snapshot,sources,? FROM trivet_staged WHERE job=? AND id=? AND`
+  const imported = JSON.stringify({id,...year.imported} satisfies Imported)
+  const saved = await Promise.all(rows.map(async ({month,input}) => ({month,input,id:await hex([...key,month])})))
+  const values = (row: {id: string}) => [recorded,actor.label,year.account,person.id,id,row.id]
   const [first,...others] = saved
   const events = await Promise.all(saved.map(async row => {
     const uri = 'trivet://decision/'+row.id, eventId = 'trivet-record-'+row.id
     const event = await retire(db,{id:eventId,type:'decision.recorded',uri,actor:{kind:'agent',...actor},at:recorded,decision:row.id})
     return db.prepare(`INSERT INTO agent_door_events(id,uri,event) SELECT ?,?,${event.sql} WHERE changes()=1 ON CONFLICT(id) DO NOTHING`).bind(eventId,uri,event.value)
   }))
-  await commit(ctx,prepareBearerWrite(ctx,`${columns} NOT EXISTS(SELECT 1 FROM trivet_decisions
-      WHERE account=? AND month IN (SELECT value FROM json_each(?)))
-      AND ?=(SELECT count(*) FROM trivet_decisions WHERE id IN (SELECT value FROM json_each(?)) AND ${untouched}) AND ${running} AND`,
-    first.id,...first.values,year.account,JSON.stringify(rows.map(row => row.month).filter(month => !replaced.has(month))),
-    replaced.size,JSON.stringify([...replaced.values()]),person.id,ctx.consent ?? null),
-  [...others.map(row => db.prepare(`${columns} changes()=1`).bind(row.id,...row.values)),...events])
+  await staging(db,id,ctx.now(),async stage => {
+    for (const {month,input:files,id:own} of saved) {
+      const input = files(), report = JSON.stringify(reconcile(input)), supersedes = replaced.get(month)
+      await stage({id:own,month,sources:JSON.stringify(input),
+        snapshot:`${report.slice(0,-1)}${supersedes ? `,"revision":${JSON.stringify({id:own,supersedes})}` : ''},"imported":${imported}}`})
+    }
+    await commit(ctx,prepareBearerWrite(ctx,`${columns} NOT EXISTS(SELECT 1 FROM trivet_decisions
+        WHERE account=? AND month IN (SELECT value FROM json_each(?)))
+        AND ?=(SELECT count(*) FROM trivet_decisions WHERE id IN (SELECT value FROM json_each(?)) AND ${untouched})
+        AND ?=(SELECT count(*) FROM trivet_staged WHERE job=?) AND ${running} AND`,
+      ...values(first),year.account,JSON.stringify(rows.map(row => row.month).filter(month => !replaced.has(month))),
+      replaced.size,JSON.stringify([...replaced.values()]),saved.length,id,person.id,ctx.consent ?? null),
+    [...others.map(row => db.prepare(`${columns} changes()=1`).bind(...values(row))),...events])
+  })
   const {results} = await db.prepare('SELECT id FROM trivet_decisions WHERE id IN (SELECT value FROM json_each(?))')
     .bind(JSON.stringify(saved.map(row => row.id))).all()
   if (results.length !== saved.length) await refuse(db,'months_changed','Nothing was imported, because one of these months was saved by someone else meanwhile. Preview the same files again.')
@@ -225,7 +236,7 @@ export const historyImport = defineTool({
         ...gone.length < months.length ? [`Keep ${months.length-gone.length} that people have worked on${named(months.filter(row => !row.removable))}`] : [],
         ...await goes(ctx.db,args.undo)]}
     }
-    const year = read(args,ctx), {months,imported,left} = year, {input} = months[0], {rows,received} = imported.undated, deleted = await deletedRows(ctx.db,String(args.evidenceCsv))
+    const year = read(args,ctx), {months,imported,left} = year, input = months[0].input(), {rows,received} = imported.undated, deleted = await deletedRows(ctx.db,String(args.evidenceCsv))
     keepDeleted(args,deleted)
     // Whoever says yes sees what is saved and nothing else: the new months, and each month that gets a new version before and after.
     const now = await held(ctx.db,year), stages = stagesOf(input.evidenceCsv), named = (rows: Month[]) => rows.map(row => row.month).join(', ')

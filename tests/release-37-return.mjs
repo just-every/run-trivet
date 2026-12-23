@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { autonomousPolicy, heldPolicy } from '../node_modules/@runeditrun/rer/modules/agent-door/conformance/crypto.mjs'
-import spec from '../management/integration/deployment-spec.json' with {type:'json'}
+import { splitSqlStatements } from '../scripts/delivery/base/sql-statements.mjs'
+import spec from'../management/integration/deployment-spec.json' with {type:'json'}
 import network from './ad-network.mjs'
 import { campaignWorker, Request } from './campaign-worker.mjs'
 import { month } from './month.mjs'
@@ -24,7 +25,8 @@ const all = Object.fromEntries(Object.keys(crossed).map(name => [name,'executed'
 test('0.1.37 purchases, keys and requests survive the update, the way back and the return',async t => {
   const server = process.env.TRIVET_PARENT_37
   assert.ok(server,'Set TRIVET_PARENT_37 to the built dist/server of 0.1.37')
-  assert.equal(spec.migrations.at(-1).name,'0035_lost_purchases.sql')
+  const migrations = spec.migrations.slice(0,35), added = spec.migrations.slice(35)
+  assert.deepEqual([migrations.at(-1).name,added.map(m => m.name)],['0035_lost_purchases.sql',['0036_staged_comparisons.sql']])
   const hidden = new Set(), {controlMicros:_,month:past,...shared} = month
   const files = {...shared,source:'Old tool',accountCsv:`Month,Cost\n${past},725`,
     historyCsv:month.historyCsv.split('\n').map((line,i) => line+(i ? ','+past : ',Month')).join('\n')}
@@ -35,7 +37,7 @@ test('0.1.37 purchases, keys and requests survive the update, the way back and t
     if (asked && hidden.has(asked)) return Response.json({campaigns:[]})
     const answer = await network.fetch(request)
     return new Response(await answer.text(),{status:answer.status})
-  },undefined,true,{},{server})
+  },undefined,true,{},{server,migrations})
   await signIn()
   const ok = async (...args) => { const answer = await call(...args); assert.equal(answer.code,undefined,JSON.stringify(answer)); return answer }
   const apply = (key,args) => call('campaigns:write','campaign.apply',{...args,idempotency_key:key})
@@ -119,7 +121,9 @@ test('0.1.37 purchases, keys and requests survive the update, the way back and t
   const saved = await committed()
   assert.deepEqual(saved,{open:usd(400),lost:1,unconfirmed:undefined})
 
-  // The update. There is no migration, and nobody signs in again.
+  // The update adds one table, and nobody signs in again.
+  const db = await database()
+  for (const {sql} of added) await db.batch(splitSqlStatements(sql).map(s => db.prepare(s)))
   await restart()
   await keys()
   assert.deepEqual(await committed(),{...saved,unconfirmed:2})

@@ -105,7 +105,9 @@ export function paired(request, origin, keys) {
   async function call(client,name,args) {
     const response = await rpc(client,'tools/call',{name:'trivet.'+name,arguments:args})
     const refusal = response._meta?.['com.runeditrun/error']
-    if (response.structuredContent || !refusal) return response.structuredContent ?? response
+    // The door adds its own line about words from outside to an answer. What Trivet answered is the rest.
+    const {_notice,...answer} = response.structuredContent ?? response
+    if (response.structuredContent || !refusal) return answer
     let words = {}
     try { words = JSON.parse(response.content[0].text) } catch {}
     return {...words,...refusal}

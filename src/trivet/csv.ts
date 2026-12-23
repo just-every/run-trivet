@@ -1,8 +1,20 @@
 // Handle spreadsheet quoting without changing source identifiers or line endings.
 // Fields are cut out of the text whole, because years of ad history hold millions of characters.
-export function parseCsv(text: string): string[][] {
-  const rows: string[][] = [], plain = /[^,\r\n"]*/y
-  let row: string[] = [], i = text.startsWith('\uFEFF') ? 1 : 0
+export const parseCsv = (text: string): string[][] => Array.from(records(text),({cells}) => cells)
+
+/** A file read one row at a time. Hundreds of thousands of rows as cells take many times the memory of their text. */
+export function csvFile(text: string) {
+  const starts: number[] = []
+  for (const {from} of records(text)) starts.push(from)
+  return {length:starts.length,row(i: number): string[] {
+    for (const {cells} of records(text,starts[i])) return cells
+    return []
+  }}
+}
+
+function* records(text: string, i = text.startsWith('\uFEFF') ? 1 : 0): Generator<{cells: string[]; from: number}> {
+  const plain = /[^,\r\n"]*/y
+  let row: string[] = [], from = i, read = 0
   for (;;) {
     const start = i
     if (text[i] === '"') {
@@ -19,13 +31,17 @@ export function parseCsv(text: string): string[][] {
     }
     const next = text[i]
     if (next !== undefined && next !== ',' && next !== '\r' && next !== '\n')
-      throw Error('Invalid CSV quoting in record ' + (rows.length + 1))
-    if (next !== ',') {
-      if (row.length > 1 || row[0].trim()) rows.push(row)
-      row = []
-      if (next === undefined) return rows
-    }
+      throw Error('Invalid CSV quoting in record ' + (read + 1))
+    const end = i
     i += next === '\r' && text[i+1] === '\n' ? 2 : 1
+    if (next === ',') continue
+    if (row.length > 1 || row[0].trim()) {
+      read++
+      yield {cells:row,from}
+    }
+    if (end >= text.length) return
+    row = []
+    from = i
   }
 }
 

@@ -216,6 +216,12 @@
       "name": "0035_lost_purchases.sql",
       "sha256": "18eefe9423dc157c55d0eb5c768441847f4e873469414617b89c26ae9fc2ec09",
       "sql": "-- What the lookups for a purchase without an answer found, and who closed it as lost.\n-- The campaign itself stays as it was, so a version without this table goes on counting its full cap.\nCREATE TABLE trivet_lost_purchases (\n  campaign TEXT PRIMARY KEY,\n  first_empty TEXT NOT NULL,\n  last_empty TEXT NOT NULL,\n  lookups INTEGER NOT NULL CHECK(lookups>0),\n  closed_at TEXT,\n  closed_by TEXT,\n  closed_by_id TEXT,\n  found_at TEXT,\n  told_at TEXT,\n  CHECK((closed_at IS NULL)=(closed_by IS NULL))\n);\n-- Whatever confirms the purchase ends its closing in the same write.\nCREATE TRIGGER trivet_lost_purchase_found AFTER UPDATE OF network_id ON trivet_campaigns\n  WHEN OLD.network_id IS NULL AND NEW.network_id IS NOT NULL\n  BEGIN UPDATE trivet_lost_purchases SET found_at=coalesce(found_at,NEW.updated) WHERE campaign=NEW.id; END;\nCREATE TRIGGER trivet_lost_purchase_gone AFTER DELETE ON trivet_campaigns\n  BEGIN DELETE FROM trivet_lost_purchases WHERE campaign=OLD.id; END;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0036_staged_comparisons.sql",
+      "sha256": "de041a9f0486fe2f0833734ecaad7e7f022cd21957571c0f87f0387fdacd53f0",
+      "sql": "-- Comparisons that an import or a deletion is about to save, sent one at a time and saved together.\n-- They leave with the transaction that saves them. After work that stopped halfway, the hourly cleanup removes them.\n-- Only adds one table. Safe to run again and to renumber.\nCREATE TABLE IF NOT EXISTS trivet_staged (\n  job TEXT NOT NULL,\n  id TEXT NOT NULL,\n  at INTEGER NOT NULL,\n  month TEXT NOT NULL,\n  snapshot TEXT NOT NULL,\n  sources TEXT NOT NULL,\n  PRIMARY KEY(job,id)\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
