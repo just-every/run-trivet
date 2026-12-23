@@ -35,15 +35,21 @@ export const budgetSave = defineTool({
   description:'Propose new spend in millionths for YYYY-MM. Zero needs no currency. Include a rationale and optional revisit date. When an agency or another tool already spent or promised money this month, add it as outside. trivet.campaign.read then shows what is left of the limit. Omit previousId for a new draft or supply the latest ID to revise. No ad account, approval or spend is created.',
   inputSchema:{type:'object',properties:{proposal:schema,previousId:id},required:['proposal'],additionalProperties:false},
   classify(args,ctx) { checked(args,ctx); return facts },
-  summary(args,ctx) {
+  async summary(args,ctx) {
     const p = checked(args,ctx)
     const {outside} = p, cost = (micros: number) => money(micros,p.currency!)
+    // A revision is a complete replacement. What it leaves out is gone from the month, so the page has to say so.
+    const before = typeof args.previousId === 'string' ? (await loadDraft(ctx.db,args.previousId))?.proposal : undefined
+    const gone = before?.outside && !outside ? before.outside : undefined, limit = (gone ?? before?.outside)?.limitMicros
+    const was = (micros: number) => money(micros,before!.currency!)
     return {target:{name:'Private budget for '+p.month},items:[proposedAmount(p),
       ...(outside ? ['Records money spent or promised outside Trivet','Outside source: '+quote(outside.source),
         `Spent outside through ${outside.through}: ${cost(outside.spentMicros)}`,'Promised outside: '+cost(outside.promisedMicros),
         'Company limit for the month: '+(outside.limitMicros === undefined ? 'not set' : cost(outside.limitMicros))] : []),
       'Rationale: '+quote(p.rationale),'Revisit: '+(p.revisit ?? 'not set'),
-      ...(typeof args.previousId === 'string' ? ['Replaces draft '+args.previousId] : []),'Draft only. No spending authority.']}
+      ...(typeof args.previousId === 'string' ? ['Replaces draft '+args.previousId+(before ? ', which proposed: '+proposedAmount(before) : '')] : []),
+      ...(gone ? [`Removes the money recorded outside Trivet: ${was(gone.spentMicros)} spent, ${was(gone.promisedMicros)} promised`] : []),
+      ...(limit !== undefined && outside?.limitMicros !== limit ? [`${outside?.limitMicros === undefined ? 'Removes' : 'Changes'} the company limit for the month of ${was(limit)}`] : []),'Draft only. No spending authority.']}
   },
   async run(args,ctx) {
     const saved = await saveDraft(ctx,checked(args,ctx),typeof args.previousId === 'string' ? args.previousId : null)
