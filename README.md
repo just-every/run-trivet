@@ -15,7 +15,9 @@ Open the private sign-in link printed by the command on this computer. Keep it o
 
 ## Let your agent do it
 
-[Connect your agent](docs/connect-agent.md) to your own installation. It can then [run one small campaign](docs/first-campaign.md): one yes from you for the money, a hard limit, and a plain answer to what it cost and brought.
+The agent on your own computer, such as Claude Code or Codex, can work here without a Business account. Sign in as the owner, open `/agents/keys`, choose **Look only** or **Look and work**, and copy the one line shown into your agent. This also works with the copy that `pnpm exec rer dev` runs on your computer, while it runs and for an agent on the same computer. Under **Look and work** anything that commits money waits for your yes until you change the policy.
+
+[Connect your agent](docs/connect-agent.md) has the details and the other ways. It can then [run one small campaign](docs/first-campaign.md): one yes from you for the money, a hard limit, and a plain answer to what it cost and brought.
 
 ## Stop waste on Google Ads
 

@@ -1,14 +1,36 @@
 # Connect your agent
 
-Your agent works through `/mcp` on your own installation, with a key of its own. It never uses your sign-in. There are two ways to give it one.
+Your agent works through `/mcp` on your own installation, with a key of its own. It never uses your sign-in. There are three ways to give it one.
+
+**You make a key on a page.** The shortest way for an agent you run yourself. It needs no Business account and no mail. [Make a key](#make-a-key-for-your-own-agent).
 
 **Linked to a Run Edit Run Business.** The Business issues the agent's access and holds the rules. Pair the agent there.
 
-**On its own**, on your computer or in your own Cloudflare account. Whoever installs Trivet makes one installer key, and the agent uses it to get its access. No page has a pairing button for this. An agent that was given the installer key may use it for exactly this.
+**With an installer key.** For a setup without a browser, on your computer or in your own Cloudflare account. Whoever installs Trivet makes one installer key, and the agent uses it to get its access. An agent that was given the installer key may use it for exactly this.
+
+## Make a key for your own agent
+
+1. Sign in as the owner and open `/agents/keys`. **Your own agent** on the **Agents** page leads there.
+2. Name the agent. Choose **Look only** or **Look and work**, and 7, 30 or 90 days. Select **Make key**.
+3. Copy the line for Claude Code or the lines for Codex into your agent. Any other MCP client takes the address and sends the key as a bearer token. The key is shown this once. Keep it out of chats and shared files.
+4. Ask the agent to [make the first call](#make-the-first-call).
+
+**A copy on your own computer** works the same way. Its address opens only on that computer and while Trivet runs, so the agent must run there too. An agent in the cloud cannot reach it.
+
+| Choice | What the agent can do |
+| --- | --- |
+| **Look only** | Read campaigns, budgets, monthly decisions, plans, events and [what each advert brought](results.md). It cannot change anything. |
+| **Look and work** | Also buy and change campaigns, save budget drafts and check a file before it is brought in. |
+
+A key does not save monthly decisions, bring past months in, delete a customer's records or reach a [Google Ads connection](google-connection.md). Use one of the other two ways where they offer it.
+
+Until you change the policy, anything that commits money waits for your yes on **Agents**. A key can never give that yes. **Stop** beside a key ends it at once and leaves the others alone. **Pause agents** holds all of them. A key also ends on its day, and when the role or status of the owner who made it changes. `401` from `/mcp` then means: ask the owner for a new one.
+
+**Is Trivet linked to a Business?** Your own keys work there too, under the Business's policy. If you get no mail from Trivet, open Trivet from the Business before you make a key or say yes. That shows that it is you, and it lasts for that session. If a page says that a person must sign in, do the same.
 
 ## Get access with an installer key
 
-Run these in a private folder. They need rer 0.2.278 or later. `npx -y @runeditrun/rer agent-grant` prints the full usage.
+Run these in a private folder. They need rer 0.2.281 or later. `npx -y @runeditrun/rer agent-grant` prints the full usage.
 
 1. Make the key once. The private half goes to the file and must stay there. The command prints the public half.
 
