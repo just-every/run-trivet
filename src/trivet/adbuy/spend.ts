@@ -1,4 +1,4 @@
-import { NetworkFailure, type AdNetwork } from './network.ts'
+import { NetworkFailure, tokenRefused, type AdNetwork } from './network.ts'
 import { decimal, historyCost } from './spec.ts'
 import type { Campaign } from './store.ts'
 
@@ -28,7 +28,9 @@ export async function spendWindow(network: AdNetwork, campaigns: Campaign[], fro
   try { report = placed.length ? await network.spend(placed.map(c => c.networkId!), from, to) : null }
   catch (error) {
     if (error instanceof NetworkFailure) return empty('read_failed', [error.kind === 'refused' ? 'network_refused' : 'network_unavailable'],
-      { detail: error.kind === 'refused' ? 'The broker refused the spend read.' : error.message })
+      error.details.needs ? { detail: error.message, needs: error.details.needs, next: tokenRefused.next }
+        // The broker's own sentence stays with the broker.
+        : { detail: error.kind === 'refused' ? 'The broker refused the spend read.' : error.message })
     throw error
   }
   if (!report) return empty('no_source', ['campaign_unconfirmed'], { coverage: { unconfirmed } })

@@ -504,6 +504,19 @@ test('an agent buys, changes, reads back and stops paid campaigns under the owne
     assert.equal((await apply(change)).campaign.capMicros,250000000)
   })
 
+  await t.test('an expired network token is named, with what goes on meanwhile and what the owner does',async()=>{
+    const {TRIVET_AD_NETWORK_TOKEN} = ads
+    ads.TRIVET_AD_NETWORK_TOKEN = 'expired token'
+    for (const answer of [await read({id:b.id}),await read({from:'2027-03-01',to:'2027-03-02'}),await apply({op:'pause',id:b.id}),await apply({op:'create',campaign:{...campaign,key:'after-expiry'}})]) {
+      assert.match(answer.needs[0],/^TRIVET_AD_NETWORK_TOKEN/)
+      assert.match(answer.detail ?? answer.message,/keep running and spending/)
+      assert.equal(answer.code ?? answer.reasons[0],'network_refused')
+    }
+    ads.TRIVET_AD_NETWORK_TOKEN = TRIVET_AD_NETWORK_TOKEN
+    assert.equal((await read({id:b.id})).read,'complete')
+    assert.equal((await read({})).campaigns.some(row=>row.campaign==='after-expiry'),false)
+  })
+
   // Pause and stop never wait for anyone, even under a policy that holds everything else.
   await policy(false,{...moneyHeld,rules:[{id:'all',class:'*',do:'approval',approver:['sponsor'],wait:'PT1H'},{id:'std',class:'standard',do:'autonomous'}]})
   const stopped = await apply({op:'stop',id:a.id})

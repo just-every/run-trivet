@@ -1,6 +1,6 @@
 import { validateSchema } from '../../modules/agent-door/json-schema.ts'
 import { audienceSchema, campaignSchema, creativeSchema, publicUrl } from './spec.ts'
-import { NetworkFailure, withheldNote, type AdNetwork, type CampaignSpec, type NetworkCampaign, type SpendDay, type SpendReport } from './network.ts'
+import { NetworkFailure, tokenRefused, withheldNote, type AdNetwork, type CampaignSpec, type NetworkCampaign, type SpendDay, type SpendReport } from './network.ts'
 
 const statuses = ['active', 'paused', 'stopped', 'in_review', 'rejected']
 const day = /^\d{4}-\d{2}-\d{2}$/
@@ -87,6 +87,7 @@ export function httpNetwork(base: URL, token: string): AdNetwork {
     let parsed: unknown = null
     try { parsed = await response.json() } catch { parsed = null }
     if (response.status === 404 && method === 'GET') return null
+    if (response.status === 401) throw new NetworkFailure('refused', tokenRefused.message, { code: 'token_refused', needs: tokenRefused.needs })
     if (response.status >= 400 && response.status < 500) {
       const error = parsed && typeof parsed === 'object' ? (parsed as { error?: Row }).error : undefined
       const message = typeof error?.message === 'string' && error.message ? error.message.slice(0, 500) : `The ad network refused the request (HTTP ${response.status}).`
