@@ -49,7 +49,7 @@ const mendRejected = 'The network rejected this ad and does not run it. network_
   + 'set.creative (the whole creative) or whatever else the reason names, then read the id until network_state.status leaves in_review. If it still says rejected right after the change, use op pause and then op resume to send the changed ad again. The cap stays as it is. Use op stop to give it up.'
 const checkRevision = 'Call trivet.campaign.read with id alone. Reconcile earlier changes before proposing a new one at the current revision.'
 
-const notLost = (row: Campaign, reason: string) => new ToolRefusal('campaign_unconfirmed', reason, {...(!row.networkId && closeFrom(row) ? {close_from: closeFrom(row)} : {}),
+const notLost = (row: Campaign, reason: string) => new ToolRefusal('campaign_unconfirmed', reason, {...(!row.networkId && !row.search?.found && closeFrom(row) ?{close_from: closeFrom(row)} : {}),
   next: 'Read the id with trivet.campaign.read. Until the purchase is closed or found, its cap counts in full. Do not repeat the purchase.'})
 
 async function intent(env: Bindings, args: Record<string, unknown>, ctx: ToolContext): Promise<Intent> {

@@ -169,3 +169,30 @@ test('a closed purchase counts again when the network names it in an answer that
   for (const mail of mails) assert.match(mail.text,/stop it at the network itself\. .*Trivet cannot stop it\./)
   assert.match(await (await owner('/app?campaigns')).text(),/stop it at the network itself\. .*Trivet cannot stop it\./)
 })
+
+test('a purchase that the network names in the very first lookup counts for good, also if later lookups find nothing',async t => {
+  const clock = movedClock(t)
+  let change = null
+  const {call,policy,owner,restart} = await campaignWorker(t,async request => {
+    const answer = await network.fetch(request)
+    if (!change || !new URL(request.url).searchParams.has('requestId')) return answer
+    return Response.json({campaigns:change((await answer.json()).campaigns)},{status:answer.status})
+  },clock.instant,true)
+  const apply = args => call('campaigns:write','campaign.apply',args), read = args => call('campaigns:read','campaign.read',args)
+  network.failNext('create')
+  const {campaign:{id}} = await apply({op:'create',launch:true,idempotency_key:'first',campaign:{...campaign,key:'first',name:'first',dailyBudgetMicros:usd(1),capMicros:usd(10),startDate:day(0),endDate:day(40)}})
+  const unconfirmed = async () => (await read({})).commitments[0].unconfirmedPurchases
+  assert.equal(await unconfirmed(),1)
+  change = ([found]) => [found,{...found,id:'cmp-another'}]
+  assert.equal((await read({id})).read,'read_failed')
+  assert.equal(await unconfirmed(),0)
+  assert.match(await (await owner('/app?campaigns')).text(),/The network named a campaign for this purchase that does not match it/)
+  change = () => []
+  await read({id})
+  clock.move(25*36e5); await restart(); await policy()
+  const refused = await apply({op:'close',id,idempotency_key:'close-first'})
+  assert.deepEqual([refused.code,refused.close_from],['campaign_unconfirmed',undefined])
+  assert.match(refused.message,/named a campaign for this purchase, so it is not lost/)
+  const {commitments:[row]} = await read({})
+  assert.deepEqual([row.openCapMicros,row.unconfirmedPurchases,row.closedAsLost],[usd(10),0,undefined])
+})

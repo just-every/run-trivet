@@ -28,9 +28,12 @@ export async function noteEmpty(db: D1Database, id: string, at: string) {
     SELECT id,?,?,1 FROM trivet_campaigns WHERE id=? AND network_id IS NULL AND pending='create'
     ON CONFLICT(campaign) DO UPDATE SET last_empty=max(last_empty,excluded.last_empty),lookups=lookups+1`).bind(at,at,id).run()
 }
-/** The network knows the purchase, even if its answer conflicts with what was asked for or cannot be used. From here on it counts. */
+/** The network knows the purchase, even if its answer conflicts with what was asked for or cannot be used. From here on it
+ * counts, also if the very first lookup says so. The table needs a first empty lookup, which nobody reads once it is found. */
 export async function noteFound(db: D1Database, id: string, at: string) {
-  await db.prepare('UPDATE trivet_lost_purchases SET found_at=coalesce(found_at,?) WHERE campaign=?').bind(at,id).run()
+  await db.prepare(`INSERT INTO trivet_lost_purchases(campaign,first_empty,last_empty,lookups,found_at)
+    SELECT id,?1,?1,1,?1 FROM trivet_campaigns WHERE id=?2 AND network_id IS NULL AND pending='create'
+    ON CONFLICT(campaign) DO UPDATE SET found_at=coalesce(found_at,excluded.found_at)`).bind(at,id).run()
 }
 
 /** One lookup by the purchase's own request ID, which is saved. It never sends the purchase again. */
