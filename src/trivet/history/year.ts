@@ -1,7 +1,7 @@
 import { accountId } from '../account.ts'
 import { parseCsv, writeRows } from '../csv.ts'
 import { coverage } from '../decision/coverage.ts'
-import { scope, undatedNote } from '../evidence/scope.ts'
+import { scoping, undatedNote } from '../evidence/scope.ts'
 import { day, micros, readSource } from '../evidence/source.ts'
 import type { Imported, Report, Submission } from '../model.ts'
 import { submission } from '../period.ts'
@@ -17,6 +17,8 @@ export const mostMonths = 24
 /** What one call can carry in all three files. Measured on the built Worker: 24 months in 3.7 million characters import inside a
  * 70 MB heap and 5.9 million need 110 MB, of the 128 MB a Worker has for everything. */
 export const fileLimit = 4_000_000
+/** Rows with next to nothing in them cost more than their characters. 350,000 of them fit in that heap and 550,000 do not. */
+const mostRows = 400_000
 const refuse = (source: Source, message: string) => new SourceError(source,message,true)
 
 const listed = (rows: number[]) => rows.slice(0,20).join(', ')+(rows.length > 20 ? ` and ${rows.length-20} more` : '')
@@ -86,6 +88,7 @@ function historyMonths(csv: string, running: string) {
 /** Rows that share a contact, deal, receipt or click stay together, because each can carry evidence for the others. */
 function evidenceMonths(csv: string, account: string, asOf: string) {
   const grid = fromSource('evidenceCsv',() => parseCsv(csv))
+  if (grid.length > mostRows) throw refuse('evidenceCsv',`The sales file holds ${grid.length.toLocaleString('en-US')} rows and one call carries ${mostRows.toLocaleString('en-US')}. Leave out rows that hold no inquiry, sale or money.`)
   const {rows,finding} = readSource(grid)
   if (finding) throw new SourceError('evidenceCsv',finding)
   const unread = rows.filter(row => row.interaction && !Number.isFinite(day(row.interaction))).map(row => row.row)
@@ -99,17 +102,16 @@ function evidenceMonths(csv: string, account: string, asOf: string) {
     else parent[root(i)] = root(other)
   }
   const dated = new Map<number,Set<string>>()
-  for (const [i,row] of rows.entries()) {
+  for (const [i,row] of rows.entries()) if (row.interaction) {
     const months = dated.get(root(i)) ?? new Set<string>()
-    if (row.interaction) months.add(row.interaction.slice(0,7))
-    dated.set(root(i),months)
+    dated.set(root(i),months.add(row.interaction.slice(0,7)))
   }
   // A shared click does not date an inquiry. The month's own reading decides which rows have no date, so both agree.
-  const undatable = new Set(scope(rows,{account,asOf,month:asOf.slice(0,7)}).filter(({notes}) => notes.has(undatedNote)).map(({source}) => source))
+  const scoped = scoping(rows,{account,asOf,month:asOf.slice(0,7)})
   // Linked rows can name thousands of months. Each month points at their one list instead of copying it.
   const linked = new Map<number,number[]>(), months = new Map<string,number[][]>(), undated: typeof rows = []
   for (const [i,row] of rows.entries()) {
-    if (!dated.get(root(i))!.size || undatable.has(row)) undated.push(row)
+    if (!dated.has(root(i)) || scoped(row).notes.has(undatedNote)) undated.push(row)
     else put(linked,root(i),row.row)
   }
   for (const [i,list] of linked) for (const month of dated.get(i)!) put(months,month,list)

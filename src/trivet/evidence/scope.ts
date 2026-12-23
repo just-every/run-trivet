@@ -67,6 +67,11 @@ function related<T>(rows: Source[], values: (row: Source) => T[], keep: Keep<T>)
 }
 
 export function scope(rows: Source[], period: Pick<Period,'account'|'month'|'asOf'>): ScopedRow[] {
+  return rows.map(scoping(rows,period))
+}
+
+/** Reads one row against all of them. Years of rows go through one at a time, because what is said of each fills memory. */
+export function scoping(rows: Source[], period: Pick<Period,'account'|'month'|'asOf'>): (source: Source) => ScopedRow {
   const asOf = day(period.asOf)
   const inMonth = (value: string) => value.startsWith(period.month + '-') && day(value) <= asOf
   const own = (account: string) => account === period.account
@@ -98,7 +103,7 @@ export function scope(rows: Source[], period: Pick<Period,'account'|'month'|'asO
     : [inMonth(row.interaction) ? row.interaction : outside ??= row.interaction], () => true)
   const campaignEvidence = related(local.filter(row => !row.interaction || inMonth(row.interaction)), direct, pairMatters)
 
-  return rows.map(source => {
+  return source => {
     const notes = new Set<string>()
     if (foreign(source)) return {
       source, interactions: [], cohort: 'outside', foreign: true, accounts: accountsFor(source), notes: new Set(['Evidence belongs to another account']), pairs: [],
@@ -124,7 +129,7 @@ export function scope(rows: Source[], period: Pick<Period,'account'|'month'|'asO
     const needsAssociation = exact.length ? !source.interaction : !source.click
     const nearby = needsAssociation ? campaignEvidence(source) : []
     return { source, interactions: selected.map(day), cohort, foreign: false, accounts: accountsFor(source), notes, pairs: [...new Set([...exact, ...nearby])] }
-  })
+  }
 }
 
 export function attribution(rows: ScopedRow[], account: string, campaigns: ReadonlySet<string>): Basis {
