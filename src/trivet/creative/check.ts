@@ -23,8 +23,15 @@ function destinationFindings(binding: Binding, read: Destination | null): Findin
   if (!read.offers.includes(binding.creative.offer)) {
     findings.push({ code: resolved.href === new URL(read.requestedUrl).href ? 'offer_missing' : 'redirect_wrong_offer' })
   }
+  // One pass over the address. Asking it for each parameter in turn reads all of it every time.
+  const supplied = new Map<string, string[]>()
+  for (const [parameter, value] of resolved.searchParams) {
+    const values = supplied.get(parameter)
+    if (values) values.push(value)
+    else supplied.set(parameter, [value])
+  }
   for (const [parameter, required] of Object.entries(binding.creative.tracking)) {
-    const actual = resolved.searchParams.getAll(parameter)
+    const actual = supplied.get(parameter) ?? []
     if (actual.length === 0) findings.push({ code: 'tracking_missing', parameter })
     else if (actual.some(value => value !== required)) findings.push({ code: 'tracking_incorrect', parameter })
   }
