@@ -1,5 +1,5 @@
 import { accountId } from './account.ts'
-import { PlainError } from './source-error.ts'
+import { PlainError, TooLarge } from './source-error.ts'
 import type { Submission } from './model.ts'
 
 /** One CSV of one closed month. The comparison made from it must still fit in one stored row, see checkSize. */
@@ -14,7 +14,7 @@ export function submission(values: Record<string, unknown>): Submission {
   function field(key: string, max = 120) {
     const value = values[key]
     if (typeof value !== 'string' || !value.trim() || value.length > max || value.includes('\0')) {
-      throw new PlainError('Supply ' + key + ' within ' + max + ' characters.')
+      throw new (max === csvLimit && typeof value === 'string' && value.length > max ? TooLarge : PlainError)('Supply ' + key + ' within ' + max + ' characters.')
     }
     return value.trim()
   }

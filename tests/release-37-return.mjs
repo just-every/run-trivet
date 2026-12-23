@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { autonomousPolicy, heldPolicy } from '../node_modules/@runeditrun/rer/modules/agent-door/conformance/crypto.mjs'
 import { splitSqlStatements } from '../scripts/delivery/base/sql-statements.mjs'
-import spec from'../management/integration/deployment-spec.json' with {type:'json'}
+import spec from '../management/integration/deployment-spec.json' with {type:'json'}
 import network from './ad-network.mjs'
 import { campaignWorker, Request } from './campaign-worker.mjs'
 import { month } from './month.mjs'

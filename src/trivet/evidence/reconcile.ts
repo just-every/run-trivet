@@ -4,6 +4,7 @@ import type { ScopedRow } from './scope.ts'
 import { day, readSource } from './source.ts'
 import type { Source } from './source.ts'
 import { accountId } from '../account.ts'
+import { mostStored, tooLarge } from '../source-error.ts'
 import { currencyCode, money, withhold } from './values.ts'
 
 const empty = (): Outcomes => ({ qualified: 0, won: 0, booked: 0, net: 0 })
@@ -81,6 +82,8 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
   const normalized = { ...period, account: accountId(period.account) }
   const scoped = scope(rows, normalized)
   const sameAccount = scoped.filter(row => !row.foreign)
+  // The comparison names each of these rows in at least 140 bytes. Stop here when these alone are more than can be stored.
+  if (sameAccount.length*140 > mostStored) throw tooLarge()
   const groupsInPeriod = (key: 'contact' | 'deal' | 'receipt', ...data: (keyof Source)[]) =>
     groups(scoped, key, ...data).filter(group => group.some(row => row.cohort !== 'outside') &&
       (!group.some(row => row.foreign) || hasAccount(group)))

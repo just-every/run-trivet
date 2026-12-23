@@ -301,9 +301,23 @@ test('two years by day go in with one call, and files that are too large are ref
   const args = {account,currency:'USD',timeZone:'America/Chicago',extracted:today,asOf:today,qualification:'v1',windowDays:30,source:'Old tool',
     accountCsv:totals.join('\n'),historyCsv:history.join('\n'),evidenceCsv:sales}
   assert.ok(args.historyCsv.length > 1_000_000)
+  // An import that stopped halfway earlier left a month behind that it never saved.
+  const db = await worker.database(), staged = () => db.prepare('SELECT count(*) AS n FROM trivet_staged').first('n')
+  await db.prepare("INSERT INTO trivet_staged VALUES('stopped','half',0,?,'{}','{}')").bind(past[0]).run()
   const saved = await worker.call('decisions:write','history.import',{...args,idempotency_key:'years'})
   assert.deepEqual([saved.saved,saved.totals.differenceMicros,saved.totals.spendMicros,saved.totals.receivedMicros],[24,0,usd(731*20*12.5),usd(24*800)],JSON.stringify(saved).slice(0,400))
+  assert.equal(await staged(),0)
   assert.ok((await worker.call('decisions:read','history.preview',args)).months.every(row => row.status === 'already_saved'))
+  // Rows by the thousand: the answer names the first ones and says how many more there are. The figures count them all.
+  const more = (rows,date) => writeRows(Array.from({length:rows},(_,i) => ['X'+i,'','R-X'+i,'','','',date,'','','','','1','USD']))
+  const loose = await worker.call('decisions:read','history.preview',{...args,evidenceCsv:sales+'\n'+more(6000,'')})
+  assert.deepEqual([loose.leftOut.noInquiryDate.rows.length,loose.leftOut.noInquiryDate.moreRows,loose.leftOut.noInquiryDate.received],[5000,1000,[{currency:'USD',micros:usd(6000)}]])
+  const open = (await worker.call('decisions:read','history.preview',{...args,evidenceCsv:sales+'\n'+more(300,past[0]+'-05')})).months[0]
+  assert.deepEqual([open.withheld.length,open.moreWithheld,open.received[0].micros],[200,100,usd(800)])
+  // One comparison holds one month, so a month with too much in it is named before anything is saved.
+  const busy = await worker.call('decisions:write','history.import',{...args,update:true,evidenceCsv:sales+'\n'+more(15_000,past[0]+'-05'),idempotency_key:'busy'})
+  assert.match(busy.message,/^Too large for one comparison, and a month cannot be split: 2030-04 with 600 campaign rows and 15,001 sales rows\. Nothing was saved\..* take the campaign rows of 2030-04 out of the campaign report\.$/)
+  assert.deepEqual([await db.prepare('SELECT count(*) AS n FROM trivet_decisions').first('n'),await staged()],[24,0])
   const large = await worker.call('decisions:read','history.preview',{...args,historyCsv:args.historyCsv+'\n'.repeat(3_000_000)})
   assert.match(large.message,/^The three files hold 4,\d{3},\d{3} characters and one call carries 4,000,000\. Send the campaign report in two parts by month/)
 })
