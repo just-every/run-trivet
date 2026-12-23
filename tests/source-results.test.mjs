@@ -168,6 +168,10 @@ test('a first campaign is judged and stopped mid-month, with the decision and it
   network.setClock('2027-05-07T23:00:00.000Z','2027-05-05')
   const today = (await write('decide',{...keep,from:'2027-05-08',to:'2027-05-09',idempotency_key:'other-2'})).decision.evidence.spend
   assert.deepEqual([today.status,today.totals],['partial',null])
+  // Finished days without a figure are named beside the cost, for the agent and for the owner.
+  const late = await write('decide',{...keep,idempotency_key:'other-3'})
+  assert.deepEqual(late.decision.evidence.spend.notReported,['2027-05-05','2027-05-06'])
+  assert.match(await (await owner(new URL(late.url).pathname+new URL(late.url).search)).text(),/Cost leaves out 2027-05-05 to 2027-05-06, because the network has not reported it yet/)
   assert.deepEqual((await read({})).decisions.map(row=>[row.campaign,row.choice,row.revisit]),[[other.id,'keep','2027-05-15'],[id,'stop',null]])
 
   for (const [change,code,field] of [[{revisit:undefined},'invalid_arguments','revisit'],[{revisit:'2027-05-07'},'invalid_arguments','revisit'],
@@ -187,7 +191,7 @@ test('a first campaign is judged and stopped mid-month, with the decision and it
   await policy(true)
   assert.equal((await write('decide',{...keep,idempotency_key:'paused'})).code,'agents_paused')
   const saved = await (await database()).prepare('SELECT * FROM trivet_campaign_decisions').all()
-  assert.equal(saved.results.length,3)
+  assert.equal(saved.results.length,4)
   assert.doesNotMatch(JSON.stringify(saved.results),/private-/)
 })
 
