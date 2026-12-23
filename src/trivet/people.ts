@@ -2,6 +2,7 @@ import { runningPair } from '../modules/agent-door/pairing.ts'
 import { agentErasureStatements, defineTool, prepareBearerWrite, ToolRefusal, type JsonSchemaObject, type ToolContext } from '../modules/agent-door/index.ts'
 import type { AgentArtifactMap } from '../modules/agent-door/erasure.ts'
 import { permit } from './authority.ts'
+import { quote } from './adbuy/review.ts'
 import { compare } from './decision.ts'
 import { parseCsv } from './csv.ts'
 import { personColumns, writeRows } from './evidence/source.ts'
@@ -122,7 +123,8 @@ async function search(db: D1Database, target: Who) {
     const draft = JSON.parse(proposal) as {rationale: string}, rationale = await without(target,draft.rationale,found)
     if (rationale !== draft.rationale) changes.push({table:'trivet_budget_drafts',id,from:[proposal],to:[JSON.stringify({...draft,rationale})]})
   }
-  const needles = JSON.stringify([...new Set([...target.known,...found,...contacts])].filter(value => value.length > 2)
+  // The page of a request shows typed text in quotes, which writes a quotation mark or an unusual space differently.
+  const needles = JSON.stringify([...new Set([...target.known,...found,...contacts].flatMap(value => [value,quote(value).slice(1,-1)]))].filter(value => value.length > 2)
     .map(value => JSON.stringify(value).slice(1,-1).replace(/[A-Z]/g,letter => letter.toLowerCase())))
   const holds = (column: string) => `EXISTS(SELECT 1 FROM json_each(?1) needle WHERE instr(lower(${column}),needle.value)>0)`
   const ids = async (sql: string) => (await db.prepare(sql).bind(needles).all<{id: string}>()).results.map(row => row.id)
@@ -161,7 +163,7 @@ const door: AgentArtifactMap = {artifacts:[
   {table:'agent_door_state',columns:['id','envelope','local_document','local_revision','local_paused','decision_lock','decision_until'],unrelated},
   {table:'agent_door_agents',columns:['id','name','specialist','sponsor','sponsor_name','revoked','window','requests','tombstone'],unrelated},
   {table:'agent_door_audit',columns:['sequence','id','at','agent','classes','row','evidence'],unrelated},
-  {table:'agent_door_reviews',columns:['id','state','saved','marked_by','marked_at'],unrelated},
+  {table:'agent_door_reviews',columns:['id','state','saved','marked_by','marked_at','version'],unrelated},
   {table:'agent_door_events',columns:['sequence','id','uri','event'],unrelated},
   {table:'agent_door_usage',columns:['decision_id','at','seed','specialist','agent','classes'],unrelated},
   {table:'agent_door_relay',columns:['sequence','decision_id','business'],unrelated},

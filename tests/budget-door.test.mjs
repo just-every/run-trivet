@@ -130,6 +130,12 @@ test('paired planning, private revisions and history keep distinct authority acr
   assert.equal(partial.code,'invalid_arguments')
   assert.equal(typeof partial.message,'string')
   assert.match(partial.next,/\breview\b/)
+  // A customer named in typed reasons lies in the stored answer of that call too. Deleting them reaches both.
+  const customer = {person:['Ann Leeward']}
+  await call('decisions:write','decision.record',{...decided,review:{...review,reasons:'Ann Leeward was refunded.'},idempotency_key:crypto.randomUUID()})
+  const gone = await call('decisions:write','person.delete',{...customer,idempotency_key:crypto.randomUUID()})
+  assert.deepEqual([gone.left?.none,gone.deleted?.storedAnswers],[true,1],JSON.stringify(gone))
+  assert.equal((await call('decisions:read','person.find',customer)).found,false)
   await proxy.env.DB.prepare('UPDATE bs_settings SET stopped=1 WHERE singleton=1').run()
   assert.equal((await read(saved.id)).status,401)
   assert.equal((await write({...args,idempotency_key:crypto.randomUUID()})).status,401)
