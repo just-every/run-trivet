@@ -75,9 +75,12 @@ function section(c: Campaign, decisions: CampaignDecision[], tags: CampaignTag[]
   const pending = [...new Set([c.pending,o?.pendingChange && 'change'])].filter(op => typeof op === 'string')
   const asked = o?.pendingChange?.set.capMicros, cap = (micros: number) => money(micros,c.spec.currency)
   const tagged = tags.filter(tag => tag.source === c.source && tag.campaign === c.key)
+  // Without an answer nobody here knows whether money was committed. The owner needs that said, and what happens next.
+  const unsettled = (op: string) => !o && op === 'create' ? ' · The network did not confirm the purchase, so it may or may not have been bought. Your agent has to check this there before anyone buys it again'
+    : ` · A ${escape(op)} is not confirmed yet`
   return `<section class="campaign" id="${escape(c.id)}">
     <h2>${escape(c.spec.name)}</h2>
-    <p><strong>${!o ? 'Not confirmed by the network' : o.status === 'active' && pastEnd(c) ? 'Ended '+escape(o.endDate) : delivery[o.status]}</strong>${pending.map(op => ` · A ${escape(op)} is not confirmed yet`).join('')}${o?.uncertainty ? ' · The last network answer conflicts with an earlier one' : ''}
+    <p><strong>${!o ? 'Not confirmed by the network' : o.status === 'active' && pastEnd(c) ? 'Ended '+escape(o.endDate) : delivery[o.status]}</strong>${pending.map(unsettled).join('')}${o?.uncertainty ? ' · The last network answer conflicts with an earlier one' : ''}
       · ${o ? `${cap(o.spentMicros)} spent of a ${cap(c.spec.capMicros)} cap${asked === undefined ? '' : ` · A ${cap(asked)} cap was requested`}${
         o.capMicros === c.spec.capMicros ? '' : ` · The network has a ${cap(o.capMicros)} cap`} · Last read ${when(c.observedAt!)}`
         : `Cap ${cap(c.spec.capMicros)} · Spend unknown`}</p>
