@@ -161,7 +161,7 @@
       "executable": false
     },
     "docs/exports.md": {
-      "sha256": "fe2bf6a5aa16f6fd0133c1b6ab1e62fcdf709d451777509e65b32171879ecfbb",
+      "sha256": "6c6a41353ab714fd1c2f55f1cbd9104d20e5da250d0d92d44a7421242f8510e0",
       "executable": false
     },
     "docs/first-budget.md": {
@@ -2385,11 +2385,11 @@
       "executable": false
     },
     "src/site/home.ts": {
-      "sha256": "d173505cbf2714a08375741f902c84c1333ef175e365e33110fb42c2d918351c",
+      "sha256": "b06a3145e100a16b714f7c69a352882444487f81191bfdaafdc91c7678898aa7",
       "executable": false
     },
     "src/site/networks.ts": {
-      "sha256": "34cde9451a3afa387367fa1cc0f7e290cfa3c13f5091cf9dbb391d037930f3d0",
+      "sha256": "3f5d5e9da9cd619df6e9233ee12cd95e25722470671d4ae0f2cb18ff80cb5147",
       "executable": false
     },
     "src/site/pages.ts": {
@@ -2405,7 +2405,7 @@
       "executable": false
     },
     "src/site/shell.ts": {
-      "sha256": "bdebaa2bd65dc912de3cfc0164c33e07d25fa08b410c6846b2046a6a51747fdd",
+      "sha256": "4daaea1fd9490a8348054f351e74bb6f4724ab53b13e998367d0bea7587cda83",
       "executable": false
     },
     "src/trivet/account.ts": {
@@ -3037,7 +3037,7 @@
       "executable": false
     },
     "tests/home.test.mjs": {
-      "sha256": "85e431a42b2f9eb79b2f3989062ff62fcab3635e0409d69428534cd8fb74ee7d",
+      "sha256": "79c5584c8346af83f30343dc566c6bddfc066b0026539982dd5591c06acb5248",
       "executable": false
     },
     "tests/hosted-browser.mjs": {
