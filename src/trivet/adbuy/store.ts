@@ -212,10 +212,13 @@ export async function observe(db: D1Database, row: Campaign, found: NetworkCampa
     beforeStatusVersion: pending && pending !== 'change' && prior
       ? prior.beforeStatusVersion ?? prior.version : undefined,
   }
+  // One network campaign belongs to one row here. A first answer that names another row's campaign confirms nothing.
   const result = await db.prepare(`UPDATE trivet_campaigns SET network_id=?, observed=?, observed_at=?, pending=?,
-    spec=coalesce(?,spec), status=coalesce(?,status), revision=revision+?, updated=max(updated,?) ${unchanged} RETURNING ${columns}`)
+    spec=coalesce(?,spec), status=coalesce(?,status), revision=revision+?, updated=max(updated,?) ${unchanged}
+    AND (network_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM trivet_campaigns other WHERE other.network_id=? AND other.source=trivet_campaigns.source))
+    RETURNING ${columns}`)
     .bind(found.id, JSON.stringify(snapshot), at, pending, intent.spec ? JSON.stringify(intent.spec) : null,
-      intent.status ?? null, Number(Boolean(intent.spec || intent.status)), at, ...baseline(row)).first<Row>()
+      intent.status ?? null, Number(Boolean(intent.spec || intent.status)), at, ...baseline(row), found.id).first<Row>()
   return result && parse(result)
 }
 

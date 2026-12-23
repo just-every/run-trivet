@@ -303,7 +303,12 @@ async function reconcile(network: AdNetwork, row: Campaign, ctx: ToolContext, ad
     }
     const intent = readback(latest, found)
     const saved = await observe(ctx.db, latest, found, new Date(ctx.now()).toISOString(), intent)
-    if (!saved) return failed('campaign_changed','The campaign moved during readback. Read it again.',await campaign(ctx,row.id))
+    if (!saved) {
+      const taken = !latest.networkId && await ctx.db.prepare('SELECT 1 FROM trivet_campaigns WHERE network_id=? AND source=? AND id<>?')
+        .bind(found.id,latest.source,latest.id).first()
+      if (taken) return failed('campaign_unconfirmed','The broker answered with a campaign that already belongs to another one here. Ask the broker which campaign this purchase made. Do not repeat the purchase.',latest)
+      return failed('campaign_changed','The campaign moved during readback. Read it again.',await campaign(ctx,row.id))
+    }
     return {read: saved.pending ? 'partial' : 'complete', ...(saved.pending ? {reasons:['campaign_unconfirmed']} : {}),
       brokerConfiguration: brokerConfiguration(found, saved),
       resolved: intent.pending ? null : latest.pending, campaign: view(saved),
