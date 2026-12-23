@@ -6,8 +6,11 @@ function outside(value: unknown, month: string) {
   const v = object(value, ['source','through','spentMicros','promisedMicros','limitMicros'])
   const source = text(v.source,'outside.source'), through = date(v.through,'outside.through')
   if (source.length > 200 || source.includes('\0')) invalid('Invalid outside.source')
-  if (!through.startsWith(month)) invalid('outside.through must be a day in the proposed month')
-  return {source, through, spentMicros:integer(v.spentMicros,'outside.spentMicros'), promisedMicros:integer(v.promisedMicros,'outside.promisedMicros'),
+  const spentMicros = integer(v.spentMicros,'outside.spentMicros')
+  // A coming month is told from what is known today, and by then nothing of it is spent.
+  if (!through.startsWith(month) && !(through < month && spentMicros === 0))
+    invalid('outside.through must be a day in the proposed month, or an earlier day while nothing of that month is spent')
+  return {source, through, spentMicros, promisedMicros:integer(v.promisedMicros,'outside.promisedMicros'),
     ...(v.limitMicros === undefined ? {} : {limitMicros:integer(v.limitMicros,'outside.limitMicros')})}
 }
 export type Outside = ReturnType<typeof outside>
