@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { runningPair } from '../modules/agent-door/pairing.ts'
 import { agentErasureStatements, defineTool, prepareBearerWrite, ToolRefusal, type JsonSchemaObject, type ToolContext } from '../modules/agent-door/index.ts'
 import type { AgentArtifactMap } from '../modules/agent-door/erasure.ts'
@@ -13,39 +14,45 @@ import type { Report, Submission } from './model.ts'
 // and for a while in the agent door's stored answers. A deletion rewrites all three, in every version of a month.
 const entity = 'trivet.person'
 const plain = (value: string) => value.normalize('NFC').trim().replace(/\s+/g,' ').toLowerCase()
-const hash = async (value: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(entity+'\0'+value))),
-  n => n.toString(16).padStart(2,'0')).join('')
+const hash = (value: string) => createHash('sha256').update(entity+'\0'+value).digest('hex')
 
 /** Who to look for: what the caller typed, and earlier deletions, which are kept only as hash.words so nobody can be read back from them. */
-type Who = {known: Set<string>; lengths: Set<number>; kept: Map<string,number>; seen: Map<string,Promise<string>>}
+type Who = {known: Set<string>; lengths: number[]; kept: Map<string,number>; seen: Map<string,string>; read: number}
+// With a deletions list every phrase of every typed text is hashed once per length of name. Real names and addresses
+// have few lengths, so a list with more of them than this may only read so many characters.
+const usualLengths = 20, mostRead = 20_000_000
 // A contact ID of one or two characters is looked for in the sales rows only. In a text it could be anything.
 const words = (value: string) => value.length > 2 ? value.split(' ').length : 0
 function who(person: string[], deletions: string[]): Who {
   const known = new Set(person.map(plain).filter(Boolean))
   const kept = new Map(deletions.map(entry => { const [key,length] = entry.split('.'); return [key,Number(length)] as const }))
-  return {known,kept,seen:new Map(),lengths:new Set([...[...known].map(words),...kept.values()].filter(Boolean))}
+  return {known,kept,seen:new Map(),read:0,lengths:[...new Set([...[...known].map(words),...kept.values()].filter(Boolean))].sort((a,b) => b-a)}
 }
-async function is(target: Who, value: string) {
+function is(target: Who, value: string) {
   const text = plain(value)
   if (!text) return false
   if (target.known.has(text)) return true
   if (!target.kept.size) return false
   const key = target.seen.get(text) ?? hash(text)
-  target.seen.set(text,key)
-  return target.kept.has(await key)
+  // Statuses and names repeat from row to row. A bound keeps a large store from filling the memory.
+  if (target.seen.size < 50_000) target.seen.set(text,key)
+  return target.kept.has(key)
 }
 
 /** A typed text without the person. Compares whole words, so Ann never cuts Annual. */
-async function without(target: Who, text: string | undefined, found: Set<string>) {
+function without(target: Who, text: string | undefined, found: Set<string>) {
   if (!text) return text
   const parts = [...text.matchAll(/\S+/g)].map(({0:word,index}) => {
     const head = word.length-word.replace(/^[^\p{L}\p{N}+]+/u,'').length, body = word.slice(head).replace(/(['’]s)?[^\p{L}\p{N}]*$/u,'')
     return {from:index+head,to:index+head+body.length}
   })
   let out = '', at = 0
-  for (let i = 0; i < parts.length; i++) for (const length of [...target.lengths].sort((a,b) => b-a)) {
+  for (let i = 0; i < parts.length; i++) for (const length of target.lengths) {
     const last = parts[i+length-1]
-    if (!last || last.to-parts[i].from < 3 || !await is(target,text.slice(parts[i].from,last.to))) continue
+    if (!last || last.to-parts[i].from < 3) continue
+    if (target.kept.size && target.lengths.length > usualLengths && (target.read += last.to-parts[i].from) > mostRead) throw new ToolRefusal('search_too_large','This deletions list has too many lengths of name to look for at once. Nothing was changed.',
+      {next:'Send the entries that end in the same number together, a few numbers at a time.'})
+    if (!is(target,text.slice(parts[i].from,last.to))) continue
     found.add(text.slice(parts[i].from,last.to))
     out += text.slice(at,parts[i].from)+'[deleted]'
     at = last.to; i += length-1
@@ -70,6 +77,7 @@ const stored = {trivet_decisions:['snapshot','sources'],trivet_campaign_decision
 
 /** Every place that holds these people, and what it says once they are gone. Reads only. */
 async function search(db: D1Database, target: Who) {
+  target.read = 0
   // Another month can know the same person by the contact ID alone, and a refund row by the deal or receipt alone.
   const contacts = new Set<string>(), found = new Set<string>(), named = new Set<string>()
   let links = new Set<string>(), size = -1
@@ -81,7 +89,7 @@ async function search(db: D1Database, target: Who) {
       for (const cells of grid.slice(1)) {
         const ids = columns.contact.map(i => cells[i]?.trim()).filter(Boolean)
         let match = ids.some(id => contacts.has(id))
-        for (const i of [...columns.contact,...columns.other]) if (cells[i] && await is(target,cells[i])) { match = true; found.add(cells[i].trim()); named.add(grid[0][i].trim()) }
+        for (const i of [...columns.contact,...columns.other]) if (cells[i] && is(target,cells[i])) { match = true; found.add(cells[i].trim()); named.add(grid[0][i].trim()) }
         if (match) for (const id of ids) contacts.add(id)
         for (const i of columns.links) if (cells[i]?.trim()) (match ? theirs : ids.length ? others : new Set()).add(grid[0][i].trim()+'\0'+cells[i].trim())
       }
@@ -96,11 +104,11 @@ async function search(db: D1Database, target: Who) {
     for (const cells of grid.slice(1)) {
       const ids = columns.contact.map(i => cells[i]?.trim()).filter(Boolean)
       let match = ids.some(id => contacts.has(id)) || !ids.length && columns.links.some(i => links.has(grid[0][i].trim()+'\0'+cells[i]?.trim()))
-      for (const i of columns.other) if (!match && cells[i]) match = await is(target,cells[i])
+      for (const i of columns.other) if (!match && cells[i]) match = is(target,cells[i])
       if (!match) left.push(cells)
     }
     const rows = grid.length-left.length
-    const reasons = await without(target,report.review?.reasons,found), notes = await without(target,report.imported?.notes,found)
+    const reasons = without(target,report.review?.reasons,found), notes = without(target,report.imported?.notes,found)
     const text = reasons !== report.review?.reasons || notes !== report.imported?.notes
     if (!rows && !text) continue
     const next = rows ? {...input,evidenceCsv:writeRows(left)} : input
@@ -115,12 +123,12 @@ async function search(db: D1Database, target: Who) {
   }
   const decisions = await db.prepare('SELECT id,reasons FROM trivet_campaign_decisions').all<{id: string; reasons: string}>()
   for (const {id,reasons} of decisions.results) {
-    const next = await without(target,reasons,found)
+    const next = without(target,reasons,found)
     if (next !== reasons) changes.push({table:'trivet_campaign_decisions',id,from:[reasons],to:[next!]})
   }
   const drafts = await db.prepare('SELECT id,proposal FROM trivet_budget_drafts').all<{id: string; proposal: string}>()
   for (const {id,proposal} of drafts.results) {
-    const draft = JSON.parse(proposal) as {rationale: string}, rationale = await without(target,draft.rationale,found)
+    const draft = JSON.parse(proposal) as {rationale: string}, rationale = without(target,draft.rationale,found)
     if (rationale !== draft.rationale) changes.push({table:'trivet_budget_drafts',id,from:[proposal],to:[JSON.stringify({...draft,rationale})]})
   }
   // The page of a request shows typed text in quotes, which writes a quotation mark or an unusual space differently.
@@ -194,8 +202,8 @@ const must = (condition: string) => `SELECT CASE WHEN ${condition} THEN 1 ELSE j
 async function remove(ctx: ToolContext, found: Found, target: Who, secret: string) {
   const {db,person} = ctx, id = crypto.randomUUID(), at = new Date(ctx.now()).toISOString()
   // A CRM number found on the way identifies this person too. Look for it in rows only, because it can be any number in a text.
-  const keys = [...new Map([...await Promise.all(found.contacts.map(async value => [await hash(plain(value)),0] as const)),...target.kept,
-    ...await Promise.all([...target.known].map(async value => [await hash(value),words(value)] as const))])]
+  const keys = [...new Map([...found.contacts.map(value => [hash(plain(value)),0] as const),...target.kept,
+    ...[...target.known].map(value => [hash(value),words(value)] as const)])]
   const done = JSON.stringify({comparisons:found.places.length,salesRows:rowsOf(found)})
   const columns = 'INSERT INTO rer_erasure_operations(id,entity,subject,label,phase,planned,deleted,retained,requested_at,committed_at,completed_at) SELECT ?,?,?,?,?,?,?,?,?,?,?'
   const again = " ON CONFLICT(entity,subject) WHERE subject IS NOT NULL DO UPDATE SET id=excluded.id,deleted=excluded.deleted,completed_at=excluded.completed_at"
