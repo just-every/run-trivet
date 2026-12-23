@@ -30,7 +30,7 @@ const files = (rows,change = {}) => {
 }
 
 test('a month brought in counts once on its line and leaves when it is taken out',async t => {
-  setDay('2032-03-20')
+  setDay('2032-01-20')
   const visits = {}
   const edge = async request => {
     if (new URL(request.url).hostname !== 'stats.example') return network.fetch(request)
@@ -62,6 +62,11 @@ test('a month brought in counts once on its line and leaves when it is taken out
   const cost = line => [line.spent && line.spent.map(row => row.amount+row.currency).join(),line.spentFrom,line.oneBuyerCost?.amount ?? null]
   let imported
 
+  // Orders arrive from 20 January on, before the months that the reads below compare.
+  assert.equal(await paid('first',{paidAt:'2031-12-30',source:'letter',campaign:'winter'}),200)
+  setDay('2032-03-20')
+  await restart()
+  await worker.policy()
   const {campaign:here} = await call('campaigns:write','campaign.apply',{op:'create',launch:true,idempotency_key:'here',campaign:{key:'here',name:'Bought "here"',currency:'USD',
     dailyBudgetMicros:usd(100),capMicros:usd(900),audience:{locations:['US']},creative:{headline:'Tables',body:'Made to order.',destination:'https://shop.example/tables'}}})
   network.deliver(here.networkId,'2032-03-21',{spendMicros:usd(50),clicks:4})
@@ -131,11 +136,18 @@ test('a month brought in counts once on its line and leaves when it is taken out
     const early = {from:'2032-01-01',to:'2032-02-01'}, before = await read(early), line = before.of('old')
     assert.deepEqual([line.visits,line.paidOrders,line.buyers,before.unknownSource],[7,null,null,null])
     assert.match(line.says,/paid orders unknown/)
-    assert.match(before.gaps.join(),/first order message arrived on 2032-04-14\. .*orders are unknown/)
+    assert.match(before.gaps.join(),/first order message arrived on 2032-01-20\. .*a line without an order says unknown/)
     assert.equal(await paid('early',{paidAt:'2032-01-10',source:'letter',campaign:'old'}),200)
     const after = await read(early)
     assert.equal(after.of('old').paidOrders,1)
-    assert.match(after.gaps.join(),/only orders sent later are known, so a line can be short/)
+    // One order sent later does not turn the other lines into zero.
+    visits[JSON.stringify(['letter','older'])] = 2
+    assert.equal((await read(early)).of('older').paidOrders,null)
+    delete visits[JSON.stringify(['letter','older'])]
+    // Orders began partway through this window, so its spend is not set against the buyers of its last weeks.
+    const partly = (await read({from:'2032-01-15',to:'2032-04-01'})).of('here')
+    assert.deepEqual([...cost(partly),partly.buyers],['50.00USD','ad_network',null,1])
+    assert.match(partly.says,/Earlier orders can be missing, so what one buyer cost is unknown\.$/)
     delete visits[JSON.stringify(['letter','old'])]
   })
 
@@ -200,7 +212,11 @@ test('a month brought in counts once on its line and leaves when it is taken out
     const first = await collect(pending.requestState), {lines} = first.structuredContent
     assert.ok(lines.length > 5,JSON.stringify(first))
     assert.equal(await paid('h-2',{source:here.source,campaign:'here'}),200)
-    const second = await collect(pending.requestState)
+    // More visits move a line up the list. It is still the same line.
+    visits[JSON.stringify(['ig','Twice'])] = 50
+    const second = await collect(pending.requestState), places = answer => answer.structuredContent.lines.map(row => row.source+'/'+row.campaign)
+    assert.notDeepEqual(places(second),places(first))
+    assert.deepEqual(places(second).sort(),places(first).sort())
     assert.equal(second.structuredContent?.lines.length,lines.length,JSON.stringify(second))
     assert.equal(line(second).buyers,line(first).buyers+1)
     assert.ok(line(second).says.includes(line(second).oneBuyerCost.amount))

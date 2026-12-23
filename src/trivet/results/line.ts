@@ -49,8 +49,9 @@ export interface Evidence {
   campaigns: Campaign[]; from: string
   spend: Awaited<ReturnType<typeof spendWindow>>
   visits: Visits | null
-  /** Null when no order has ever arrived, so none is not the same as unknown. */
-  orders: Awaited<ReturnType<typeof orderSums>> | null
+  orders: Awaited<ReturnType<typeof orderSums>>
+  /** Orders have arrived since before the window began. Without that, none is not zero, and buyers cannot be set against the spend. */
+  wholeOrders: boolean
 }
 const mostLines = 200
 /** Labels and names come from links, orders and forms. One that is not plain is quoted, so that it cannot pass for part of a sentence. */
@@ -65,10 +66,10 @@ export function rankedLabels({campaigns, from, spend, visits, orders}: Evidence)
     return labels.get(key)!
   }
   for (const row of campaigns) at(row.source, row.key).bought.push(row)
-  for (const row of orders?.sums ?? []) if (row.source) at(row.source, row.campaign)
+  for (const row of orders.sums) if (row.source) at(row.source, row.campaign)
   for (const key of visits?.visits.keys() ?? []) { const [source, campaign] = JSON.parse(key) as [string, string | null]; if (campaign) at(source, campaign) }
   const ranked = [...labels].map(([key, label]) => {
-    const sums = (orders?.sums ?? []).filter(row => tagKey(row.source, row.campaign) === key)
+    const sums = orders.sums.filter(row => tagKey(row.source, row.campaign) === key)
     return {key, ...label, sums, rows: spend.rows.filter(row => row.source === label.source && row.campaign === label.campaign),
       paid: sums.reduce((sum, row) => sum + row.orders, 0), visited: visits?.visits.get(key) ?? 0}
   }).filter(({bought, rows, visited, sums}) => !bought.length || visited || sums.length || rows.some(row => row.spendMicros)
@@ -77,10 +78,10 @@ export function rankedLabels({campaigns, from, spend, visits, orders}: Evidence)
   return {labels: ranked.slice(0, mostLines), more: Math.max(0, ranked.length - mostLines)}
 }
 
-export function resultLines({spend, visits, orders}: Evidence, {labels, more}: ReturnType<typeof rankedLabels>, saved: Map<string, SavedSpend>) {
+export function resultLines({spend, visits, orders, wholeOrders}: Evidence, {labels, more}: ReturnType<typeof rankedLabels>, saved: Map<string, SavedSpend>) {
   const unconfirmed = new Set('coverage' in spend ? spend.coverage?.unconfirmed ?? [] : [])
   const lines = labels.map(({key, source, campaign, bought, sums, rows}) => {
-    const figures = orders ? orderFigures(sums) : noOrders
+    const figures = wholeOrders || sums.length ? orderFigures(sums) : noOrders
     const partly = bought.some(row => unconfirmed.has(row.id))
     // A campaign bought here has the network's figure and no other, so a saved month that holds it too adds nothing.
     const outside = bought.length ? undefined : saved.get(key), kept = outside && 'micros' in outside ? outside : null
@@ -92,7 +93,7 @@ export function resultLines({spend, visits, orders}: Evidence, {labels, more}: R
     const visited = covered ? visits!.visits.get(key) ?? 0 : null
     const requests = covered && visits!.requests ? visits!.requests.get(key) ?? 0 : null
     // Rounded only here, half a smallest unit up.
-    const cost = spent?.length === 1 && figures.buyers
+    const cost = spent?.length === 1 && figures.buyers && wholeOrders
       ? {currency: spent[0].currency, amount: decimal(Math.round(costs[0].micros / 10 ** (6 - currencyDigits(spent[0].currency)) / figures.buyers), spent[0].currency)} : null
     const name = bought[0]?.spec.name ?? null
     const why = outside && 'why' in outside ? outside.why : !bought.length ? 'Trivet did not buy this one, so what it cost is unknown here'
@@ -102,17 +103,18 @@ export function resultLines({spend, visits, orders}: Evidence, {labels, more}: R
       + [spent ? `spent ${listed(spent, (row: {amount: string}) => row.amount)}${kept ? ` by the saved months of ad account ${word(kept.account)}` : ''}` : `spend unknown, because ${why}`,
         visited === null ? 'visits unknown' : many(visited, 'visit'), requests === null ? 'requests unknown' : many(requests, 'request'),
         figures.paidOrders === null ? 'paid orders unknown' : orderWords(figures as ReturnType<typeof orderFigures>)].join('; ')
-      + '. ' + (cost ? `One buyer cost ${cost.amount} ${cost.currency}.` : figures.buyers === 0 && spent ? 'No buyer yet, so no cost for one.' : 'What one buyer cost is unknown.')
+      + '. ' + (cost ? `One buyer cost ${cost.amount} ${cost.currency}.` : figures.buyers === 0 && spent && wholeOrders ? 'No buyer yet, so no cost for one.'
+        : figures.buyers !== null && !wholeOrders ? 'Earlier orders can be missing, so what one buyer cost is unknown.' : 'What one buyer cost is unknown.')
     return {source, campaign, name, boughtHere: bought.length > 0, spent, spentFrom: !spent ? null : kept ? 'saved_months' as const : 'ad_network' as const,
       visits: visited, requests, ...figures, oneBuyerCost: cost, says}
   })
-  const loose = orders && orderFigures(orders.sums.filter(row => !row.source))
+  const unlabelled = orders.sums.filter(row => !row.source), loose = wholeOrders || unlabelled.length ? orderFigures(unlabelled) : null
   return {
     definition, lines, moreLines: more,
     unknownSource: loose && {...loose, says: loose.paidOrders
       ? `${orderWords(loose)} came without a label. They belong to no line and are not shared out, so any line can be short by some of them.` : 'Every order carried a label.',
-      orders: orders!.loose.map(({reference, paidAt, currency, amount, refunded, later}) =>
+      orders: orders.loose.map(({reference, paidAt, currency, amount, refunded, later}) =>
         ({paidAt, currency, amount: decimal(amount, currency), refunded: decimal(refunded, currency), laterPayment: Boolean(later), reference})),
-      moreOrders: loose.paidOrders - orders!.loose.length},
+      moreOrders: loose.paidOrders - orders.loose.length},
   }
 }

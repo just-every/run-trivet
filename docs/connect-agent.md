@@ -19,12 +19,12 @@ Your agent works through `/mcp` on your own installation, with a key of its own.
 
 | Choice | What the agent can do |
 | --- | --- |
-| **Look only** | Read campaigns, budgets, monthly decisions, plans, events and what each advert cost and brought. It cannot change anything. |
+| **Look only** | Read campaigns, budgets, monthly decisions, plans, events and what each advert cost and brought. Monthly decisions include the saved sales rows and what is held about one customer. It cannot change anything. |
 | **Look and work** | Also buy and change campaigns, save budget drafts and turn an evidence file into a record it holds itself. |
 
 A key does not save monthly decisions, bring past months in, delete a customer's records or open the separate tools that find and pause campaigns in Google Ads. The first three come with the job `reconciliation` of an installer key. All of them can come from a Business.
 
-Until you change the policy, anything that commits money waits for your yes on **Agents**. A key can never give that yes. **Stop** beside a key ends it at once and leaves the others alone. **Pause agents** holds all of them. A key also ends on its day, and when the role or status of the owner who made it changes. `401` from `/mcp` then means: ask the owner for a new one.
+Until you change the policy, a new campaign and a higher cap wait for your yes on **Agents**. A key can never give that yes. Starting a paused ad again, within the cap you already approved, does not wait. To be asked for that too, choose **Ask first** for **Running services** under **Agent policy** on the same page. If you saved the policy before, open **Edit policy document** there and add `{"id":"live","class":"live","do":"approval","approver":["role:owner"],"wait":"P30D"}` to `rules`. **Stop** beside a key ends it at once and leaves the others alone. **Pause agents** holds all of them. A key also ends on its day, and when the role or status of the owner who made it changes. `401` from `/mcp` then means: ask the owner for a new one.
 
 **Is Trivet linked to a Business?** Your own keys work there too, under the Business's policy. Before you make a key or say yes, open Trivet from the Business, or sign in with a mailed link. That shows it is you, and it lasts for that session. A page that needs it says so and links to your Business.
 
@@ -72,4 +72,4 @@ The second answer says whether an ad network is connected and, if not, what the 
 
 ## What the owner keeps
 
-Open **Agents** at `/agents`. There the owner sees what the agent did, answers what waits, changes the rules, pauses every agent and takes this one's access away. Until the owner changes the rules, anything that commits money waits for the owner and other work runs.
+Open **Agents** at `/agents`. There the owner sees what the agent did, answers what waits, changes the rules, pauses every agent and takes this one's access away. Until the owner changes the rules, a new campaign and a higher cap wait for the owner. Other work runs, also starting a paused ad again within its approved cap.

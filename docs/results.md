@@ -28,7 +28,9 @@ Each entry in `lines` is one advert or letter, by the `utm_source` and `utm_camp
 | `buyers` | First orders paid in the window and not refunded in full. |
 | `laterPayments` | Renewals and repeat purchases. Their money counts. They are never another buyer. |
 | `money` | `received`, `refunded` and `kept`, one row per currency. Nothing is converted. A refund counts on the order it belongs to, whenever the money went back. |
-| `oneBuyerCost` | `spent` divided by `buyers`, when the spend is in one currency. |
+| `oneBuyerCost` | `spent` divided by `buyers`, when the spend is in one currency and orders have arrived since before the window began. |
+
+If the first order message arrived inside the window or after it, earlier orders can be missing. Then `oneBuyerCost` is `null`, and a line without an order says unknown, not 0. Right after you connect orders, set `from` to the next day.
 
 `null` is unknown, never zero. Before you compare lines, read these two:
 

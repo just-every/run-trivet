@@ -74,19 +74,18 @@ export function resultsTool(env: Bindings, reader: (ctx: ToolContext) => Promise
       const {timeZone, set} = await companyZone(env)
       const window = windowOf(args, new Date(wall(ctx.now(), timeZone)).toISOString().slice(0, 10)), {from, to} = window
       const instants = {from: startOf(from, timeZone), to: startOf(to, timeZone)}
-      const [bought, arrived] = await Promise.all([allCampaigns(ctx.db), orderSums(ctx.db, window, instants)])
+      const [bought, orders] = await Promise.all([allCampaigns(ctx.db), orderSums(ctx.db, window, instants)])
       const newest = bought.filter(row => row.created < instants.to).sort((a, b) => b.created.localeCompare(a.created))
-      const campaigns = newest.slice(0, campaignsRead), since = arrived.since
-      // A window that was over before the first message, and of which no order was sent later, is unknown and not empty.
-      const orders = since && (since < instants.to || arrived.sums.length) ? arrived : null
+      const campaigns = newest.slice(0, campaignsRead), {since} = orders
+      const wholeOrders = since !== null && since <= instants.from
       await check()
-      const wanted = [...new Set([...campaigns.map(row => row.source), ...arrived.sums.flatMap(row => row.source ? [row.source] : [])])]
+      const wanted = [...new Set([...campaigns.map(row => row.source), ...orders.sums.flatMap(row => row.source ? [row.source] : [])])]
       const [spend, counted] = await Promise.all([
         spendWindow(adNetwork(env), campaigns, from, to, newest.length > campaigns.length),
         readVisits(env, from, later(to, -1), wanted),
       ])
       const visits = counted === 'none' ? null : counted
-      const evidence = {campaigns, from: instants.from, spend, visits, orders}, ranked = rankedLabels(evidence)
+      const evidence = {campaigns, from: instants.from, spend, visits, orders, wholeOrders}, ranked = rankedLabels(evidence)
       // Saved months are read with decisions:read everywhere else, so an agent without it does not get their figures here.
       const saved = ctx.scopes.includes('decisions:read')
         ? await savedSpend(ctx.db, from, to, ranked.labels.filter(label => !label.bought.length), bought.flatMap(row => row.networkId ? [row.networkId] : [])) : new Map()
@@ -101,9 +100,9 @@ export function resultsTool(env: Bindings, reader: (ctx: ToolContext) => Promise
         ...(set ? [] : ['Company day: the owner sets the time zone in the Business settings or as TRIVET_TIME_ZONE.']),
       ]
       const gaps = [
-        ...(!since ? ['No paid order has ever arrived, so orders are unknown.'] : since <= instants.from ? []
-          : [`The first order message arrived on ${since.slice(0, 10)}. Of what was paid before, only orders sent later are known, so ${orders ? 'a line can be short' : 'orders are unknown'}.`]),
-        ...(orders?.heldRefunds ? [`${orders.heldRefunds} refunded ${orders.heldRefunds === 1 ? 'order has' : 'orders have'} no payment on record yet and is in no figure.`] : []),
+        ...(!since ? ['No paid order has ever arrived, so orders are unknown.'] : wholeOrders ? []
+          : [`The first order message arrived on ${since.slice(0, 10)}. Of what was paid before, only orders sent later are known. So a line without an order says unknown, one with orders can be short, and none says what a buyer cost. Start the window on a later day for that.`]),
+        ...(orders.heldRefunds ? [`${orders.heldRefunds} refunded ${orders.heldRefunds === 1 ? 'order has' : 'orders have'} no payment on record yet and is in no figure.`] : []),
         ...(read.unknownSource?.paidOrders ? [`${read.unknownSource.paidOrders} paid ${read.unknownSource.paidOrders === 1 ? 'order has' : 'orders have'} no known source. See unknownSource.`] : []),
         ...(spend.as_of === null && campaigns.length ? [`The ad network gave no spend (${spend.reasons.join(', ')}).`] : []),
         ...(silent.length ? [`The ad network gave no figure yet for ${silent.slice(0, 5).map(row => `${word(row.campaign)} on ${row.days.slice(0, 5).join(', ')}${row.days.length > 5 ? ` and ${row.days.length - 5} more days` : ''}`).join('; ')}${silent.length > 5 ? ` and ${silent.length - 5} more` : ''}. Their spend can be short.`] : []),
