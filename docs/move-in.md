@@ -31,14 +31,14 @@ The owner downloads these once:
 1. **Campaigns by month.** In Ads Manager, the Campaigns table with every campaign, also the ones that are off, for the full months to bring in. Choose Breakdown, By time, Month. Show Campaign name, Campaign ID, Amount spent, Results, Link clicks and Impressions. Export the table data as .csv.
 2. **The account's own total for each of these months**, not added up from file 1: a report with only the account, the month and Amount spent. If the owner cannot make one, set the dates to one month at a time and note the amount spent that Account overview shows (`facebook.com/business/help/149770628855079`).
 3. **This month by day**, the same table broken down by day.
-4. **The lead forms** as .csv, every form. Keep each download, because a newer one no longer has the older leads.
+4. **The lead forms** as .csv, every form. Keep each download and use them all together, because a newer one no longer has the older leads.
 5. **What changes the ads without a person:** automated rules, end dates, daily budgets, and people or partners with access. Expect a typed list or pictures of the screen.
 6. **The sheet** of inquiries, orders and payments, the rule for a qualified inquiry, and the most this month may cost.
 
 What to know about them:
 
 - Files 1 and 2 go in as downloaded: see [the columns](exports.md#meta-ads-manager).
-- **Campaign IDs in the sheet are often damaged.** A spreadsheet shows them as `1.20210E+17` or ends them in zeros. Take the right one from the lead file if it names the campaign of that person. Two campaigns can look the same once their IDs are rounded, so leave the ID blank if the lead file does not settle it. Say in `notes` how many you repaired.
+- **Campaign IDs in the sheet are often damaged.** A spreadsheet shows them as `1.20210E+17` or ends them in zeros. Take the right one from the lead file if it names the campaign of that person, or from the campaign report if only one campaign can have the digits that are left. Two campaigns can look the same once their IDs are rounded. Leave the ID blank if nothing settles it. Say in `notes` how many you repaired and how.
 - **The last day or two can still rise.** Meta says that recent spend is an estimate. Name the last day when you say what is left of the month, and read it again before you call the month over.
 - Meta's help pages describe the export (`facebook.com/business/help/205067636197240`), the breakdown (`help/264160060861852`) and the lead download (`help/734933888443065`).
 
@@ -58,7 +58,7 @@ The agent needs `decisions:read` and `decisions:write`.
 
 To take it back, send `{"undo":"<importId>"}` with a new key. A month that somebody has decided on or revised since is kept and named.
 
-**When a payment, an order or a missing date comes in later,** you need no undo. Make the three files again and send them with `"update":true` and a new key. A payment counts in the month the customer first wrote, so an old month can still change. Preview marks such a month `differs`, with the saved figures in `was`, so you can tell the owner what changed. Each changed month gets a new version, the other months stay as they are and the old version can still be read. If `canUpdate` is false, either somebody has decided on the month, so replace it with `trivet.decision.record`, or the new report has no row for the campaigns in `campaignsMissing`. Download it again with paused and removed campaigns.
+**When a payment, an order or a missing date comes in later,** you need no undo. Make the three files again, with the same Contact IDs, Deal IDs and Receipt IDs as last time and the campaign IDs you had already repaired, and send them with `"update":true` and a new key. A payment counts in the month the customer first wrote, so an old month can still change. Preview marks such a month `differs`, with the saved figures in `was`, so you can tell the owner what changed. Each changed month gets a new version, the other months stay as they are and the old version can still be read. If `canUpdate` is false, either somebody has decided on the month, so replace it with `trivet.decision.record`, or the new report has no row for the campaigns in `campaignsMissing`. Download it again with paused and removed campaigns.
 
 One call takes up to 24 closed months, and older ones go in with another call. It takes them by month or by day, as long as the three files together hold no more than 4,000,000 characters. That is about two years by day for 40 campaigns with 6,000 inquiries. If yours are larger, send the campaign report in two parts by month, each with the same account report and sales file. If a person must approve the call, it can carry at most 1,800,000 bytes, which is about 1,700,000 characters, or two years by day for 14 campaigns with 3,000 inquiries. Split a larger one the same way. Each part then needs its own approval.
 
@@ -72,7 +72,7 @@ The month that is still running is not history. Save what was spent and promised
   "outside":{"source":"Brightwick Media, Google Ads","through":"2032-04-13","spentMicros":1843640000,"promisedMicros":1756360000,"limitMicros":3600000000}}}
 ```
 
-`trivet.campaign.read` with no arguments then returns `outsideTrivet` with `leftMicros`: the limit less what was spent, promised and bought here for this month. It is only as fresh as `through`, so name that day with it. The owner sees the draft under **Campaigns**. An agency's fee is not ad spend, so leave it out and say so in the rationale. Save a new version with `previousId` when the figures change. If two separate drafts hold money spent elsewhere, only the latest counts and `notCounted` names the others.
+`trivet.campaign.read` with no arguments then returns `outsideTrivet` with `leftMicros`: the limit less what was spent, promised and bought here for this month. It is only as fresh as `through`, so name that day with it. Daily budgets that go on running count as promised: put in what they will spend from the day after `through` to the end of the month. The owner sees the draft under **Campaigns**. An agency's fee is not ad spend, so leave it out and say so in the rationale. Save a new version with `previousId` when the figures change. If two separate drafts hold money spent elsewhere, only the latest counts and `notCounted` names the others.
 
 Once Google reporting is connected, `trivet.campaign.read` with `{"account":"4825550137","currentMonth":true}` adds `monthBudget`: what the account spent, what is left of the limit and, in `outlook.says`, how long that lasts at the recent pace. If the draft also names money, you get two answers. Use `ifToldIsThisAccount` if that money went through this same account, as in an agency's figure for it, and `ifToldIsOtherMoney` if it comes on top. This is information. It does not stop Google from spending. What is left of the month (`docs/campaigns.md`) explains every field.
 
