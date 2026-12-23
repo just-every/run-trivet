@@ -9,7 +9,7 @@ import { credited } from '../credited.ts'
 import { NetworkFailure, tokenRefused, type AdNetwork, type CampaignSpec, type DesiredStatus, type NetworkCampaign } from './network.ts'
 import { adNetwork } from './providers.ts'
 import { audienceSchema, creativeSchema, campaignSchema, changeSchema, changed, FieldError, minorUnits, newCampaign, publicUrl } from './spec.ts'
-import { pendingReduction, quote, statuses, summary, money, type Intent } from './review.ts'
+import { pendingReduction, quote, restarts, statuses, summary, money, type Intent } from './review.ts'
 import { spendWindow } from './spend.ts'
 import { managedSpend, googleSpend } from './paid-spend.ts'
 import { parseResults, resultsOnly, resultsSchema, sourceResults } from './results.ts'
@@ -71,6 +71,7 @@ async function intent(env: Bindings, args: Record<string, unknown>, ctx: ToolCon
   catch (error) { argument(error, 'set.') }
 }
 
+const today = (ctx: ToolContext) => new Date(ctx.now()).toISOString().slice(0, 10)
 function classes(i: Intent, today: string): ClassAndFacts[] {
   const money = (amount: number, currency: string): ClassAndFacts =>
     ({class: 'money', facts: {measure: minorUnits(amount, currency), currency, counterparty: 'known'}})
@@ -82,8 +83,7 @@ function classes(i: Intent, today: string): ClassAndFacts[] {
   if (i.next.capMicros > i.row.spec.capMicros) found.push(money(i.next.capMicros - i.row.spec.capMicros, i.next.currency))
   if (i.set.name !== undefined || i.set.audience || i.set.creative) found.push(publicFacing)
   // An ended campaign runs again with a later end date, as it would after a resume.
-  if (i.row.status === 'active' && i.row.spec.endDate && i.row.spec.endDate < today && i.set.endDate && i.set.endDate >= today)
-    found.push({class: 'live', facts: {measure: 1, service: i.network.name}})
+  if (restarts(i, today)) found.push({class: 'live', facts: {measure: 1, service: i.network.name}})
   return found.length ? found : [{class: 'standard', facts: {measure: 1}}]
 }
 
@@ -214,6 +214,9 @@ async function apply(i: Intent, ctx: ToolContext, admitted: string) {
     const authorised = Math.max(0, i.next.capMicros - row.spec.capMicros)
     if (i.set.capMicros !== undefined && i.set.capMicros - Math.min(base.spec.capMicros,current.capMicros) > authorised)
       throw new ToolRefusal('revision_conflict','Reconcile the lower limit before requesting an increase.', {next: checkRevision})
+    // The preflight can be the first to see that the campaign is over. Classed as an everyday change, it must not start again.
+    if (restarts(i, today(ctx), current) && !restarts(i, today(ctx))) throw new ToolRefusal('campaign_unconfirmed',
+      'The network says this campaign has ended, so a later end date makes its ads run again.', {next: 'Read the id, then send the change again. It then asks for the authority a resume needs.'})
     // PATCH replaces just the named fields. Everything it leaves in place
     // must agree with the reviewed result, including delivery intent.
     const next = i.next
@@ -437,7 +440,7 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
         if (args.op !== 'create') await campaign(ctx, args.id)
         return [...completed]
       }
-      try { return classes(await intent(env, args, ctx), new Date(ctx.now()).toISOString().slice(0, 10)) }
+      try { return classes(await intent(env, args, ctx), today(ctx)) }
       catch (error) {
         if (ctx.approvers.length && error instanceof ToolRefusal && error.code === 'revision_conflict')
           throw new ToolRefusal('approval_evidence_changed', 'The reviewed campaign changed before approval.')
@@ -454,7 +457,7 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
       const admitted = await campaignAuthority(ctx)
       if (!admitted) throw new ToolRefusal('authority_changed', 'Campaign authority is no longer current.')
       reviewed.set(args, {proposal, admitted})
-      return summary(proposal)
+      return summary(proposal, today(ctx))
     },
     async run(args, ctx) {
       permit(ctx.person)

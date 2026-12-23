@@ -228,6 +228,43 @@ test('an agent buys, changes, reads back and stops paid campaigns under the owne
     assert.equal((await apply({op:'stop',id})).campaign.status,'stopped')
   })
 
+  await t.test('a later end date that makes an ended campaign run again needs the authority of a resume',async()=>{
+    const day = offset => new Date(Date.now()+offset*864e5).toISOString().slice(0,10)
+    const held = {...moneyHeld,rules:[moneyHeld.rules[0],{...moneyHeld.rules[1],id:'live',class:'live'}]}
+    const buy = async (key,endDate) => (await apply({op:'create',launch:true,campaign:{...campaign,key,startDate:day(-20),endDate}})).campaign
+    const over = await buy('over',day(-3)), running = await buy('running',day(9)), cut = await buy('cut',day(9)), known = await buy('known',day(9))
+    // The network ended two of them early. Trivet has read one of these since.
+    for (const {networkId} of [cut,known]) network.revise(networkId,{endDate:day(-2)})
+    assert.deepEqual((await read({id:known.id})).brokerConfiguration.differences,['endDate'])
+    await policy(false,held)
+    const later = (id,endDate = day(20)) => ({op:'change',id,revision:1,set:{endDate},idempotency_key:crypto.randomUUID()})
+    const send = args => call('campaigns:write','campaign.apply',args)
+    // Nothing starts again here, so nobody has to say yes.
+    assert.equal((await send(later(running.id))).state,'applied')
+    assert.equal((await send(later(over.id,day(-1)))).state,'applied')
+    const page = async (args,ended) => {
+      const waiting = await send(args)
+      assert.equal(waiting.code,'approval_required',JSON.stringify(waiting))
+      const {approval} = await (await owner('/agents/api/approvals/'+waiting.approval.id)).json()
+      assert.ok(approval.summary.items.includes(`This campaign ended on ${ended}. The later end date makes its ads run again.`),JSON.stringify(approval.summary))
+      return approval
+    }
+    const again = {...later(over.id),revision:2}, approval = await page(again,day(-1))
+    assert.equal(network.campaign(over.networkId).endDate,day(-1))
+    assert.equal((await owner('/agents/api/approvals/'+approval.id+'/approve',{method:'POST',body:JSON.stringify({revision:approval.revision,summary_sha256:approval.summary_sha256})})).status,200)
+    assert.equal((await send(again)).state,'applied')
+    assert.equal(network.campaign(over.networkId).endDate,day(20))
+    await page(later(known.id),day(-2))
+    // Trivet still believes this one runs. The read before the change shows that it ended, and nothing is sent.
+    const unseen = await send(later(cut.id))
+    assert.deepEqual([unseen.code,network.campaign(cut.networkId).endDate],['campaign_unconfirmed',day(-2)])
+    assert.match(unseen.next,/Read the id, then send the change again/)
+    await read({id:cut.id})
+    await page(later(cut.id),day(-2))
+    await policy()
+    for (const {id} of [over,running,cut,known]) assert.equal((await apply({op:'stop',id})).campaign.status,'stopped')
+  })
+
   await t.test('a lost cap reduction frees budget only on matching readback, once across restart',async()=>{
     const buy = async (key,capMicros) => (await apply({op:'create',launch:true,campaign:{...campaign,key,capMicros,dailyBudgetMicros:50000000}})).campaign
     const first = await buy('search',300000000), second = await buy('social',100000000)

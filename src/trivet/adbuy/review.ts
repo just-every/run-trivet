@@ -46,9 +46,16 @@ export function pendingReduction(row: Campaign) {
     Object.keys(set).length === 1 ? set.capMicros : undefined
 }
 
+/** The day an ended campaign was over, when this change makes its ads run again. Both what was asked for and what the
+ * network last said count, because either can hold the earlier last day. Network days are UTC. */
+export function restarts(i: Intent, today: string, observed: Pick<CampaignSpec, 'endDate'> | null = i.op === 'create' ? null : i.row.observed) {
+  if (i.op !== 'change' || i.row.status !== 'active' || i.set.endDate === undefined || i.set.endDate !== null && i.set.endDate < today) return null
+  return [i.row.spec.endDate, observed?.endDate].find(day => day && day < today) ?? null
+}
+
 /** Bind only normalized intent and public routing identifiers. Never include
  * the request envelope, broker configuration, responses or review notes. */
-export function summary(i: Intent) {
+export function summary(i: Intent, today: string) {
   const row = i.op === 'create' ? undefined : i.row
   const spec = i.op === 'create' ? i.spec : i.op === 'change' ? i.next : i.row.spec
   const status = i.op === 'create' ? (i.launch ? 'active' : 'paused') : i.op === 'change' ? i.row.status : statuses[i.op]
@@ -61,6 +68,8 @@ export function summary(i: Intent) {
   ]
   const target = {name: `${i.op[0].toUpperCase() + i.op.slice(1)} campaign ${quote(spec.name)}`, ...(row ? {id: row.id} : {})}
   if (i.op === 'pause' || i.op === 'stop') return {target, items}
+  const ended = restarts(i, today)
+  if (ended) items.push(`This campaign ended on ${ended}. The later end date makes its ads run again.`)
 
   const increase = i.op === 'create' ? spec.capMicros : i.op === 'change' ? spec.capMicros - i.row.spec.capMicros : 0
   // The door formats amount to currency precision. Never headline a real
