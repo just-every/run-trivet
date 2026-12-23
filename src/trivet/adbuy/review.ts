@@ -88,6 +88,10 @@ export function summary(i: Intent, today: string, figures: string[] = []) {
       `Now · ${row.status}${row.pending ? `, and a ${row.pending} is not confirmed yet` : ''}`] : []),
     `After a yes · ${outcome(i)}`,
   ]
+  // The approver can answer weeks after the dates were proposed. The first line is true on any day. The second one changes
+  // the request once there is nothing left to run, so an old yes no longer buys it.
+  if (i.op === 'create' && spec.startDate) items.push(`A yes after ${spec.startDate} still buys it with these dates. The ad network then starts it later or refuses it.`)
+  if (i.op === 'create' && spec.endDate && spec.endDate < today) items.push(`The end date ${spec.endDate} is over, so there is nothing left to run.`)
   const target = {name: `${i.op[0].toUpperCase() + i.op.slice(1)} campaign ${quote(spec.name)}`, ...(row ? {id: row.id} : {})}
   if (i.op === 'pause' || i.op === 'stop') return {target, items}
   const ended = restarts(i, today)

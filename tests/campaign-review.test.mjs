@@ -134,6 +134,28 @@ test('a whole amount is named once in plain figures and stays on the page of the
   for (const line of ['Exact commitment · USD 400.00.','Daily budget · USD 25.00','Hard lifetime cap · USD 400.00']) assert.ok(done.includes(line),line)
 })
 
+test('a late yes is announced on the page and buys nothing once the end date is over',async t=>{
+  const clock = movedClock(t), day = days => new Date(Date.now()+days*86400000).toISOString().slice(0,10)
+  const {policy,renew,request,owner,operator,database,restart,writes} = await desk(t,undefined,clock.instant)
+  await policy(false,{...held,rules:held.rules.map(rule=>rule.wait ? {...rule,wait:'P30D'} : rule)})
+  const dated = (key,start,end) => request({...create(key),launch:true,campaign:{...campaign,key,startDate:day(start),endDate:day(end)}})
+  const late = await dated('late',1,9), over = await dated('over',1,2), start = day(1)
+  assert.ok((await (await owner('/agents/approvals/'+late.id)).text()).includes('A yes after '+start+' still buys it with these dates. The ad network then starts it later or refuses it.'))
+  assert.doesNotMatch(items(over),/nothing left to run/)
+  clock.move(4*86400000)
+  await restart()
+  await renew()
+  const back = await operator(await (await database()).prepare("SELECT id FROM oa_operators WHERE role='owner'").first('id'))
+  const yes = async ({id,revision,summary_sha256}) => {
+    await back('/agents/api/approvals/'+id+'/approve',{method:'POST',body:JSON.stringify({revision,summary_sha256})})
+    return (await (await back('/agents/api/approvals/'+id)).json()).approval
+  }
+  assert.equal((await yes(late)).state,'executed')
+  assert.deepEqual(writes.map(w=>w.spec.startDate),[start])
+  const refused = await yes(over)
+  assert.deepEqual([refused.state,refused.code,writes.length],['refused','approval_evidence_changed',1])
+})
+
 function campaignWithoutKey() {
   const {key,...spec} = campaign
   return spec
