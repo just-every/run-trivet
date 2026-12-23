@@ -65,14 +65,18 @@ export async function spendWindow(network: AdNetwork, campaigns: Campaign[], fro
   for (let at = Date.parse(window.from); at < Math.min(Date.parse(window.to), Date.parse(report.asOf)); at += 864e5) asked.push(new Date(at).toISOString().slice(0, 10))
   const notFinal = asked.filter(day => day >= report.finalThrough)
   // A final day without a row cost nothing. Any later finished day without one is unknown, so name it instead of leaving it out in silence.
+  // A campaign that has already spent its hard cap cannot have cost more. One that the network read back on the last of these days
+  // as not running and nothing spent, such as an ad still in review, has cost nothing.
+  const idle = (c: Campaign) => c.observed && c.observed.status !== 'active' && c.observed.spentMicros === 0 && c.observedAt!.slice(0, 10) >= (asked.at(-1) ?? to)
   const notReported = placed.flatMap(c => {
-    const { startDate, endDate } = c.spec
+    const { startDate, endDate, capMicros } = c.spec
+    if (idle(c) || (perCampaign.get(c.id)?.spendMicros ?? 0) >= capMicros) return []
     const days = notFinal.filter(day => day < report.asOf.slice(0, 10) && day >= c.created.slice(0, 10)
       && (!startDate || day >= startDate) && (!endDate || day <= endDate) && !observed.has(day + '/' + c.networkId))
     return days.length ? [{ id: c.id, campaign: c.key, days }] : []
   })
   // With no final day and no figure at all in the window, nothing is known. That is null, never a 0.
-  const known = (ids: Iterable<string>) => from < report.finalThrough || [...ids].some(id => perCampaign.has(id))
+  const known = (ids: Iterable<string>) => from < report.finalThrough || [...ids].some(id => perCampaign.has(id)) || [...ids].every(id => placed.some(c => c.id === id && idle(c)))
   const blank = { spendMicros: null, spend: null, impressions: null, clicks: null, conversions: null }
   const totals = new Map<string, number>()
   for (const r of rows.values()) if (known(r.campaigns)) totals.set(r.currency, (totals.get(r.currency) ?? 0) + r.spendMicros)

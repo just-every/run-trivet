@@ -89,6 +89,8 @@ export function summary(i: Intent) {
       items.push(`${label} (current) · ${before[label]}`, `${label} (proposed) · ${after[label]}`)
     } else items.push(`${label}${before ? ' (unchanged)' : ''} · ${after[label]}`)
   }
-  return {target, items,
+  // The words of the ad come first for whoever decides. The lines below still name every setting.
+  const words = i.op !== 'change' || i.set.creative ? {text: `Headline ${quote(spec.creative.headline)}\nBody ${quote(spec.creative.body)}`} : {}
+  return {target, items, ...words,
     ...(rounded ? {amount: {value: rounded, currency: spec.currency}} : {})}
 }
