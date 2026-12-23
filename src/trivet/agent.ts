@@ -4,7 +4,7 @@ import { googlePauseTools } from './adbuy/google-pause.ts'
 import { agentDecisionId, RevisionConflict, RecordConflict, RecordPaused, save } from './record.ts'
 import { canUseTrivet, permit, facts, invalid } from './authority.ts'
 import { budgetSave, budgetRead, budgetResource } from './budget/tools.ts'
-import { money, quote } from './adbuy/review.ts'
+import { quote } from './adbuy/review.ts'
 import { campaignTools } from './adbuy/tools.ts'
 import { jobNames, plan, ingest } from './planning.ts'
 import branding from '../branding.json'
@@ -17,6 +17,7 @@ import { detailMeasure, revisitDetail, revisitPage } from './decision/revisit.ts
 import { parseCsv } from './csv.ts'
 import { choices } from './model.ts'
 import { credited } from './credited.ts'
+import { reportFigures } from './history/figures.ts'
 import { historyImport, historyPreview } from './history/tools.ts'
 import { historyExport } from './history/take-out.ts'
 import { personTools } from './people.ts'
@@ -79,7 +80,7 @@ function monthly(record: boolean) {
     summary(args,ctx) {
       const {input,report} = analyze(args,ctx), {review,campaigns} = report
       return {target:{name:'Ad account '+input.account},items:[input.month, input.currency,'Historical comparison only',
-        'Account spend: '+money(input.controlMicros,input.currency),`Ads file of ${input.extracted}, sales records of ${input.asOf}, ${quote(input.timeZone)}`,
+        ...reportFigures(report),`Ads file of ${input.extracted}, sales records of ${input.asOf}, ${quote(input.timeZone)}`,
         `Qualified within ${input.windowDays} days: ${quote(input.qualification)}`,
         ...(review ? [...review.calls.map(({campaign,choice},i) => `${choice}: ${quote(campaigns[i].name)} (campaign ${quote(campaign)})`),
           'Reasons: '+quote(review.reasons),'Revisit: '+report.revisit] : ['No call on any campaign']),

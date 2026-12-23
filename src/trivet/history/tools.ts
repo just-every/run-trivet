@@ -6,6 +6,7 @@ import { facts, invalid, permit } from '../authority.ts'
 import { credited } from '../credited.ts'
 import { deletedRows } from '../people.ts'
 import type { Imported, Report, Submission } from '../model.ts'
+import { amount, figures } from './figures.ts'
 import { fileLimit, lineOf, mostMonths, yearOf, type Month } from './year.ts'
 
 const text = {type:'string',minLength:1,maxLength:300}
@@ -178,7 +179,6 @@ async function undo(ctx: ToolContext, id: string) {
   return {undone:id,removed:months.map(row => row.month).filter(month => !kept.includes(month)),kept,providerWrites:0}
 }
 
-const usd = (micros: number, currency: string) => currency+' '+(micros/1e6).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
 export const historyImport = defineTool({
   ...shared,name:'trivet.history.import',scope:'decisions:write',readOnly:false,classes:['sensitive','destructive'],title:'Import past months from another tool',
   description:'Save what trivet.history.preview showed, with the same arguments. Each new closed month becomes its own comparison, marked imported with its source, all of them or none. A month that already has a comparison is left as it is, so the same files change nothing the second time. When a payment or order comes in late, send the newer files with update true: each month that differs and has canUpdate gets a new version, and the old one stays readable. A month someone has decided on is left as it is. Replace that one with trivet.decision.record. Send undo with an importId alone to remove that import. It keeps any month someone has decided on or revised since, and the months an update replaced count again. No ad changes.',
@@ -198,14 +198,18 @@ export const historyImport = defineTool({
         ...gone.some(row => row.earlier) ? ['The version before counts again'+named(gone.filter(row => row.earlier))] : [],
         ...gone.length < months.length ? [`Keep ${months.length-gone.length} that people have worked on${named(months.filter(row => !row.removable))}`] : []]}
     }
-    const year = read(args,ctx), {months,imported} = year, {input} = months[0], back = await deletedRows(ctx.db,String(args.evidenceCsv))
+    const year = read(args,ctx), {months,imported,left} = year, {input} = months[0], {rows,received} = imported.undated, back = await deletedRows(ctx.db,String(args.evidenceCsv))
     // Whoever says yes sees each month that gets a new version, with the figures before and after.
-    const told = ({spendMicros,qualified,won,received}: Was) => [usd(spendMicros,year.currency)+' spent',qualified+' qualified',won+' won',
-      ...received.map(({currency,micros}) => usd(micros,currency)+' received')].join(', ')
+    const told = ({spendMicros,qualified,won,received}: Was) => [amount(spendMicros,year.currency)+' spent',qualified+' qualified',won+' won',
+      ...received.map(({currency,micros}) => amount(micros,currency)+' received')].join(', ')
     const newer = args.update === true ? [...await held(ctx.db,year)].flatMap(([month,{canUpdate,was}]) => canUpdate
       ? [`New version of ${month}. Before: ${told(was!)}. After: ${told(months.find(row => row.month === month)!.line)}. The older version stays readable.`] : []) : []
     return {target:{name:'Ad account '+year.account},items:[`${months.length} past months in these files: ${months.map(row => row.month).join(', ')}`,
-      usd(months.reduce((sum,{line}) => sum+line.spendMicros,0),year.currency)+' of past spend','From '+quote(imported.source),
+      ...figures(months.map(row => row.line),months.reduce((sum,row) => sum+row.records,0),year.currency),
+      ...(rows ? [`Sales rows without an inquiry date, in no month: ${rows}`+received.map(({currency,micros}) =>
+        // The currency is the file's own text. Only a code can be written as money.
+        micros === null || !/^[A-Z]{3}$/.test(currency ?? '') ? ', with an amount or currency nobody could read' : `, with ${amount(micros,currency!)}`).join('')] : []),
+      ...(left.length ? ['Left out: '+left.map(row => row.month).join(', ')] : []),'From '+quote(imported.source),
       ...(imported.notes ? ['Notes: '+quote(imported.notes)] : []),`Ads files of ${input.extracted}, sales records of ${input.asOf}, ${quote(input.timeZone)}`,
       `Qualified within ${input.windowDays} days: ${quote(input.qualification)}`,...newer,...(back.length ? [deletedNotice(back)+' and '+(back.length > 1 ? 'bring' : 'brings')+' them back'] : []),
       newer.length ? 'Any other month that already has a comparison stays as it is.' : 'A month that already has a comparison stays as it is.','Past figures only. No ads change.']}

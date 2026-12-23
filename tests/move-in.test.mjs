@@ -391,11 +391,15 @@ test('an import waits for approval, stops with Pause and says what is wrong with
   assert.deepEqual([loose.totals.qualified,loose.totals.won,loose.leftOut.noInquiryDate],[2,0,{rows:[4,5,6],received:[{currency:'USD',micros:null}]}])
   const write = args => worker.call('decisions:write','history.import',args)
   const rows = async () => (await (await worker.database()).prepare('SELECT count(*) AS n FROM trivet_decisions').first()).n
+  const {totals} = await preview({})
   await worker.policy(false,heldPolicy())
   const waiting = await write({...base,notes:'Counted twice\u202e',idempotency_key:'held'})
   assert.equal(waiting.code,'approval_required',JSON.stringify(waiting))
   const {approval} = await (await worker.owner('/agents/api/approvals/'+waiting.approval.id)).json()
   assert.ok(approval.summary.items.includes(String.raw`Notes: "Counted twice\u202e"`),JSON.stringify(approval.summary))
+  // The yes covers the sales as well, with the same totals as the preview.
+  assert.ok(approval.summary.items.some(item => item.endsWith(`Counted: ${totals.qualified} qualified and ${totals.won} won`)),JSON.stringify(approval.summary))
+  assert.ok(approval.summary.items.some(item => item.startsWith('Received less refunds: ') && item.endsWith(`(${totals.receivedMicros} micros)`)),JSON.stringify(approval.summary))
   assert.equal(await rows(),0)
   await worker.policy(true)
   assert.match((await write({...base,idempotency_key:'paused'})).code,/paused/)
