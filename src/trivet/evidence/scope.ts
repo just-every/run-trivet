@@ -33,14 +33,16 @@ function suppliedPairs(row: Source): Pair[] {
   return pairs
 }
 
-function index<T>(rows: Source[], keys: (row: Source) => string[], values: (row: Source) => T[]) {
+/** `keep` says whether one more value still matters. Every row reads its whole bucket, so a bucket has to stay small. */
+type Keep<T> = (bucket: Set<T>, value: T) => boolean
+function index<T>(rows: Source[], keys: (row: Source) => string[], values: (row: Source) => T[], keep: Keep<T>) {
   const result = new Map<string, Set<T>>()
   for (const row of rows) {
     const entries = values(row)
     if (!entries.length) continue
     for (const key of keys(row)) {
       const bucket = result.get(key) ?? new Set<T>()
-      for (const value of entries) bucket.add(value)
+      for (const value of entries) if (keep(bucket, value)) bucket.add(value)
       result.set(key, bucket)
     }
   }
@@ -55,20 +57,25 @@ function associated<T>(lookup: Map<string, Set<T>>, row: Source): T[] {
 
 // Sparse CRM and billing rows can inherit evidence through an exact ID join.
 // A deal can link to contacts and a receipt can link to deals or contacts.
-function related<T>(rows: Source[], values: (row: Source) => T[]) {
-  const direct = index(rows, associations, values)
+function related<T>(rows: Source[], values: (row: Source) => T[], keep: Keep<T>) {
+  const direct = index(rows, associations, values, keep)
   const deals = index(rows.filter(row => row.contact && row.deal && !row.receipt),
-    row => ['deal:' + row.deal], row => associated(direct, row))
+    row => ['deal:' + row.deal], row => associated(direct, row), keep)
   const receipts = index(rows.filter(row => row.receipt && (row.deal || row.contact)),
-    row => ['receipt:' + row.receipt], row => [...associated(direct, row), ...associated(deals, row)])
+    row => ['receipt:' + row.receipt], row => [...associated(direct, row), ...associated(deals, row)], keep)
   return (row: Source) => [...new Set([...associated(direct, row), ...associated(deals, row), ...associated(receipts, row)])]
 }
 
 export function scope(rows: Source[], period: Pick<Period,'account'|'month'|'asOf'>): ScopedRow[] {
   const asOf = day(period.asOf)
   const inMonth = (value: string) => value.startsWith(period.month + '-') && day(value) <= asOf
+  const own = (account: string) => account === period.account
+  // Two campaigns already conflict. After that only the first of this account or of another one can change an answer.
+  const pairMatters: Keep<Pair> = (bucket, pair) => bucket.size < 2 || ![...bucket].some(kept => own(kept.account) === own(pair.account))
+  // All dates outside the month say the same thing, so the first one stands for them.
+  let outside: string | undefined
   const clickAccounts = index(rows, row => row.click ? [row.click] : [],
-    row => suppliedPairs(row).map(pair => pair.account))
+    row => suppliedPairs(row).map(pair => pair.account), (bucket, account) => ![...bucket].some(kept => own(kept) === own(account)))
   const accountsFor = (row: Source) => [...new Set(
     [row.account,row.mappedAccount,...(clickAccounts.get(row.click) ?? [])].filter(Boolean),
   )]
@@ -85,10 +92,11 @@ export function scope(rows: Source[], period: Pick<Period,'account'|'month'|'asO
     pairs.set(key, pair)
     return pair
   })]))
-  const clicks = index(local, row => row.click ? [row.click] : [], row => explicit.get(row) ?? [])
+  const clicks = index(local, row => row.click ? [row.click] : [], row => explicit.get(row) ?? [], pairMatters)
   const direct = (row: Source) => row.click ? [...(clicks.get(row.click) ?? [])] : explicit.get(row) ?? []
-  const dated = related(local, row => Number.isFinite(day(row.interaction)) ? [row.interaction] : [])
-  const campaignEvidence = related(local.filter(row => !row.interaction || inMonth(row.interaction)), direct)
+  const dated = related(local, row => !Number.isFinite(day(row.interaction)) ? []
+    : [inMonth(row.interaction) ? row.interaction : outside ??= row.interaction], () => true)
+  const campaignEvidence = related(local.filter(row => !row.interaction || inMonth(row.interaction)), direct, pairMatters)
 
   return rows.map(source => {
     const notes = new Set<string>()

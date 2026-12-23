@@ -186,8 +186,8 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
       withhold(exceptions,rows,'amount','Conflicting payment dates for the same ID')
       continue
     }
-    const before = dated.some(({ date }) =>
-      rows.some(row => row.interactions.some(interaction => date < interaction)))
+    const [paidOn] = paymentDays
+    const before = rows.some(row => row.interactions.some(interaction => paidOn < interaction))
     if (before) {
       withhold(exceptions,rows,'amount','Payment before a possible interaction')
       continue
