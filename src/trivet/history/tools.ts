@@ -2,8 +2,8 @@ import { runningPair } from '../../modules/agent-door/pairing.ts'
 import { defineTool, prepareBearerWrite, ToolRefusal, type JsonSchemaObject, type ToolContext } from '../../modules/agent-door/index.ts'
 import { retire } from '../../modules/agent-door/retired-refs.ts'
 import { facts, invalid, permit } from '../authority.ts'
-import type { Imported, Submission } from '../model.ts'
-import { fileLimit, mostMonths, yearOf, type Month } from './year.ts'
+import type { Imported, Report, Submission } from '../model.ts'
+import { fileLimit, lineOf, mostMonths, yearOf, type Month } from './year.ts'
 
 const text = {type:'string',minLength:1,maxLength:300}
 const csv = {type:'string',minLength:1}
@@ -37,34 +37,54 @@ const measure = (year: Year) => facts(year.months.reduce((sum,{records}) => sum+
 const hex = async (value: unknown) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value)))),
   n => n.toString(16).padStart(2,'0')).join('')
 
-type Status = 'new'|'saved'|'already_saved'|'differs'
-type Saved = {id: string; month: string; imported: string|null}
+type Status = 'new'|'saved'|'already_saved'|'differs'|'updated'
+type Saved = {id: string; month: string; imported: string|null; untouched: number}
+type Was = {spendMicros: number; qualified: number; won: number; received: Month['line']['received']; campaignsMissing?: string[]}
+type Held = {status: Status; saved?: {id: string; imported: string|null}; canUpdate?: boolean; was?: Was; supersedes?: string}
 // The day a file was downloaded does not make it a different file.
 const same = (a: Submission, b: Submission) => (['historyCsv','evidenceCsv','controlMicros','currency','timeZone','windowDays','qualification'] as const)
   .every(key => a[key] === b[key])
 
-/** What Trivet already holds for these months. A month that has a comparison is never written again. */
+/** Nobody has worked on this imported month: its other versions are earlier imports, each brought up to date by the next. */
+const untouched = `json_extract(snapshot,'$.imported.id') IS NOT NULL AND NOT EXISTS(SELECT 1 FROM trivet_decisions other
+  WHERE other.account=trivet_decisions.account AND other.month=trivet_decisions.month AND other.id<>trivet_decisions.id
+    AND (json_extract(other.snapshot,'$.imported.id') IS NULL OR json_extract(other.snapshot,'$.imported.id')=json_extract(trivet_decisions.snapshot,'$.imported.id')
+      OR (other.recorded,other.rowid)>(trivet_decisions.recorded,trivet_decisions.rowid)))`
+
+/** What Trivet already holds for these months, and for one that differs what it says now. */
 async function held(db: D1Database, year: Year) {
-  const {results} = await db.prepare(`SELECT id,month,json_extract(snapshot,'$.imported.id') AS imported FROM trivet_decisions
-    WHERE account=? AND month IN (SELECT value FROM json_each(?)) ORDER BY rowid DESC`)
+  const {results} = await db.prepare(`SELECT id,month,json_extract(snapshot,'$.imported.id') AS imported,${untouched} AS untouched FROM trivet_decisions
+    WHERE account=? AND month IN (SELECT value FROM json_each(?)) ORDER BY recorded DESC,rowid DESC`)
     .bind(year.account,JSON.stringify(year.months.map(row => row.month))).all<Saved>()
   const inputs = new Map(year.months.map(row => [row.month,row.input])), matches = new Set<string>()
   // Read the saved files a few months at a time, because all of them together can be as large as the ones sent.
-  for (let i = 0; i < results.length; i += 6) {
-    const page = await db.prepare('SELECT id,month,sources FROM trivet_decisions WHERE id IN (SELECT value FROM json_each(?))')
-      .bind(JSON.stringify(results.slice(i,i+6).map(saved => saved.id))).all<{id: string; month: string; sources: string}>()
-    for (const saved of page.results) if (same(JSON.parse(saved.sources),inputs.get(saved.month)!)) matches.add(saved.id)
+  const pages = async (rows: Saved[], column: 'sources'|'snapshot', use: (saved: Saved, value: string) => void) => {
+    for (let i = 0; i < rows.length; i += 6) {
+      const ids = rows.slice(i,i+6), page = await db.prepare(`SELECT id,${column} AS value FROM trivet_decisions WHERE id IN (SELECT value FROM json_each(?))`)
+        .bind(JSON.stringify(ids.map(saved => saved.id))).all<{id: string; value: string}>()
+      for (const {id,value} of page.results) use(ids.find(saved => saved.id === id)!,value)
+    }
   }
-  return new Map(year.months.map(row => {
-    const rows = results.filter(saved => saved.month === row.month), match = rows.find(saved => matches.has(saved.id))
-    return [row.month,{status:(match ? 'already_saved' : rows.length ? 'differs' : 'new') as Status,saved:match ?? rows[0]}]
+  await pages(results,'sources',(saved,value) => { if (same(JSON.parse(value),inputs.get(saved.month)!)) matches.add(saved.id) })
+  const found = new Map(year.months.map(row => {
+    const rows = results.filter(saved => saved.month === row.month), last = rows[0]
+    // Figures that went back to an earlier import are a change again.
+    const match = last?.untouched ? matches.has(last.id) ? last : undefined : rows.find(saved => matches.has(saved.id))
+    return [row.month,{status:match ? 'already_saved' : last ? 'differs' : 'new',saved:match ?? last} as Held]
   }))
+  await pages(results.filter(saved => found.get(saved.month)!.status === 'differs' && found.get(saved.month)!.saved!.id === saved.id),'snapshot',(saved,value) => {
+    const report = JSON.parse(value) as Report, {spendMicros,qualified,won,received} = lineOf(report), now = new Set(year.months.find(row => row.month === saved.month)!.campaigns)
+    const campaignsMissing = report.campaigns.map(c => c.campaign).filter(id => !now.has(id))
+    Object.assign(found.get(saved.month)!,{canUpdate:Boolean(saved.untouched) && !campaignsMissing.length,
+      was:{spendMicros,qualified,won,received,...(campaignsMissing.length ? {campaignsMissing} : {})}})
+  })
+  return found
 }
 
-function answer(year: Year, held: Map<string,{status: Status; saved?: {id: string; imported: string|null}}>) {
+function answer(year: Year, held: Map<string,Held>) {
   const months = year.months.map(row => {
-    const found = held.get(row.month)!
-    return {...row.line,status:found.status,...(found.saved ? {id:found.saved.id,importId:found.saved.imported} : {})}
+    const {status,saved,...more} = held.get(row.month)!
+    return {...row.line,status,...(saved ? {id:saved.id,importId:saved.imported} : {}),...more}
   })
   const total = (key: 'spendMicros'|'accountMicros'|'differenceMicros'|'qualified'|'won') => months.reduce((sum,row) => sum+row[key],0)
   return {
@@ -78,7 +98,7 @@ function answer(year: Year, held: Map<string,{status: Status; saved?: {id: strin
 
 export const historyPreview = defineTool({
   ...shared,name:'trivet.history.preview',scope:'decisions:read',readOnly:true,title:'Preview past months from another tool',
-  description:'Check up to 24 closed months of Google Ads or Meta Ads Manager files and sales at once, without saving. Returns one line a month to set beside the old tool’s totals, the rows it could not use by their row number in your file, and what it left out: months that are not over, and inquiries nobody dated, which count in no month. reportedConversions is the network’s own count. Google can count one web form twice, and Meta’s Results can be leads for one campaign and link clicks for another, so say it in notes. status is new, already_saved or differs (another comparison holds that month and stays as it is). Then send the same arguments to trivet.history.import. Guide: docs/move-in.md.',
+  description:'Check up to 24 closed months of Google Ads or Meta Ads Manager files and sales at once, without saving. Returns one line a month to set beside the old tool’s totals, the rows it could not use by their row number in your file, and what it left out: months that are not over, and inquiries nobody dated, which count in no month. reportedConversions is the network’s own count. Google can count one web form twice, and Meta’s Results can be leads for one campaign and link clicks for another, so say it in notes. status is new, already_saved or differs. For differs, was holds the saved figures, and canUpdate says whether trivet.history.import with update can bring the month up to date, for example after a late payment. Then send the same arguments to trivet.history.import. Guide: docs/move-in.md.',
   inputSchema:schema,
   classify(args,ctx) { return measure(read(args,ctx)) },
   async run(args,ctx) { const year = read(args,ctx); return {result:answer(year,await held(ctx.db,year))} },
@@ -94,14 +114,17 @@ async function refuse(db: D1Database, code: string, message: string): Promise<ne
 const commit = async (ctx: ToolContext, effect: D1PreparedStatement, rest: D1PreparedStatement[]) =>
   void (ctx.approvalBatch ? await ctx.approvalBatch(effect,rest) : await ctx.db.batch([effect,...rest]))
 
-/** All the new months or none. Each statement runs only if the one before it wrote its row. */
-async function save(ctx: ToolContext, year: Year, rows: Month[]) {
+/** All these months or none. Each statement runs only if the one before it wrote its row. An updated month names the version it replaces. */
+async function save(ctx: ToolContext, year: Year, rows: Month[], replaced: Map<string,string>) {
   const {db,actor,person} = ctx, recorded = new Date(ctx.now()).toISOString()
   const key = ['trivet.history.import',person.id,ctx.agent.id,ctx.idempotencyKey], id = await hex(key)
   const columns = 'INSERT INTO trivet_decisions(id,recorded,actor,account,month,snapshot,sources,actor_id) SELECT ?,?,?,?,?,?,?,? WHERE'
   const imported = `,"imported":${JSON.stringify({id,...year.imported} satisfies Imported)}}`
-  const saved = await Promise.all(rows.map(async ({month,input,snapshot}) => ({month,id:await hex([...key,month]),values:[recorded,actor.label,input.account,month,
-    snapshot.slice(0,-1)+imported,JSON.stringify(input),person.id]})))
+  const saved = await Promise.all(rows.map(async ({month,input,snapshot}) => {
+    const own = await hex([...key,month]), supersedes = replaced.get(month)
+    return {month,id:own,values:[recorded,actor.label,input.account,month,
+      snapshot.slice(0,-1)+(supersedes ? `,"revision":${JSON.stringify({id:own,supersedes})}` : '')+imported,JSON.stringify(input),person.id]}
+  }))
   const [first,...others] = saved
   const events = await Promise.all(saved.map(async row => {
     const uri = 'trivet://decision/'+row.id, eventId = 'trivet-record-'+row.id
@@ -109,18 +132,20 @@ async function save(ctx: ToolContext, year: Year, rows: Month[]) {
     return db.prepare(`INSERT INTO agent_door_events(id,uri,event) SELECT ?,?,${event.sql} WHERE changes()=1 ON CONFLICT(id) DO NOTHING`).bind(eventId,uri,event.value)
   }))
   await commit(ctx,prepareBearerWrite(ctx,`${columns} NOT EXISTS(SELECT 1 FROM trivet_decisions
-      WHERE account=? AND month IN (SELECT value FROM json_each(?))) AND ${running} AND`,
-    first.id,...first.values,year.account,JSON.stringify(rows.map(row => row.month)),person.id,ctx.consent ?? null),
+      WHERE account=? AND month IN (SELECT value FROM json_each(?)))
+      AND ?=(SELECT count(*) FROM trivet_decisions WHERE id IN (SELECT value FROM json_each(?)) AND ${untouched}) AND ${running} AND`,
+    first.id,...first.values,year.account,JSON.stringify(rows.map(row => row.month).filter(month => !replaced.has(month))),
+    replaced.size,JSON.stringify([...replaced.values()]),person.id,ctx.consent ?? null),
   [...others.map(row => db.prepare(`${columns} changes()=1`).bind(row.id,...row.values)),...events])
   const {results} = await db.prepare('SELECT id FROM trivet_decisions WHERE id IN (SELECT value FROM json_each(?))')
     .bind(JSON.stringify(saved.map(row => row.id))).all()
   if (results.length !== saved.length) await refuse(db,'months_changed','Nothing was imported, because one of these months was saved by someone else meanwhile. Preview the same files again.')
-  return new Map(saved.map(row => [row.month,{status:'saved' as Status,saved:{id:row.id,imported:id}}]))
+  return new Map(saved.map(row => [row.month,{status:replaced.has(row.month) ? 'updated' : 'saved',saved:{id:row.id,imported:id}} as Held]))
 }
 
 // A month that someone has decided on or revised since is theirs, so it stays with every version of it.
-const mine = `json_extract(snapshot,'$.imported.id')=? AND NOT EXISTS(SELECT 1 FROM trivet_decisions other
-  WHERE other.account=trivet_decisions.account AND other.month=trivet_decisions.month AND other.id<>trivet_decisions.id)`
+// Taking back an update leaves the version it replaced.
+const mine = `json_extract(snapshot,'$.imported.id')=? AND ${untouched}`
 async function importMonths(db: D1Database, id: string) {
   const {results} = await db.prepare(`SELECT DISTINCT month,account,${mine} AS removable FROM trivet_decisions
     WHERE json_extract(snapshot,'$.imported.id')=? ORDER BY month`).bind(id,id).all<{month: string; account: string; removable: number}>()
@@ -143,8 +168,8 @@ async function undo(ctx: ToolContext, id: string) {
 const usd = (micros: number, currency: string) => currency+' '+(micros/1e6).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
 export const historyImport = defineTool({
   ...shared,name:'trivet.history.import',scope:'decisions:write',readOnly:false,classes:['sensitive','destructive'],title:'Import past months from another tool',
-  description:'Save what trivet.history.preview showed, with the same arguments. Each new closed month becomes its own comparison, marked imported with its source, all of them or none. A month that already has a comparison is left as it is, so the same files change nothing the second time. Send undo with an importId alone to remove that import. It keeps any month someone has decided on or revised since. No ad changes.',
-  inputSchema:{type:'object',properties:{...files,undo:importId},additionalProperties:false},
+  description:'Save what trivet.history.preview showed, with the same arguments. Each new closed month becomes its own comparison, marked imported with its source, all of them or none. A month that already has a comparison is left as it is, so the same files change nothing the second time. When a payment or order comes in late, send the newer files with update true: each month that differs and has canUpdate gets a new version, and the old one stays readable. A month someone has decided on is left as it is. Replace that one with trivet.decision.record. Send undo with an importId alone to remove that import. It keeps any month someone has decided on or revised since, and the months an update replaced count again. No ad changes.',
+  inputSchema:{type:'object',properties:{...files,update:{type:'boolean',description:'Also bring months up to date that an earlier import saved and nobody has worked on since.'},undo:importId},additionalProperties:false},
   async classify(args,ctx) {
     permit(ctx.person)
     if (typeof args.undo !== 'string') return measure(read(args,ctx))
@@ -158,18 +183,21 @@ export const historyImport = defineTool({
       return {target:{name:months.length ? 'Google Ads '+months[0].account : 'Imported months'},items:[`Remove ${gone.length} imported months`,...gone.length < months.length ? [`Keep ${months.length-gone.length} that people have worked on`] : []]}
     }
     const year = read(args,ctx), {months} = year
+    const newer = args.update === true ? [...await held(ctx.db,year)].flatMap(([month,{canUpdate}]) => canUpdate ? [month] : []) : []
     return {target:{name:'Google Ads '+year.account},items:[`${months.length} past months, ${months[0].month} to ${months.at(-1)!.month}`,
-      usd(months.reduce((sum,{line}) => sum+line.spendMicros,0),year.currency)+' of past spend','From '+year.imported.source,'Past figures only. No ads change.']}
+      ...(newer.length ? ['New version of '+newer.join(', ')] : []),usd(months.reduce((sum,{line}) => sum+line.spendMicros,0),year.currency)+' of past spend','From '+year.imported.source,'Past figures only. No ads change.']}
   },
   async run(args,ctx) {
     permit(ctx.person)
     if (typeof args.undo === 'string') return {result:await undo(ctx,args.undo)}
     if (!ctx.idempotencyKey) throw new ToolRefusal('idempotency_key_required','Importing past months needs an idempotency_key.')
     const year = read(args,ctx), found = await held(ctx.db,year)
-    const fresh = year.months.filter(row => found.get(row.month)!.status === 'new')
-    const written = fresh.length ? await save(ctx,year,fresh) : new Map()
-    return {result:{...(fresh.length ? {importId:[...written.values()][0].saved.imported} : {}),saved:fresh.length,
+    const replaced = new Map(args.update === true ? [...found].flatMap(([month,{canUpdate,saved}]) => canUpdate ? [[month,saved!.id] as const] : []) : [])
+    const fresh = year.months.filter(row => found.get(row.month)!.status === 'new' || replaced.has(row.month))
+    const written = fresh.length ? await save(ctx,year,fresh,replaced) : new Map<string,Held>()
+    for (const [month,id] of replaced) Object.assign(written.get(month)!,{supersedes:id,was:found.get(month)!.was})
+    return {result:{...(fresh.length ? {importId:[...written.values()][0].saved!.imported} : {}),saved:fresh.length-replaced.size,...(args.update === true ? {updated:replaced.size} : {}),
       ...answer(year,new Map([...found,...written])),url:ctx.origin+'/app'},
-      resources:[...written.values()].map(({saved}) => ({uri:'trivet://decision/'+saved.id,name:'Imported month'}))}
+      resources:[...written.values()].map(({saved}) => ({uri:'trivet://decision/'+saved!.id,name:'Imported month'}))}
   },
 })

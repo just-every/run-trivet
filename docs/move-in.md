@@ -30,7 +30,9 @@ The agent needs `decisions:read` and `decisions:write`.
 4. **Import** with `trivet.history.import` and the same arguments. All new months are saved or none. Each is marked imported, with its source, wherever it is shown, and stays unreviewed until someone records a decision on it.
 5. **Send the same files again** if a reply was lost. A month that already has a comparison stays as it is.
 
-To take it back, send `{"undo":"<importId>"}` with a new key. A month that somebody has decided on or revised since is kept and named. To add a date you found later, undo, correct the sheet and import again.
+To take it back, send `{"undo":"<importId>"}` with a new key. A month that somebody has decided on or revised since is kept and named.
+
+**When a payment, an order or a missing date comes in later,** you need no undo. Make the three files again and send them with `"update":true` and a new key. A payment counts in the month the customer first wrote, so an old month can still change. Preview marks such a month `differs`, with the saved figures in `was`, so you can tell the owner what changed. Each changed month gets a new version, the other months stay as they are and the old version can still be read. If `canUpdate` is false, either somebody has decided on the month, so replace it with `trivet.decision.record`, or the new report has no row for the campaigns in `campaignsMissing`. Download it again with paused and removed campaigns.
 
 One call takes up to 24 closed months, by month or by day, as long as the three files together hold no more than 4,000,000 characters. That is about two years by day for 40 campaigns with 6,000 inquiries. If yours are larger, send the campaign report in two parts by month, each with the same account report and sales file. If a person must approve the call, it can carry at most 1,800,000 bytes, which is about 1,700,000 characters, or two years by day for 14 campaigns with 3,000 inquiries. Split a larger one the same way. Each part then needs its own approval.
 
