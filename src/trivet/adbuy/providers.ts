@@ -24,6 +24,9 @@ const direct: Record<string, string[]> = {
   ],
 }
 
+const choice = 'TRIVET_AD_NETWORK set to http to buy and change ads through a broker, or to google to read one Google Ads account (see docs/campaigns.md). '
+  +'Meta and Microsoft have no direct connection in this version. Without a broker their ads are run at the network, and past months come in from its exported reports (docs/move-in.md).'
+
 function unconnected(name: string, missing: string[]): AdNetwork {
   const refuse = async (): Promise<never> => {
     throw new NetworkFailure('not_connected', `No ${name} ad network is connected to Trivet.`, { needs: missing })
@@ -37,9 +40,9 @@ function loopback(url: URL) {
 
 export function adNetwork(env: Bindings): AdNetwork {
   const name = (env.TRIVET_AD_NETWORK ?? '').trim()
-  if (!name) return unconnected('ad', ['TRIVET_AD_NETWORK set to google, meta, microsoft or http (see docs/campaigns.md)'])
+  if (!name) return unconnected('ad', [choice])
   if (Object.hasOwn(direct, name)) return unconnected(name, direct[name])
-  if (name !== 'http') return unconnected(name, [`TRIVET_AD_NETWORK set to google, meta, microsoft or http; "${name}" is not one of them`])
+  if (name !== 'http') return unconnected(name, [choice+` "${name}" is neither.`])
   const missing: string[] = []
   let url: URL | null = null
   try {
