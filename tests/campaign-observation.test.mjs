@@ -134,7 +134,7 @@ test('failed and contested GETs withhold configuration, Stop and changed authori
       if (reply) return reply
     }
     const response = await network.fetch(req), body = await response.json()
-    if (echo) body.campaign.review = echo = 'withheld '+req.headers.get('authorization')
+    if (echo) body.campaign.review = echo = echo === true ? 'withheld '+req.headers.get('authorization') : echo
     return Response.json(body,{status:response.status})
   },undefined,true)
   const apply = args=>call('campaigns:write','campaign.apply',args)
@@ -175,12 +175,18 @@ test('failed and contested GETs withhold configuration, Stop and changed authori
   reply = null
   assert.equal((await apply({op:'resume',id,idempotency_key:'resume'})).code,'campaign_stopped')
   // A purchase whose answer repeats the connection's own token stands. The token goes no further.
-  echo = 'on'
+  echo = true
   const bought = await apply(create('echo'))
   const [,token] = /^withheld Bearer (\S+)$/.exec(echo)
-  echo = undefined
   assert.equal(bought.state,'applied')
   assert.ok(!JSON.stringify(bought).includes(token))
+  // Once the owner has replaced the token, the broker's old note is only text to Trivet. It stays withheld and blocks nothing.
+  echo = 'withheld Bearer earlier-token'
+  const later = await call('campaigns:read','campaign.read',{id:bought.campaign.id})
+  assert.deepEqual([later.read,later.campaign.uncertainty],['complete',null])
+  assert.equal(later.campaign.network_state.review,bought.campaign.network_state.review)
+  assert.equal((await apply({op:'resume',id:bought.campaign.id,idempotency_key:'go'})).state,'applied')
+  echo = undefined
   network.revise(networkId,{creative:{...original.creative,body:'withheld'}})
   revoke = true
   const denied = await read()

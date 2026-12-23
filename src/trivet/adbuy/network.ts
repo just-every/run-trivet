@@ -35,6 +35,9 @@ export interface CampaignSpec {
   creative: Creative
 }
 
+/** Stands in for a note that repeated a connection detail. What it replaced is unknown, so it is no evidence of a changed campaign. */
+export const withheldNote = 'Withheld: the note repeated a connection detail.'
+
 export interface NetworkCampaign extends CampaignSpec {
   id: string
   status: NetworkStatus

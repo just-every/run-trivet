@@ -1,6 +1,6 @@
 import { prepareBearerWrite, type ToolContext } from '../../modules/agent-door/index.ts'
 import { canonical } from '../../modules/agent-door/policy/document.ts'
-import type { CampaignSpec, DesiredStatus, NetworkCampaign } from './network.ts'
+import { withheldNote, type CampaignSpec, type DesiredStatus, type NetworkCampaign } from './network.ts'
 
 export interface PendingChange {
   expectedVersion: string
@@ -177,6 +177,7 @@ export function observationIssue(row: Campaign, found: NetworkCampaign) {
     // or two different configurations at one counter need a new version.
     if (prior.uncertainty === 'version_conflict' || Object.keys(found).some(key => {
       const field = key as keyof NetworkCampaign
+      if (field === 'review' && [found.review, prior.review].includes(withheldNote)) return false
       return field !== 'spentMicros' && canonical(found[field]) !== canonical(prior[field])
     })) return 'version_conflict'
     if (found.spentMicros < prior.spentMicros) return 'spend_regression'
@@ -203,6 +204,8 @@ export async function observe(db: D1Database, row: Campaign, found: NetworkCampa
   const pending = intent.pending ?? (pendingChange ? 'change' : null)
   const snapshot: NetworkCampaign & PendingEvidence = {
     ...found,
+    // The same note can come back after the connection was replaced and no longer be recognised.
+    review: found.review !== null && prior?.review === withheldNote && prior.version === found.version ? withheldNote : found.review,
     uncertainty: undefined,
     pendingChange,
     patchId: pendingChange ? prior?.patchId : undefined,

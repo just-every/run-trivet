@@ -1,6 +1,6 @@
 import { validateSchema } from '../../modules/agent-door/json-schema.ts'
 import { audienceSchema, campaignSchema, creativeSchema, publicUrl } from './spec.ts'
-import { NetworkFailure, type AdNetwork, type CampaignSpec, type NetworkCampaign, type SpendDay, type SpendReport } from './network.ts'
+import { NetworkFailure, withheldNote, type AdNetwork, type CampaignSpec, type NetworkCampaign, type SpendDay, type SpendReport } from './network.ts'
 
 const statuses = ['active', 'paused', 'stopped', 'in_review', 'rejected']
 const day = /^\d{4}-\d{2}-\d{2}$/
@@ -106,7 +106,7 @@ export function httpNetwork(base: URL, token: string): AdNetwork {
     const found = campaign(answer.campaign)
     const repeats = (text: string) => text.includes(token) || (!!base.search && text.includes(base.search))
     if (repeats(found.id) || repeats(found.version)) malformed()
-    return found.review !== null && repeats(found.review) ? { ...found, review: 'Withheld: the note repeated a connection detail.' } : found
+    return found.review !== null && repeats(found.review) ? { ...found, review: withheldNote } : found
   }
   return {
     name: 'http', source: base.hostname, missing: [],
