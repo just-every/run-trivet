@@ -11,7 +11,7 @@ const zero = (): Metrics => ({ spendMicros: 0, impressions: 0, clicks: 0, conver
 const add = (into: Metrics, from: Metrics) => {
   into.spendMicros += from.spendMicros; into.impressions += from.impressions; into.clicks += from.clicks; into.conversions += from.conversions
 }
-const csvCell = (value: string) => /[",\n]/.test(value) ? '"' + value.replaceAll('"', '""') + '"' : value
+const csvCell = (value: string) => /[",\r\n]/.test(value) ? '"' + value.replaceAll('"', '""') + '"' : value
 
 /** Spend by source and campaign over a [from,to) UTC window, with as-of and coverage. */
 export async function spendWindow(network: AdNetwork, campaigns: Campaign[], from: string, to: string, paged = false) {
