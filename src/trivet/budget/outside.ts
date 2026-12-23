@@ -7,7 +7,7 @@ export type Told = Outside & {budgetId: string; currency: string}
 /** Money spent or promised elsewhere this month, as budget drafts say. Only the latest draft counts, for an account the latest in its currency, so the answer names the others. */
 export async function toldOutside(db: D1Database, month: string, currency?: string) {
   const {results} = await db.prepare(`SELECT id,json_extract(proposal,'$.currency') AS currency,json_extract(proposal,'$.outside') AS outside FROM trivet_budget_drafts
-    WHERE json_extract(proposal,'$.month')=? AND json_type(proposal,'$.outside')='object' AND ${unsuperseded} ORDER BY rowid DESC`)
+    WHERE json_extract(proposal,'$.month')=? AND json_type(proposal,'$.outside')='object' AND ${unsuperseded} ORDER BY recorded DESC,rowid DESC`)
     .bind(month).all<{id: string; currency: string; outside: string}>()
   const all = results.map((row): Told => ({budgetId:row.id,currency:row.currency,...JSON.parse(row.outside) as Outside}))
   const told = all.find(draft => !currency || draft.currency === currency), drafts = all.filter(draft => draft !== told)

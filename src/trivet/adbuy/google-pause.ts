@@ -76,8 +76,10 @@ function pending(attempt: Attempt | null) {
   return !!attempt && !attempt.confirmed && !rejected.includes(attempt.response ?? '')
 }
 
+// A restored backup numbers its rows anew. By row number alone, an old settled attempt could hide an uncertain one.
+const newest = 'ORDER BY started DESC,rowid DESC LIMIT 1'
 async function latest(ctx: ToolContext, resource: string) {
-  return ctx.db.prepare('SELECT request,started,response,confirmed FROM trivet_google_pauses WHERE resource=? ORDER BY rowid DESC LIMIT 1')
+  return ctx.db.prepare(`SELECT request,started,response,confirmed FROM trivet_google_pauses WHERE resource=? ${newest}`)
     .bind(resource).first<Attempt>()
 }
 
@@ -125,7 +127,7 @@ async function execute(env: Bindings, args: Args, ctx: ToolContext, admitted: st
   if (!ctx.idempotencyKey) throw new ToolRefusal('idempotency_key_required','A pause needs an idempotency key.')
   const request = await hash('trivet.campaign.google_pause',ctx.person.id,ctx.agent.id,ctx.idempotencyKey)
   const claim = prepareBearerWrite(ctx,`INSERT OR IGNORE INTO trivet_google_pauses(request,operation,resource,started)
-    SELECT ?,?,?,? WHERE (SELECT request FROM trivet_google_pauses WHERE resource=? ORDER BY rowid DESC LIMIT 1) IS ? AND`,
+    SELECT ?,?,?,? WHERE (SELECT request FROM trivet_google_pauses WHERE resource=? ${newest}) IS ? AND`,
     request,ctx.operationId,resourceName,before.asOf,resourceName,previous?.request ?? null)
   const result = ctx.approvalBatch ? (await ctx.approvalBatch(claim))[0] : await claim.run()
   if (!result.meta.changes) throw new ToolRefusal('conflict','Read current state before considering any further action.')

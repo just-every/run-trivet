@@ -25,11 +25,12 @@ export const unsuperseded = 'NOT EXISTS(SELECT 1 FROM trivet_budget_drafts later
 
 export async function draftChains(db: D1Database) {
   // A unique predecessor reference makes each leaf the head of one display group.
-  // Row order sorts the groups only. Even a very old parent belongs in its chain.
+  // This order sorts the groups only. Even a very old parent belongs in its chain.
+  // A restored backup numbers its rows anew, so the date comes before the row number.
   const {results} = await db.prepare(`SELECT id,previous_id AS previousId,revision,recorded,actor,
     json_extract(proposal,'$.month') AS month, json_extract(proposal,'$.newSpendMicros') AS newSpendMicros,
     json_extract(proposal,'$.currency') AS currency, json_extract(proposal,'$.revisit') AS revisit
-    FROM trivet_budget_drafts ORDER BY rowid DESC`).all<Revision>()
+    FROM trivet_budget_drafts ORDER BY recorded DESC,rowid DESC`).all<Revision>()
   const records = new Map(results.map(row => [row.id,row]))
   const superseded = new Set(results.map(row => row.previousId))
   return results.filter(row => !superseded.has(row.id)).map(head => {
