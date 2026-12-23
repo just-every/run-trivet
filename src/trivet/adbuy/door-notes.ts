@@ -1,5 +1,6 @@
 import { operatorAuth, type Bindings } from '../../auth.server'
 import { escape } from '../close/format.ts'
+import { endedLately, endPassed, startPassed } from './dates.ts'
 import { confirmedStop } from './stop.ts'
 import { allCampaigns, closedAsLost, pastEnd } from './store.ts'
 
@@ -15,12 +16,26 @@ async function runningAds(env: Bindings) {
     open.length > shown.length ? `<p><a href="/app?campaigns">All ${open.length} ads</a></p>` : ''}</section>`
 }
 
+/** Requests that ended because the ad's last day passed. They no longer wait, so nothing else on the page names them. */
+async function endedRequests(env: Bindings) {
+  const ended = await endedLately(env.DB,Date.now())
+  return ended.length ? `<section aria-label="Ended requests"><h2>Ended without your answer</h2><ul class="stack">${
+    ended.map(row => `<li>${escape(row.message)} <a href="/agents/approvals/${escape(row.id)}">Open the request</a></li>`).join('')}</ul></section>` : ''
+}
+
+const approval = /^\/agents\/(?:api\/)?approvals(?:\/([^/]+))?/
+/** Before the door answers a person, or the Business that shows the request to its owner, end what is over. */
+export async function endBefore(path: string, env: Bindings) {
+  if (path === '/agents' || path === '/api/rer/native-approval-read' || approval.test(path)) await endPassed(env.DB,Date.now())
+}
+
 /** The door's page with those lines, for a person who may act on ads. Anything else passes unchanged. */
 export async function withAdNotes(request: Request, env: Bindings, response: Response) {
-  const {pathname} = new URL(request.url)
-  if (request.method !== 'GET' || pathname !== '/agents' || response.status !== 200 || !response.headers.get('content-type')?.startsWith('text/html')) return response
+  const {pathname} = new URL(request.url), id = pathname.startsWith('/agents/approvals/') ? approval.exec(pathname)?.[1] : undefined
+  if (request.method !== 'GET' || pathname !== '/agents' && !id || response.status !== 200 || !response.headers.get('content-type')?.startsWith('text/html')) return response
   const session = await operatorAuth(env).getSession(request)
   if (!session || !['owner','admin'].includes(session.operator.role)) return response
-  const ads = await runningAds(env)
-  return ads ? new HTMLRewriter().on('div.heading',{element(heading) { heading.after(ads,{html:true}) }}).transform(response) : response
+  const start = id ? await startPassed(env.DB,decodeURIComponent(id),Date.now()) : null
+  const lines = id ? start ? `<div class="notice" data-start-passed><p><strong>${escape(start)}</strong></p></div>` : '' : await endedRequests(env)+await runningAds(env)
+  return lines ? new HTMLRewriter().on(id ? 'p.state' : 'div.heading',{element(place) { place.after(lines,{html:true}) }}).transform(response) : response
 }
