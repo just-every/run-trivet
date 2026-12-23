@@ -31,9 +31,9 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     if (asset) return asset
     const path = new URL(request.url).pathname
     const bindings = runtimeBindings(env)
-    if (path === '/api/rer/agent-policy') {
+    if (path === '/api/rer/agent-policy' || path === '/api/rer/agent-grants') {
       // Anyone can post here, and the whole body is parsed before its signature is checked. A policy is kept in one
-      // D1 row of at most 2,000,000 bytes and arrives a third larger, so none that could be saved is refused.
+      // D1 row of at most 2,000,000 bytes and arrives a third larger, so none that could be saved is refused. A grant request is far smaller.
       const bounded = await boundedBody(request, 3 * 1024 * 1024)
       if (!bounded) return new Response('Request body too large', { status: 413, headers: { 'cache-control': 'no-store' } })
       request = bounded
