@@ -119,8 +119,9 @@ test('an agent runs a week of paid ads inside 1,500 dollars and its owner reads 
     return [committedMicros,openCapMicros,closedSpentMicros].map(value => value/1e6)
   }
   // Lee opens a private page.
+  let desk = worker.owner
   const lee = async path => {
-    const html = await (await worker.owner(path)).text()
+    const html = await (await desk(path)).text()
     const text = html.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ')
     note('LEE opens '+path,text)
     return text
@@ -199,6 +200,8 @@ test('an agent runs a week of paid ads inside 1,500 dollars and its owner reads 
   // The Monday after. Both repair jobs were refunded, one with its cost known. The stopped tune-up gets a late charge of 2 dollars.
   network.deliver(campaigns.tuneup.networkId,date(5),{spendMicros:usd(2),clicks:1,impressions:30})
   source = await morning(8)
+  // A week has passed since Lee signed in, so Lee signs in again.
+  desk = await worker.operator(await (await worker.database()).prepare("SELECT id FROM oa_operators WHERE role='owner'").first('id'))
   assert.deepEqual([source('repair'),source('tuneup')],[[3,0,0,213,-180,null],[15,0,14,125,0,-125]])
   await read({id:id('tuneup')})
   assert.deepEqual(await committed(),[1475,1350,125])
@@ -212,7 +215,7 @@ test('an agent runs a week of paid ads inside 1,500 dollars and its owner reads 
   assert.match(repair,/Paused .*Funded jobs 0 Refunded jobs 2 Contribution so far -\$180\.00 Contribution less cost so far Unknown .*1 refunded job has no contribution figure yet/)
   // Friday's decision keeps the figures it was made on.
   assert.match(repair,/Earlier decisions .*Two funded jobs.* Funded jobs 2 Refunded jobs 0 Contribution so far \$420\.00/)
-  assert.equal((await worker.owner('/app?campaigns&after=unknown')).status,404)
+  assert.equal((await desk('/app?campaigns&after=unknown')).status,404)
   // Restoring a backup numbers the rows anew, here the other way round. The latest decision is still Monday's pause.
   const latest = (await read({})).decisions, restored = await worker.database()
   await restored.batch(['CREATE TABLE copy AS SELECT * FROM trivet_campaign_decisions ORDER BY rowid DESC','DELETE FROM trivet_campaign_decisions',
