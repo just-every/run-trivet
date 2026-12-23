@@ -88,6 +88,7 @@ test('private person pages and MCP distinguish two ads through the last characte
   const done = await (await owner(page)).text()
   assert.match(done,/Approved\. The action ran/)
   assert.doesNotMatch(done,/Approved and done|data-approval-action="/)
+  assert.match(await (await owner('/app?campaigns')).text(),/The network did not confirm the purchase, so it may or may not have been bought/)
   const activity = await (await owner('/agents')).text()
   assert.match(activity,/Approved\. The action ran/)
   assert.match(activity,/Declined/)
