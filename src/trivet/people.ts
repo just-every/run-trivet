@@ -229,6 +229,12 @@ const kept = {type:'array',minItems:1,maxItems:5000,items:{type:'string',pattern
 const schema = {type:'object',properties:{person:list,deletions:kept},additionalProperties:false} satisfies JsonSchemaObject
 const shared = {clauses:['ADS-EVIDENCE-001','ADS-AGENT-001'],inputSchema:schema,outputSchema:{type:'object'},untrusted:true}
 const given = (args: Record<string,unknown>) => ({person:(args.person ?? []) as string[],deletions:(args.deletions ?? []) as string[]})
+/** The page of a request stays in the record of approvals, so it shows enough to recognise a person, or to see that this is a sentence, and no more. */
+function hint(value: string) {
+  const [,local,domain] = /^(.+)@([\p{L}\p{N}.-]{1,253})$/u.exec(value.trim()) ?? [,value.trim()]
+  const [first,...more] = local!.split(/\s+/), cut = (word: string, length: number) => [...word].slice(0,length).join('')+'…'
+  return quote([cut(first,3),...more.slice(0,5).map(word => cut(word,1))].join(' ')+(domain ? '@'+domain : ''))+(more.length > 5 ? ` (${more.length+1} words)` : '')
+}
 const outside = ['Backups and archives made before this deletion','Exports, CRM and payment records the sales rows came from','Audience lists at an ad network',
   'Unused space in a local database file until it is written over, and Cloudflare’s own copies of a hosted database for up to 30 days']
 
@@ -256,12 +262,15 @@ export function personTools(secret: string) {
       return [{class:'sensitive',facts:{kind:'personal',measure:1}},{class:'destructive',facts:{measure:Math.max(1,rowsOf(await search(ctx.db,who(person,sent))))}}]
     },
     async summary(args,ctx) {
-      const {person,deletions:sent} = given(args), found = await search(ctx.db,who(person,sent))
-      // This text stays in the record of approvals, so it shows enough to recognise the person and no more.
-      const shown = person.map(value => value.trim().slice(0,3)+'…'+(value.includes('@') ? '@'+value.split('@').at(-1)!.trim() : ''))
-      return {target:{name:person.length ? 'Customer '+shown.join(', ') : 'People deleted earlier'},items:[
-        `${rowsOf(found)} sales rows in ${found.places.length} saved comparisons`,...found.places.length ? ['Months: '+[...new Set(found.places.map(place => place.month))].join(', ')] : [],
-        'Totals of those months change','Cannot be undone. No ads change.']}
+      const {person,deletions:sent} = given(args), found = await search(ctx.db,who(person,sent)), rows = rowsOf(found)
+      // The list is only checks, so the page says how many of them this installation has really seen before.
+      const before = new Set((await deletions(ctx.db)).map(entry => entry.split('.')[0])), unknown = sent.filter(entry => !before.has(entry.split('.')[0])).length
+      const reasons = found.places.filter(place => place.text).length+found.campaignDecisions.length+found.budgets.length
+      return {target:{name:person.length ? 'Customer '+person.map(hint).join(', ')+(sent.length ? ' and a deletions list' : '') : unknown ? 'People on a deletions list' : 'People deleted earlier'},items:[
+        ...sent.length ? [`Deletions list: ${sent.length} entries, ${unknown} of them never deleted here`] : [],
+        ...unknown ? ['That is right only after restoring an older backup. Otherwise these are customers you still have.'] : [],
+        `${rows} sales rows in ${found.places.length} saved comparisons`,...found.places.length ? ['Months: '+[...new Set(found.places.map(place => place.month))].join(', ')] : [],
+        ...rows ? ['Totals of those months change'] : [],...reasons ? [`Words cut from typed reasons in ${reasons} saved records`] : [],'Cannot be undone. No ads change.']}
     },
     async run(args,ctx) {
       permit(ctx.person)
