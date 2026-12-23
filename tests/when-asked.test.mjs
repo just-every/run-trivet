@@ -74,13 +74,17 @@ test('a higher cap for an ended campaign that runs on counts the cap its end had
   }
   const left = async (id,key,set) => {
     await policy(false,held)
-    return lines(await request({op:'change',id,revision:1,set:{capMicros:usd(120),...set},idempotency_key:key})).at(-1)
+    const found = lines(await request({op:'change',id,revision:1,set:{capMicros:usd(120),...set},idempotency_key:key}))
+    committed = found.at(-2)
+    return found.at(-1)
   }
+  let committed
   await next(3,'this-month')
   await read({id:ended.id})
   // The other one was not read since it ended, so its whole cap still counts.
   assert.equal(await left(ended.id,'on',{endDate:day(5)}),'Left after a yes · at least USD 280.00 (280000000 micros), counting all of the new USD 20.00 (20000000 micros)'
     + ' and USD 90.00 (90000000 micros) that its end had freed. Other requests that wait are not counted.')
+  assert.match(committed,/not known by month, because some .* were not read since they ended$/)
   assert.match(await left(ended.id,'only-higher',{}),/at least USD 370\.00 .*new USD 20\.00 \(20000000 micros\)\. Other/)
   // In a later month it counts nothing until it runs on.
   await next(30,'next-month')
