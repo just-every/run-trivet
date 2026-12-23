@@ -86,6 +86,8 @@ test('exports the saved snapshot with formula-safe text and native amounts', () 
   assert.ok(saved.includes('"decision","actor","\'@reviewer"'))
   assert.match(saved, /"google_conversions_note","Conversions are what the ad platform credits to its ads by its own count, not what the ads caused/)
   assert.ok(saved.includes('"campaign",,,"102","\' \uFEFF=1+1, ""Search""\r\nform fills","USD"'))
+  // A spreadsheet that splits on semicolons or tabs starts a cell inside the quotation marks.
+  assert.ok(exportComparison({...decision, actor: 'Lee; =1+1\t@x - y'}).includes('"actor","Lee; \'=1+1\t\'@x - y"'))
   assert.ok(saved.includes('"decision","extracted","2026-05-01"'))
   // No sales record names campaign 102, so its sales cells are blank. Nobody counted zero.
   assert.match(saved, /form fills","USD",\d+,\d*,\d*,\d*,,,,,,,,,,,,,/)
