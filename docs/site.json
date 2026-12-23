@@ -5,6 +5,7 @@
       { "slug": "connect-agent", "title": "Connect your agent", "file": "connect-agent.md" },
       { "slug": "first-budget", "title": "Your first budget", "file": "first-budget.md" },
       { "slug": "first-campaign", "title": "One small campaign from start to finish", "file": "first-campaign.md" },
+      { "slug": "stop-an-ad", "title": "Stop an ad yourself", "file": "stop-an-ad.md" },
       { "slug": "move-in", "title": "Move in from another tool", "file": "move-in.md" }
     ] },
     { "title": "Month-end close", "pages": [

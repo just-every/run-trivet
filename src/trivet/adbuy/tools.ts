@@ -13,6 +13,8 @@ import { audienceSchema, creativeSchema, campaignSchema, changeSchema, changed, 
 import { pendingReduction, quote, restarts, statuses, summary, money, type Intent } from './review.ts'
 import { figures } from './asked.ts'
 import { closeFrom, closing, lookFor, notClosable, noteEmpty, noteFound } from './lost.ts'
+import { stopIfAsked } from './stop.ts'
+import { needsNewYes, refuseStopped, stoppedByPerson, stoppedLine } from './stopped.ts'
 import { spendWindow } from './spend.ts'
 import { managedSpend, googleSpend } from './paid-spend.ts'
 import { parseResults, resultsOnly, resultsSchema, sourceResults } from './results.ts'
@@ -69,6 +71,7 @@ async function intent(env: Bindings, args: Record<string, unknown>, ctx: ToolCon
     if (reason) throw notLost(row, reason)
     return {op, network, row}
   }
+  if (op !== 'stop') await refuseStopped(ctx, row)
   if (row.pending === 'stop' && op !== 'stop') throw new ToolRefusal('campaign_unconfirmed','Read the pending Stop back before another action.')
   if (row.status === 'stopped' && op !== 'stop') throw new ToolRefusal('campaign_stopped', 'This campaign is permanently stopped.', {next: 'Leave Stop in place. Check any earlier request separately.'})
   if (op !== 'change') return {op, network, row}
@@ -183,6 +186,7 @@ async function apply(i: Intent, ctx: ToolContext, admitted: string, live: boolea
   if (i.op === 'create') {
     const existing = await loadCampaign(ctx.db, requestId)
     if (existing?.networkId) return {state: 'applied', providerWrites: 0, campaign: view(existing)}
+    await needsNewYes(ctx, i)
     const inserted = await insertCampaign(ctx, {id: requestId, network: i.network.name, source: i.network.source, key: i.key, spec: i.spec,
       status: i.launch ? 'active' : 'paused'})
     if (!inserted) throw new ToolRefusal('campaign_unconfirmed','This create already exists. Read it before another request.',{id:requestId})
@@ -500,14 +504,17 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
       const admitted = await campaignAuthority(ctx)
       if (!admitted) throw new ToolRefusal('authority_changed', 'Campaign authority is no longer current.')
       reviewed.set(args, {proposal, admitted})
-      return summary(proposal, today(ctx), await figures(proposal, ctx))
+      return summary(proposal, today(ctx), [...await stoppedLine(ctx, proposal), ...await figures(proposal, ctx)])
     },
     async run(args, ctx) {
       permit(ctx.person)
       const snapshot = reviewed.get(args)
       if (!snapshot) throw new ToolRefusal('approval_evidence_changed', 'Campaign review evidence is unavailable.')
       reviewed.delete(args)
-      return {result: await apply(snapshot.proposal, ctx, snapshot.admitted, live.get(args) === true)}
+      const result = await apply(snapshot.proposal, ctx, snapshot.admitted, live.get(args) === true)
+      // A person can stop a purchase that is still on its way.
+      if (args.op === 'create') await stopIfAsked(env, result.campaign.id)
+      return {result, ...(args.op === 'create' ? {resources: [{uri: `${ctx.origin}/app?campaigns=${result.campaign.id}#${result.campaign.id}`, name: 'See or stop this ad'}]} : {})}
     },
   })
   const read = defineTool({
@@ -605,11 +612,12 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
         const tags = await campaignTags(ctx.db)
         return {...report, sourceResults: sourceResults(managedSpend(report, rows, tags, from, to), results, tags)}
       }
+      const stops = async (ids: string[]) => { const stoppedBy = await stoppedByPerson(ctx,ids); return stoppedBy.length ? {stoppedByPerson: stoppedBy} : {} }
       if (args.id) {
         const row = await campaign(ctx,args.id)
         await checkDispatch()
         return checked(window ? await spend([row],window)
-          : {...await reconcile(network,row,ctx,admitted), decisions: await campaignDecisions(ctx.db,[row.id])})
+          : {...await reconcile(network,row,ctx,admitted), ...await stops([row.id]), decisions: await campaignDecisions(ctx.db,[row.id])})
       }
       const {campaigns,nextCursor} = await listCampaigns(ctx.db,args.cursor as string | undefined,Number(args.pageSize ?? 500))
       if (window) {
@@ -622,7 +630,7 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
       // For a month after it turned up, so that whoever reads next tells the owner.
       const month = new Date(ctx.now() - 30 * 864e5).toISOString()
       const turnedUp = bought.flatMap(row => { const again = foundAgain(row); return again && again.foundAt > month ? [{id: row.id, name: row.spec.name, ...again}] : [] })
-      return checked({...(turnedUp.length ? {foundAgain: turnedUp} : {}), campaigns: campaigns.map(row => view(row)), decisions: await latestDecisions(ctx.db,campaigns.map(row => row.id)),
+      return checked({...(turnedUp.length ? {foundAgain: turnedUp} : {}), ...await stops(campaigns.map(row => row.id)), campaigns: campaigns.map(row => view(row)), decisions: await latestDecisions(ctx.db,campaigns.map(row => row.id)),
         commitments: commitments(bought), outsideTrivet: await monthLeft(ctx.db,bought,ctx.now(),network), nextCursor, network: network.name, connected: !network.missing.length,
         ...(network.missing.length ? {needs: network.missing} : {source: network.source})})
     },

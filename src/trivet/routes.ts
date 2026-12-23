@@ -14,6 +14,8 @@ import { monthLeft } from './budget/month-left.ts'
 import { campaignsView } from './adbuy/page.ts'
 import { campaignDecisions } from './adbuy/decisions.ts'
 import { closeByPerson } from './adbuy/lost.ts'
+import { allowAgain, personStops, stopByPerson } from './adbuy/stop.ts'
+import { stopView } from './adbuy/stop-page.ts'
 import { allCampaigns, campaignTags, commitments, foundAgain, listCampaigns, loadCampaign } from './adbuy/store.ts'
 
 const headers = {
@@ -23,9 +25,25 @@ const headers = {
   'content-security-policy':"default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
 }
 
-export async function workspace(request: Request, env: Bindings, actor: {id:string;name:string}, name: string, owner: boolean) {
+export async function workspace(request: Request, env: Bindings, actor: {id:string;name:string}, name: string, owner: boolean, waitUntil: (work: Promise<unknown>) => void = () => {}) {
   const params = new URL(request.url).searchParams
   const html = (body: string, status = 200) => new Response(body,{ status, headers:{...headers,'content-type':'text/html; charset=utf-8'} })
+  if (params.has('stop')) {
+    if (!['GET','POST'].includes(request.method)) return new Response(null,{status:405,headers})
+    if (request.method === 'POST' && request.headers.get('origin') !== env.AUTH_ORIGIN) return new Response('Forbidden',{status:403,headers})
+    const row = await loadCampaign(env.DB,params.get('stop')!), by = {...actor,role:owner ? 'owner' as const : 'admin' as const}
+    if (!row) return new Response('Unknown campaign',{status:404,headers})
+    if (request.method === 'POST') {
+      if (params.has('again')) await allowAgain(env.DB,row.id,by)
+      else await stopByPerson(env,row,by,waitUntil)
+      return new Response(null,{status:303,headers:{...headers,location:'/app?stop='+row.id}})
+    }
+    const [stop] = await personStops(env.DB,[row.id]), now = Date.now()
+    const page = html(workspacePage(name,stopView(row,stop,now),'campaigns',(await recent(env.DB)).length > 0))
+    // The first try is still running behind the press.
+    if (stop && !stop.last && !stop.confirmed && now-Date.parse(stop.at) < 9e4) page.headers.set('refresh','5')
+    return page
+  }
   let note: string | null = null, closed: string | null = null
   if (request.method === 'POST' && params.has('close')) {
     if (request.headers.get('origin') !== env.AUTH_ORIGIN) return new Response('Forbidden',{status:403,headers})
@@ -79,7 +97,7 @@ export async function workspace(request: Request, env: Bindings, actor: {id:stri
     const [latest] = await draftChains(env.DB), bought = await allCampaigns(env.DB), now = Date.now()
     const turnedUp = bought.filter(row => (foundAgain(row)?.foundAt ?? '') > new Date(now-30*864e5).toISOString())
     return html(workspacePage(name,campaignsView(campaigns,await campaignDecisions(env.DB,campaigns.map(row => row.id)),
-      commitments(bought),await campaignTags(env.DB),latest?.[0],nextCursor,await monthLeft(env.DB,bought,now),now,turnedUp,note ?? ''),'campaigns',list.length > 0),closed ? 409 : 200)
+      commitments(bought),await campaignTags(env.DB),latest?.[0],nextCursor,await monthLeft(env.DB,bought,now),now,turnedUp,note ?? '',await personStops(env.DB,campaigns.map(row => row.id))),'campaigns',list.length > 0),closed ? 409 : 200)
   }
   const drafts = params.has('budgets')
   if (params.has('budget') || drafts || (!list.length && !params.has('new') && !params.has('id'))) {

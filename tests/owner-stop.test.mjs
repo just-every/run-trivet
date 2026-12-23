@@ -1,0 +1,130 @@
+// A person stops an ad themselves: without an agent, while agents are paused, with a lost answer, and never called stopped before a read says so.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import network from './ad-network.mjs'
+import { campaign, held, movedClock } from './campaign-review.mjs'
+import { campaignWorker } from './campaign-worker.mjs'
+
+const usd = amount => amount*1e6
+const day = n => new Date(Date.now()+n*864e5).toISOString().slice(0,10)
+
+test('an owner stops an ad, and Trivet says stopped only when the network does',async t => {
+  const clock = movedClock(t), stops = [], mails = []
+  // How the network treats the next stop: silent before it acts, silent after it acted, or slow.
+  let stop = null, reads = true
+  const {call,policy,owner,operator,hour,database,restart,unsigned} = await campaignWorker(t,async request => {
+    const url = new URL(request.url)
+    if (url.origin === 'https://api.resend.com') { mails.push(await request.json()); return Response.json({id:'mail-'+mails.length}) }
+    if (request.method === 'GET' && !reads) return new Response('{}',{status:503})
+    if (!url.pathname.endsWith('/status')) { const answer = await network.fetch(request); return new Response(await answer.text(),{status:answer.status}) }
+    const body = await request.clone().json()
+    if (body.status === 'stopped') stops.push([url.pathname.split('/')[2],body.requestId])
+    if (stop === 'before') return new Response('{}',{status:503})
+    const answer = await network.fetch(request)
+    if (stop === 'after') return new Response('{}',{status:503})
+    return new Response(await answer.text(),{status:answer.status})
+  },clock.instant,true,{settings:{MAIL_PROVIDER:'resend',MAIL_FROM:'Trivet <trivet@example.invalid>',MAIL_API_KEY:'synthetic'}})
+  const apply = args => call('campaigns:write','campaign.apply',args), read = args => call('campaigns:read','campaign.read',args)
+  const create = (key,extra = {}) => ({op:'create',launch:true,idempotency_key:key,campaign:{...campaign,key,name:key,dailyBudgetMicros:usd(5),capMicros:usd(100),startDate:day(0),endDate:day(40),
+    creative:{...campaign.creative,headline:key},...extra}})
+  const buy = async (key,extra) => (await apply(create(key,extra))).campaign
+  const text = async response => (await response.text()).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ')
+  const page = async path => text(await owner(path))
+  const press = (id,as = owner,init = {}) => as('/app?stop='+id,{method:'POST',...init})
+
+  // One press while agents are paused. The page names the ad, its last read spend and what can still come.
+  const a = await buy('first'), other = await buy('other')
+  network.deliver(a.networkId,day(0),{spendMicros:usd(12)})
+  await read({id:a.id})
+  await policy(true)
+  assert.match(await page('/app?campaigns'),/Stop this ad/)
+  assert.match(await page('/agents'),/Pausing agents does not stop an ad.*Stop first/)
+  assert.match(await page('/app?stop='+a.id),/Stop this ad\? .*first .*\$12\.00 by the last read, \d{4}-.*Up to \$88\.00 more/)
+  assert.equal(stops.length,0)
+  const pressed = await press(a.id)
+  assert.deepEqual([pressed.status,pressed.headers.get('location')],[303,'/app?stop='+a.id])
+  assert.equal(network.campaign(a.networkId).status,'stopped')
+  assert.equal(network.campaign(other.networkId).status,'active')
+  assert.match(await page('/app?stop='+a.id),/This ad is stopped .*The network said stopped when Trivet read it/)
+  await press(a.id)
+  await hour()
+  assert.deepEqual([stops.length,mails.length],[1,0])
+
+  // The agent reads who stopped it, cannot change it, and cannot buy it again without a person's yes.
+  await policy()
+  const seen = await read({id:a.id})
+  assert.deepEqual([seen.campaign.status,seen.stoppedByPerson[0].role,seen.stoppedByPerson[0].confirmed],['stopped','owner',true])
+  assert.equal((await read({})).stoppedByPerson.length,1)
+  const resumed = await apply({op:'resume',id:a.id,idempotency_key:'resume'})
+  assert.deepEqual([resumed.code,resumed.stopped_by],['campaign_stopped','owner'])
+  const count = network.count()
+  const twin = await apply(create('first-again',{name:' First '}))
+  assert.deepEqual([twin.code,twin.stopped_campaign,network.count()],['stopped_by_person',a.id,count])
+  assert.equal((await owner(`/app?stop=${a.id}&again`,{method:'POST'})).status,303)
+  assert.equal((await apply(create('first-yes',{name:'First'}))).state,'applied')
+
+  // The answer is lost after the network stopped the ad, and then before. The read tells which, and one more request ends it.
+  const b = await buy('second'), c = await buy('third')
+  stop = 'after'
+  await press(b.id)
+  assert.match(await page('/app?stop='+b.id),/This ad is stopped/)
+  stop = 'before'
+  await press(c.id)
+  assert.match(await page('/app?stop='+c.id),/This ad may still be running .*To be sure now: Open the ad account at broker\.invalid, find .*third.* and stop it there/)
+  assert.doesNotMatch(await page('/app?campaigns='+c.id),/third Stopped/)
+  const sent = stops.filter(([id]) => id === c.networkId)
+  assert.deepEqual([sent.length,new Set(sent.map(([,request]) => request)).size],[2,1])
+  // Nobody can change or resume it meanwhile, and one mail says that it may still run.
+  assert.equal((await apply({op:'pause',id:c.id,idempotency_key:'pause'})).code,'campaign_unconfirmed')
+  await hour(); await hour()
+  assert.deepEqual(mails.map(mail => mail.subject),['The ad may still be running'])
+  assert.match(JSON.stringify(mails[0]),new RegExp('/app\\?stop='+c.id))
+  // Hours later, after a restart and with agents paused, the job stops it and one mail says so.
+  await policy(true); clock.move(5*36e5); await restart()
+  stop = null
+  await hour(); await hour()
+  assert.equal(network.campaign(c.networkId).status,'stopped')
+  assert.deepEqual(mails.map(mail => mail.subject),['The ad may still be running','The ad is stopped'])
+  assert.match(await page('/app?stop='+c.id),/This ad is stopped/)
+
+  // The network takes the stop but cannot be read: not called stopped yet.
+  await policy()
+  const d = await buy('fourth')
+  reads = false
+  await press(d.id)
+  assert.match(await page('/app?stop='+d.id),/This ad may still be running/)
+  reads = true
+  assert.equal((await read({id:d.id})).campaign.network_state.status,'stopped')
+  assert.match(await page('/app?stop='+d.id),/This ad is stopped/)
+
+  // A purchase without an answer is stopped as soon as the network names it.
+  network.failNext('create')
+  const lost = await apply(create('fifth'))
+  assert.equal(lost.state,'unknown')
+  await press(lost.campaign.id)
+  assert.match(await page('/app?stop='+lost.campaign.id),/This ad is stopped/)
+
+  // A pending change of the agent does not undo the stop.
+  const f = await buy('sixth')
+  const [change] = await Promise.all([apply({op:'change',id:f.id,revision:1,set:{dailyBudgetMicros:usd(6)},idempotency_key:'same-second'}),press(f.id),press(f.id)])
+  assert.ok(change)
+  assert.equal(network.campaign(f.networkId).status,'stopped')
+  await hour()
+  assert.match(await page('/app?stop='+f.id),/This ad is stopped/)
+  // Only the fourth, which the page could not confirm at the press, needed a mail.
+  assert.deepEqual([mails.length,/fourth/.test(mails[2].text)],[3,true])
+
+  // A yes to buy a stopped ad again shows that a person stopped it.
+  await policy(false,held)
+  const waiting = await apply(create('sixth-again',{name:'sixth'}))
+  const path = '/agents/api/approvals/'+waiting.approval.id, {approval:{revision,summary_sha256,summary}} = await (await owner(path)).json()
+  assert.match(summary.items.join('\n'),/The owner stopped this ad on/)
+  assert.equal((await (await owner(path+'/approve',{method:'POST',body:JSON.stringify({revision,summary_sha256})})).json()).approval.state,'executed')
+
+  // Only an owner or admin, from Trivet's own page. A link in a mail keeps its ad through the sign-in.
+  await (await database()).prepare("INSERT INTO oa_operators(id,email,display_name,role,status,created_at) VALUES('colleague','colleague@example.invalid','Colleague','member','active',1)").run()
+  const colleague = await operator('colleague'), refused = await press(other.id,colleague)
+  assert.deepEqual([refused.status,/Only an owner or admin/.test(await refused.text())],[403,true])
+  assert.equal((await unsigned('/app?stop='+other.id)).headers.get('location'),'/signin?returnTo='+encodeURIComponent('/app?stop='+other.id))
+  assert.equal(network.campaign(other.networkId).status,'active')
+})

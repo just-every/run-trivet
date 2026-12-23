@@ -6,6 +6,8 @@ import type { NetworkStatus } from './network.ts'
 import type { MonthLeft } from '../budget/month-left.ts'
 import { outsideText } from '../budget/outside.ts'
 import { closeFrom } from './lost.ts'
+import type { PersonStop } from './stop.ts'
+import { stopLine } from './stop-page.ts'
 import { closedAsLost, foundAgain, pastEnd, type Campaign, type CampaignTag, type Commitment } from './store.ts'
 
 const when = (iso: string) => `<time datetime="${escape(iso)}">${escape(iso.replace('T',' ').slice(0,16))} UTC</time>`
@@ -60,7 +62,7 @@ function decision(row: CampaignDecision, tagged: CampaignTag[]) {
 /** What became of a purchase whose answer was lost, and the press that closes it. */
 function lostText(c: Campaign, now: number) {
   const again = foundAgain(c), {search} = c
-  if (again) return `<p><strong>This purchase turned up.</strong> It was closed as lost ${when(again.closedAt)}, and the network named it ${when(again.foundAt)}. Its cap counts again. If you do not want it, ${c.networkId ? 'ask your agent to stop it' : 'stop it at the network itself. Its answer does not match the purchase, so Trivet cannot stop it'}.</p>`
+  if (again) return `<p><strong>This purchase turned up.</strong> It was closed as lost ${when(again.closedAt)}, and the network named it ${when(again.foundAt)}. Its cap counts again. If you do not want it, ${c.networkId ? 'stop it here' : 'stop it at the network itself. Its answer does not match the purchase, so Trivet cannot stop it'}.</p>`
   if (closedAsLost(c)) return `<p>Closed as lost by ${escape(search!.by)} ${when(search!.closed!)}. Its cap is not counted and what it cost is unknown. Trivet goes on looking, last ${when(search!.last)}. If it turns up, it counts again and you are told here.</p>`
   if (c.networkId || c.pending !== 'create') return ''
   if (search?.found) return '<p>The network named a campaign for this purchase that does not match it. Ask the broker about it. Its cap counts in full.</p>'
@@ -70,8 +72,9 @@ function lostText(c: Campaign, now: number) {
     ready ? `<form method="post" action="/app?close=${escape(c.id)}"><button>Close as lost</button> <small>Trivet looks once more first and goes on looking. Its cap no longer counts. Nothing is bought again.</small></form>` : ''}`
 }
 
-function section(c: Campaign, decisions: CampaignDecision[], tags: CampaignTag[], now: number) {
-  const o = c.observed, [latest,...earlier] = decisions
+function section(c: Campaign, decisions: CampaignDecision[], tags: CampaignTag[], now: number, stop?: PersonStop) {
+  // A person's own stop has its line. Its saved figures would stand beside newer ones.
+  const o = c.observed, [latest,...earlier] = decisions.filter(row => !('stop' in row.evidence))
   const pending = [...new Set([c.pending,o?.pendingChange && 'change'])].filter(op => typeof op === 'string')
   const asked = o?.pendingChange?.set.capMicros, cap = (micros: number) => money(micros,c.spec.currency)
   const tagged = tags.filter(tag => tag.source === c.source && tag.campaign === c.key)
@@ -83,6 +86,7 @@ function section(c: Campaign, decisions: CampaignDecision[], tags: CampaignTag[]
       · ${o ? `${cap(o.spentMicros)} spent of a ${cap(c.spec.capMicros)} cap${asked === undefined ? '' : ` · A ${cap(asked)} cap was requested`}${
         o.capMicros === c.spec.capMicros ? '' : ` · The network has a ${cap(o.capMicros)} cap`} · Last read ${when(c.observedAt!)}`
         : `Cap ${cap(c.spec.capMicros)} · Spend unknown`}</p>
+    ${stopLine(c,stop)}
     ${lostText(c,now)}
     ${o?.review ? `<p>Network note: ${escape(o.review)}</p>` : ''}
     ${latest ? decision(latest,tagged) : '<p>Your agent has not yet recorded how these ads did, so their results are unknown here.</p>'}
@@ -101,7 +105,7 @@ function commitment(c: Commitment) {
 
 /** What the agent bought, decided and measured, for the owner. It reads saved records and calls no network. */
 export function campaignsView(campaigns: Campaign[], decisions: CampaignDecision[], commitments: Commitment[], tags: CampaignTag[], proposal: Revision|undefined, next: string|null, elsewhere: MonthLeft|null,
-  now: number, turnedUp: Campaign[], note = '') {
+  now: number, turnedUp: Campaign[], note = '', stops: PersonStop[] = []) {
   const left = (micros: number, exact: boolean) =>
     ` After what was bought here, ${exact ? '' : 'at least '}<strong>${money(micros,elsewhere!.currency)}</strong> is left, going by spending outside Trivet through ${escape(elsewhere!.through)}.`
   // Saved records cannot split a campaign from an earlier month, so then at most a lowest figure is known.
@@ -118,6 +122,6 @@ export function campaignsView(campaigns: Campaign[], decisions: CampaignDecision
     <p class="overline">Saved figures. Each decision keeps the ones it was made on.</p>
     ${commitments.map(commitment).join('')}${outside}
     ${proposal ? `<p><a href="/app?budget=${escape(proposal.id)}">Latest budget proposal and the reasons for it</a> · ${escape(proposal.month)} · ${escape(proposedAmount(proposal))}</p>` : ''}
-    ${campaigns.map(c => section(c,decisions.filter(row => row.campaign === c.id),tags,now)).join('')}
+    ${campaigns.map(c => section(c,decisions.filter(row => row.campaign === c.id),tags,now,stops.find(stop => stop.campaign === c.id))).join('')}
     ${next ? `<p><a href="/app?campaigns&amp;after=${escape(next)}">Older campaigns</a></p>` : ''}`
 }
