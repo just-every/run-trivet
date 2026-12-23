@@ -141,7 +141,7 @@ test('a late yes is announced on the page and buys nothing once the end date is 
   await policy(false,{...held,rules:held.rules.map(rule=>rule.wait ? {...rule,wait:'P30D'} : rule)})
   const dated = (key,start,end) => request({...create(key),launch:true,campaign:{...campaign,key,startDate:day(start),endDate:day(end)}})
   const late = await dated('late',1,9), over = await dated('over',1,2), start = day(1)
-  assert.ok((await (await owner('/agents/approvals/'+late.id)).text()).includes('A yes after '+start+' still buys it with these dates. The ad network then starts it later or refuses it.'))
+  assert.ok((await (await owner('/agents/approvals/'+late.id)).text()).includes('A yes after '+start+' still asks the ad network for these dates. The network starts it late or refuses it. If it refuses, nothing is bought.'))
   assert.doesNotMatch(items(over),/nothing left to run/)
   clock.move(4*86400000)
   await restart()
