@@ -93,7 +93,8 @@ function section(c: Campaign, decisions: CampaignDecision[], tags: CampaignTag[]
 
 function commitment(c: Commitment) {
   return `<p>Together, the ${escape(c.currency)} campaigns bought here can cost up to <strong>${money(c.committedMicros,c.currency)}</strong>. ${[
-    ...(c.openCampaigns ? [`${money(c.openCapMicros,c.currency)} is the full cap of ${count(c.openCampaigns,'campaign','campaigns')} not confirmed as ended.`] : []),
+    ...(c.openCampaigns ? [`${money(c.openCapMicros,c.currency)} is the full cap of ${count(c.openCampaigns,'campaign','campaigns')} that can still run.`] : []),
+    ...(c.unconfirmedPurchases ? [`${money(c.unconfirmedCapMicros,c.currency)} of it is for ${count(c.unconfirmedPurchases,'purchase','purchases')} the network has not confirmed, which may never have been made.`] : []),
     ...(c.closedCampaigns ? [`${money(c.closedSpentMicros,c.currency)} was spent by ${count(c.closedCampaigns,'ended campaign','ended campaigns')}, last read ${when(c.closedReadSince!)}. A late charge can still add to it.`] : []),
     ...(c.closedAsLost ? [`Not in it: caps of ${money(c.closedAsLost.capMicros,c.currency)} from ${count(c.closedAsLost.campaigns.length,'purchase','purchases')} closed as lost.`] : []),
   ].join(' ')}</p>`
