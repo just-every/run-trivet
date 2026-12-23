@@ -16,7 +16,7 @@ Before you ask, open the ad's address with its tags (`utm_source`, `utm_medium=p
 
 - `locations` takes whole countries. A local company can only name its town in the words of the ad and in `keywords`, so the ad can be shown, and paid for, outside its area.
 - The ad network bills the company's own account there. The cap is for what the ads cost. Ask the owner whether tax or a broker's fee comes on top.
-- Trivet has no stop button for the owner. You stop the ad when asked, and the owner can stop it on the network's own page. Give them that address before the first yes.
+- The owner can [stop the ad themselves](stop-an-ad.md) in Trivet, without you. If the network does not answer then, they have to stop it on the network's own page. Give them that address before the first yes, because Trivet knows only the address it sends to.
 
 Send the whole ad with `launch: true`, so that the owner's one yes covers buying it and starting it. With `launch: false` the campaign is made paused and has to be started later with `op: "resume"`. The first rules of a new installation let an agent do that without asking the owner again.
 
@@ -89,4 +89,4 @@ When `status` is `complete`, the cost is final. Record what you decided with `tr
 
 ## 5. End it
 
-`{"op":"stop","id":"<id>","idempotency_key":"bakery-test-stop"}` ends it for good. It also ends by itself at `endDate` or at the cap. Then `status` can still say `active`, because that is what was asked for. `ended` and `capReached` say that it is over. Pausing agents in Trivet does not stop an ad that is already running, nor a purchase that is under way. It ends every request that still waits for a yes, and while it lasts the agent cannot stop an ad either.
+`{"op":"stop","id":"<id>","idempotency_key":"bakery-test-stop"}` ends it for good. It also ends by itself at `endDate` or at the cap. Then `status` can still say `active`, because that is what was asked for. `ended` and `capReached` say that it is over. Pausing agents in Trivet does not stop an ad that is already running, nor a purchase that is under way. It ends every request that still waits for a yes, and while it lasts the agent cannot stop an ad either. An owner or administrator still can, [with one press](stop-an-ad.md).

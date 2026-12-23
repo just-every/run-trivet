@@ -18,7 +18,9 @@ Any active owner or administrator of Trivet can do it. A stop is final. The ad c
 | **Stopping this ad** | The stop is on its way. The page looks again by itself. |
 | **This ad may still be running** | The network did not answer, refused, or could not be read. The page gives the reason of the last try. |
 
-In the last case the page tells you what to look for at the ad network, so that you can stop the ad there at once. Trivet sends the stop again every hour, also while agents are paused, until a read says stopped. **Try again now** does it at once. If mail is set up, whoever pressed gets one mail when the ad may still be running at the next hour, and one when it is stopped after that.
+In the last case, stop the ad at the ad company it was bought from. The page says how to find it there and what to tell that company if you cannot sign in. Trivet knows only the address it sends to, so write down now where you sign in there, before you need it.
+
+Trivet sends the stop again every hour, also while agents are paused, until a read says stopped. For that it has to be running: on your own computer, leave it on. **Try again now** does it at once. If mail is set up, whoever pressed gets one mail when the ad may still be running at the next hour, and one when it is stopped after that.
 
 A purchase whose answer was lost can be stopped too. Trivet stops it as soon as the network names it.
 
@@ -28,7 +30,11 @@ Pressing twice does no harm. If your agent changes the same ad in that moment, t
 
 - `trivet.campaign.read` returns `stoppedByPerson` with `role`, `at`, `confirmed` and `says`, for one `id` and in the list. The stop is also saved as a decision on the campaign.
 - `change`, `pause` and `resume` of that ad are refused, with `stopped_by`.
-- A new purchase with the same campaign tag, the same name, or the same words for the same page is refused with `stopped_by_person`, also where company policy lets agents buy alone. Nothing is bought. The answer has the `url` where a person can allow it: **Allow agents to buy a new copy** on the page of the stopped ad.
-- Where company policy asks for a yes, the approval page says that a person stopped this ad. A yes from the person who stopped it, or from the owner, buys it.
+- A new purchase with the same campaign tag, the same name, or the same words for the same page is refused with `stopped_by_person`, also where company policy lets agents buy alone. Nothing is bought. The answer has the `url` where a person can allow it: **Allow agents to buy a new copy** on the page of the stopped ad. Whoever stopped the ad can press it, and so can the owner.
+- Where company policy asks for a yes, the approval page says that a person stopped this ad. A yes from the person who stopped it, or from the owner, buys the copy.
 
-Ads that run at the network without Trivet are not listed here. Stop those at the network.
+## What it does not cover
+
+Only ads that were bought through Trivet are listed here. Ads you bought at Google, Meta, Microsoft or another network directly are not, so stop those there.
+
+The stop has been tried with a simulated ad network, not yet with a real one.

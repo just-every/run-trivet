@@ -125,8 +125,8 @@ Core · target · **partial**
 2. On Microsoft Search and Meta, perform a supported change using the network's native campaign/ad group or campaign/ad set/ad identifiers. An unsupported field is identified before submission. The provider's effective delivery and review state remain visible separately from its configured state.
 3. If an agency edits the target after preview, the agent reads the changed value, recomputes the change under the same policy and checks current authority before applying a new revision. A partial batch reports each result. A timeout triggers readback against the original request and provider IDs. The agent resumes confirmed unapplied work and leaves any unconfirmed outcome open without creating a second campaign or budget change.
 
-**Evidence.** `tests/change.test.mjs`, `tests/adbuy-door.test.mjs` and `tests/google-pause.test.mjs`
-**Gap.** Campaigns are created, changed, paused, resumed and stopped at a network reached through the HTTP interface in docs/campaigns.md, under a hard cap, with readback and reconciliation of lost answers. Direct Google status and pause have synthetic Worker coverage. Live proof, other direct Google changes and direct Microsoft and Meta transports remain open.
+**Evidence.** `tests/change.test.mjs`, `tests/adbuy-door.test.mjs`, `tests/owner-stop.test.mjs` and `tests/google-pause.test.mjs`
+**Gap.** Campaigns are created, changed, paused, resumed and stopped at a network reached through the HTTP interface in docs/campaigns.md, under a hard cap, with readback and reconciliation of lost answers. An owner or administrator stops one without an agent. Direct Google status and pause have synthetic Worker coverage. Live proof, other direct Google changes and direct Microsoft and Meta transports remain open.
 
 #### ADS-RECOVER-001 — Contain and recover from campaign changes
 
@@ -216,7 +216,7 @@ Agent surface · target · **partial**
 3. An authorised agent closes a reporting period, prepares and applies an allowed campaign change, checks its destination and reconciles the provider result. Provider limits, pagination, data windows and company spending limits stay visible. An actual provider-reserved identity step yields the named party, purpose, provider link and waiting condition. The agent prepares the available context, continues other work and resumes from observed provider state without storing private identity documents as campaign evidence.
 
 **Evidence.** `agent-surface.json`, `docs/agents.md` and `docs/campaigns.md`
-**Gap.** Covers comparison, decisions, private proposals, planning, campaign buying and spend readback by source and campaign. Owners read campaigns, decisions and total commitments under **Campaigns** and close a lost purchase there. Changing, pausing or stopping a campaign from that page remains open.
+**Gap.** Covers comparison, decisions, private proposals, planning, campaign buying and spend readback by source and campaign. Owners read campaigns, decisions and total commitments under **Campaigns** and close a lost purchase or stop an ad there. Changing or pausing a campaign from that page remains open.
 
 ## Later
 

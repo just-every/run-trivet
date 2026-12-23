@@ -13,7 +13,7 @@ The no-argument campaign list’s `connected` flag describes HTTP broker managem
 
 ### Replace the network token
 
-When the network answers HTTP 401, reads and writes return `network_refused` with `needs: ["TRIVET_AD_NETWORK_TOKEN …"]`. The token has expired or was withdrawn. Campaigns at the network keep running and spending. To stop one before the token is replaced, the owner uses the network's own page.
+When the network answers HTTP 401, reads and writes return `network_refused` with `needs: ["TRIVET_AD_NETWORK_TOKEN …"]`. The token has expired or was withdrawn. Campaigns at the network keep running and spending. To stop one before the token is replaced, the owner uses the network's own page. A [stop pressed in Trivet](stop-an-ad.md) is kept, and Trivet sends it as soon as the token works.
 
 1. The owner issues a new token for the same ad account at the network and keeps `TRIVET_AD_NETWORK_URL` as it is. A different host makes every earlier campaign answer `network_mismatch`.
 2. In a local installation, replace the `TRIVET_AD_NETWORK_TOKEN` line in `.dev.vars` in the Trivet folder. Stop and start Trivet with the command it runs under, `dev` or `preview`. Hosted, put the line in a private file and run `pnpm exec rer deploy --env-file FILE`, then delete the file.
@@ -234,7 +234,7 @@ Trivet looks once more first. A lookup that fails or gives no usable answer clos
 
 A closed purchase no longer counts in `commitments` or `outsideTrivet`. Both name it under `closedAsLost`. What it cost stays unknown, never zero, also in `trivet.results.read`. It is no stop: nothing is sent to change anything, and the original call is never sent again. A new purchase needs its own key and authority. Policy usage of the day it was asked for stays counted.
 
-Trivet goes on looking every hour. If the purchase turns up, its cap counts again in the same moment. The owner reads it at the top of **Campaigns** for 30 days and gets one mail if mail is set up. The agent reads `foundAgain`, also for 30 days in the list, and must tell the owner at once, because the ad can be running. Use `op: "stop"` if nobody wants it. An answer that names a campaign but does not match the purchase, or that Trivet cannot use, also makes it count again. Trivet cannot stop such a campaign, so the owner stops it at the network itself.
+Trivet goes on looking every hour. If the purchase turns up, its cap counts again in the same moment. The owner reads it at the top of **Campaigns** for 30 days and gets one mail if mail is set up. The agent reads `foundAgain`, also for 30 days in the list, and must tell the owner at once, because the ad can be running. Use `op: "stop"` if nobody wants it, or the owner [stops it themselves](stop-an-ad.md). An answer that names a campaign but does not match the purchase, or that Trivet cannot use, also makes it count again. Trivet cannot stop such a campaign, so the owner stops it at the network itself.
 
 A purchase of a network connection at another host can't be looked for, so it can't be closed. Its cap stays counted. Trivet cannot tell two ad accounts behind the same host apart. Close nothing while the token belongs to another account than the purchase, because that account knows nothing of it. The [played purchase](../tests/lost-purchase.test.mjs) shows each step.
 
@@ -356,7 +356,7 @@ Contribution is in millionths. An amount in cents is multiplied by 10,000. For a
 
 `trivet.campaign.read` with `{id}` returns the latest 20 `decisions`, newest first. The campaign list adds `decisions`, the latest one for each listed `campaign` ID with its `choice` and `revisit` date. A campaign without one is absent. A saved decision never changes. Record a new one with a fresh key. After a lost reply, repeat the identical call and key, or read the `id`.
 
-The answer's `url` opens **Campaigns** at that campaign. There an owner or administrator reads every campaign with its delivery status, any network note, the latest decision with its reasons and figures, what is still unknown and earlier decisions. Funded and refunded jobs are counted apart. When campaigns share a tag, each shows the cost and results of all of them and says so. The page shows saved figures and calls no network. Give the owner that address instead of copying the numbers out.
+The answer's `url` opens **Campaigns** at that campaign. There an owner or administrator reads every campaign with its delivery status, any network note, the latest decision with its reasons and figures, what is still unknown and earlier decisions. Funded and refunded jobs are counted apart. When campaigns share a tag, each shows the cost and results of all of them and says so. The page shows saved figures, with amounts rounded to two decimals, and calls no network until someone presses **Stop this ad now** or **Close as lost**. Your reads keep the exact amounts. Give the owner that address instead of copying the numbers out.
 
 These records are separate from the closed-month comparisons in `trivet.decision.list`. They need migration `0031_campaign_decisions.sql`. An older build ignores that table.
 
