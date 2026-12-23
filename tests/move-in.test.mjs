@@ -217,6 +217,14 @@ test('a company moves a year of agency-run ads in, loses nothing, and works from
   count.questions++
   note(`AGENT to Nell: ${Math.round(left/1e6)} dollars of April are left for 8 days. ${outlook.says} Lower the shared budget in Google Ads, or which campaign may I pause?`)
   assert.match(await nell('/app?campaigns'),/Google Ads, read by Trivet/)
+  // Nell asks for everything back as files. They go into an empty installation and say the same: money, inquiries and spend, each once.
+  const out = await ok('decisions:read','history.export',{from:'2031-04',to:'2032-03'}), [file] = out.files
+  assert.deepEqual([out.next,out.files.length,file.months,out.decisions.map(row => [row.month,row.reasons,row.calls.length])],[null,1,months,[['2032-03',review.reasons,review.calls.length]]])
+  assert.deepEqual(out.imports.map(row => row.undated),[{rows:2,received:[{currency:'USD',micros:money.undated}]}])
+  const elsewhere = await campaignWorker(t,undefined,() => shift)
+  const there = await elsewhere.call('decisions:write','history.import',{...file.import,idempotency_key:'elsewhere'})
+  assert.deepEqual([there.saved,there.totals.spendMicros,there.totals.differenceMicros,there.totals.qualified,there.totals.receivedMicros-usd(1480)],
+    [12,imported.totals.spendMicros,imported.totals.differenceMicros,imported.totals.qualified,imported.totals.receivedMicros],JSON.stringify(there).slice(0,400))
   // Taking the import back now keeps the month Trivet has worked on since.
   const late = await ok('decisions:write','history.import',{undo:back.importId,idempotency_key:'late-undo'})
   assert.deepEqual([late.kept,late.removed.length],[['2032-03'],11])

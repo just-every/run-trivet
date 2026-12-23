@@ -35,6 +35,8 @@ export type ErasureTarget =
 
 const fields = Object.keys(columns) as Field[]
 const headers = new Set<string>(Object.values(columns).flat())
+/** A column Trivet reads. The others are ignored and stay in the owner's file. */
+export const knownColumn = (name: string) => headers.has(name.trim())
 
 export function readSource(grid: string[][]): { rows: Source[]; finding?: string } {
   if (!grid.length) return { rows: [] }

@@ -156,6 +156,22 @@ async function deletions(db: D1Database) {
   return results.map(row => row.entry)
 }
 
+/** Saved months that hold somebody deleted earlier, as they read without them. An older backup or an old file can bring a person back. */
+export async function withoutDeleted(db: D1Database) {
+  const known = await deletions(db), {changes} = known.length ? await search(db,who([],known)) : {changes:[]}
+  return new Map(changes.flatMap(({table,id,to:[snapshot,sources]}) => table === 'trivet_decisions' ? [[id,{snapshot,sources}] as const] : []))
+}
+
+/** The rows of a sales file, as it numbers them, that are about somebody deleted earlier. */
+export async function deletedRows(db: D1Database, evidenceCsv: string) {
+  const known = await deletions(db), rows: number[] = []
+  if (!known.length) return rows
+  const target = who([],known), grid = parseCsv(evidenceCsv), columns = personColumns(grid[0] ?? [])
+  for (const [index,cells] of grid.slice(1).entries()) for (const i of [...columns.contact,...columns.other])
+    if (cells[i] && await is(target,cells[i])) { rows.push(index+2); break }
+  return rows
+}
+
 const unrelated = 'Holds no sales rows and no typed reasons.'
 const door: AgentArtifactMap = {artifacts:[
   {table:'agent_door_calls',columns:['agent','key','digest','decision_id','created_at','state','outcome','expires_at'],match:{sql:'decision_id IN (SELECT value FROM json_each(?))',params:['answers']}},

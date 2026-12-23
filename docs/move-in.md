@@ -74,6 +74,22 @@ All of these must be true:
 
 Keep the old files. Ad copy, keywords and change history stay in Google Ads and are not imported.
 
+## Take everything out again
+
+The months, sales rows and decisions are yours. With `decisions:read` the agent calls `trivet.history.export` with `from` and `to`, up to 24 months at a time, and again from `next` if it is a month. Each entry in `files` covers the months that belong together:
+
+- `import.accountCsv`: the account total by month.
+- `import.historyCsv`: every campaign row, with the columns of the file that was sent.
+- `import.evidenceCsv`: every inquiry, order and payment with its dates, once. Save it as .csv and open it in the spreadsheet with the ID columns as text, or long IDs lose their last digits.
+
+`decisions` has the calls, reasons, author and review date of each month somebody decided on, and `imports` has the notes. `trivet.budget.read` with no arguments returns the latest version of each budget. To check the files, send an `import` to `trivet.history.preview`: its totals must be those of `trivet.decision.list` with the same `from` and `to`.
+
+Not in the files, because Trivet never had it: sales rows with no inquiry date (`imports` says how many and how much money), the inquiries of the month that is not over, names and phone numbers, and everything that stayed at the ad network. If the owner pasted other columns into a comparison by hand, `omittedSalesColumns` counts them. The owner finds them under **View source exports**. An ad network takes no past figures from outside, so nothing goes back there and nothing has to.
+
+A customer you [deleted](delete-a-person.md) is never in the files. If an older backup or an old sheet brought them back into Trivet, they are left out all the same, and `leftOutDeleted` says so and what to do.
+
+`trivet.history.export` removes nothing. The operator of the installation can also archive all of it (`OPERATIONS.md`).
+
 ## Import handover
 
 For campaign inventory, ask your authorised agent to check accounts, assets, rules, dependencies and open work. The agent uses `trivet.transfer.ingest` with `transfer:import` for import or restore. Restore needs an empty destination. The calling integration keeps the returned state. This step neither populates **Saved comparisons** nor activates ads. Keep secrets and customer details out of handover notes.
