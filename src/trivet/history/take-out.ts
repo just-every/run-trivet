@@ -1,6 +1,6 @@
 import { defineTool, ToolRefusal } from '../../modules/agent-door/index.ts'
 import { facts, permit } from '../authority.ts'
-import { parseCsv, writeRows } from '../csv.ts'
+import { parseCsv, readsAsFormula, writeRows } from '../csv.ts'
 import { unreplaced } from '../decision/revisit.ts'
 import { knownColumn } from '../evidence/source.ts'
 import type { Imported, Report, Submission } from '../model.ts'
@@ -42,8 +42,8 @@ async function takeOut(db: D1Database, from: string, to: string) {
     for (const {id} of rows) {
       const row = (await db.prepare('SELECT recorded,actor,snapshot,sources FROM trivet_decisions WHERE id=?').bind(id)
         .first<{recorded: string; actor: string; snapshot: string; sources: string}>())!
-      const kept = without.get(id)
-      if (kept) { Object.assign(row,kept); cleaned++ }
+      const kept = without(row)
+      if (kept) { row.snapshot = kept.snapshot; row.sources = kept.sources; cleaned++ }
       const input = JSON.parse(row.sources) as Submission, {review,revisit,imported} = JSON.parse(row.snapshot) as Report
       if (imported) imports.set(imported.id,imported)
       if (review) decisions.push({month,account:input.account,id,recorded:row.recorded,actor:row.actor,calls:review.calls,reasons:review.reasons,revisit})
@@ -72,7 +72,8 @@ async function takeOut(db: D1Database, from: string, to: string) {
   const files = [...sets.values()].map(({months,input:{account,currency,timeZone,qualification,windowDays,extracted,asOf},sources,totals,history,evidence}) => ({
     months,import:{account,currency,timeZone,qualification,windowDays,extracted,asOf,source:[...sources].join(' and ').slice(0,200),
       accountCsv:writeRows(totals),historyCsv:writeRows(history),evidenceCsv:writeRows(evidence)}}))
-  return {from,to,next,files,decisions,imports:[...imports.values()],...(omitted ? {omittedSalesColumns:omitted} : {}),
+  const formulaCells = [...sets.values()].reduce((sum,{history,evidence}) => sum+[...history.slice(1),...evidence.slice(1)].flat().filter(readsAsFormula).length,0)
+  return {from,to,next,files,decisions,...(formulaCells ? {formulaCells:{count:formulaCells,next:'A spreadsheet can take these cells for formulas. The files keep them as they came in, so that Trivet takes them back. Import every column as text and do not open the files with a double click.'}} : {}),imports:[...imports.values()],...(omitted ? {omittedSalesColumns:omitted} : {}),
     ...(cleaned ? {leftOutDeleted:{comparisons:cleaned,next:'Somebody deleted earlier is back in these saved months and was left out of the files, so the files say less than trivet.decision.list. Send the deletions list from trivet.person.find to trivet.person.delete.'}} : {}),providerWrites:0}
 }
 
@@ -85,7 +86,7 @@ const span = (args: Record<string,unknown>) => {
 export const historyExport = defineTool({
   name:'trivet.history.export',scope:'decisions:read',readOnly:true,title:'Take saved months out as files',
   classes:['sensitive'],clauses:['ADS-HISTORY-001','ADS-EVIDENCE-001','ADS-DECISION-001','ADS-AGENT-001'],outputSchema:{type:'object'},untrusted:true,
-  description:'Get saved months back as CSV files, for a spreadsheet, another tool, a backup or because the company leaves Trivet. For each group of alike months, import holds the account totals, the campaign rows and the inquiry, order and payment rows with their dates, exactly as trivet.history.preview and trivet.history.import take them. decisions holds what was decided, by whom and why. imports holds the source, the notes and the sum of the sales rows with no inquiry date, which Trivet counted but never kept. Imports of the same sheet repeat the same undated rows, so never add them up. A customer deleted with trivet.person.delete is never in the files. Only the current version of each month. Up to 24 months. When next is a month, call again from there. Nothing is removed. Budgets: trivet.budget.read. Guide: docs/move-in.md.',
+  description:'Get saved months back as CSV files, for a spreadsheet, another tool, a backup or because the company leaves Trivet. For each group of alike months, import holds the account totals, the campaign rows and the inquiry, order and payment rows with their dates, exactly as trivet.history.preview and trivet.history.import take them. decisions holds what was decided, by whom and why. imports holds the source, the notes and the sum of the sales rows with no inquiry date, which Trivet counted but never kept. Imports of the same sheet repeat the same undated rows, so never add them up. A customer deleted with trivet.person.delete is never in the files. formulaCells counts the cells a spreadsheet can take for formulas: tell the owner to import every column as text. Only the current version of each month. Up to 24 months. When next is a month, call again from there. Nothing is removed. Budgets: trivet.budget.read. Guide: docs/move-in.md.',
   inputSchema:{type:'object',properties:{from:monthPattern,to:monthPattern},required:['from','to'],additionalProperties:false},
   async classify(args,ctx) {
     permit(ctx.person)

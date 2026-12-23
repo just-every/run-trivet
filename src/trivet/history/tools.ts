@@ -6,7 +6,7 @@ import { facts, invalid, permit } from '../authority.ts'
 import { credited } from '../credited.ts'
 import { deletedRows } from '../people.ts'
 import type { Imported, Report, Submission } from '../model.ts'
-import { amount, figures } from './figures.ts'
+import { amount, beside, figures, reportFigures } from './figures.ts'
 import { fileLimit, lineOf, mostMonths, yearOf, type Month } from './year.ts'
 
 const text = {type:'string',minLength:1,maxLength:300}
@@ -44,7 +44,7 @@ const hex = async (value: unknown) => Array.from(new Uint8Array(await crypto.sub
 type Status = 'new'|'saved'|'already_saved'|'differs'|'updated'
 type Saved = {id: string; month: string; imported: string|null; untouched: number}
 type Was = {spendMicros: number; qualified: number; won: number; received: Month['line']['received']; campaignsMissing?: string[]}
-type Held = {status: Status; saved?: {id: string; imported: string|null}; canUpdate?: boolean; was?: Was; supersedes?: string}
+type Held = {status: Status; saved?: {id: string; imported: string|null}; canUpdate?: boolean; was?: Was; supersedes?: string; figures?: string[]}
 // The day a file was downloaded does not make it a different file.
 const same = (a: Submission, b: Submission) => (['historyCsv','evidenceCsv','controlMicros','currency','timeZone','windowDays','qualification'] as const)
   .every(key => a[key] === b[key])
@@ -79,7 +79,7 @@ async function held(db: D1Database, year: Year) {
   await pages(results.filter(saved => found.get(saved.month)!.status === 'differs' && found.get(saved.month)!.saved!.id === saved.id),'snapshot',(saved,value) => {
     const report = JSON.parse(value) as Report, {spendMicros,qualified,won,received} = lineOf(report), now = new Set(year.months.find(row => row.month === saved.month)!.campaigns)
     const campaignsMissing = report.campaigns.map(c => c.campaign).filter(id => !now.has(id))
-    Object.assign(found.get(saved.month)!,{canUpdate:Boolean(saved.untouched) && !campaignsMissing.length,
+    Object.assign(found.get(saved.month)!,{canUpdate:Boolean(saved.untouched) && !campaignsMissing.length,figures:reportFigures(report),
       was:{spendMicros,qualified,won,received,...(campaignsMissing.length ? {campaignsMissing} : {})}})
   })
   return found
@@ -92,7 +92,7 @@ const deletedPeople = (rows: number[]) => rows.length ? {deletedPeople:{rows,nex
 
 function answer(year: Year, held: Map<string,Held>) {
   const months = year.months.map(row => {
-    const {status,saved,...more} = held.get(row.month)!
+    const {status,saved,figures:_page,...more} = held.get(row.month)!
     return {...row.line,status,...(saved ? {id:saved.id,importId:saved.imported} : {}),...more}
   })
   const total = (key: 'spendMicros'|'accountMicros'|'differenceMicros'|'qualified'|'won') => months.reduce((sum,row) => sum+row[key],0)
@@ -165,6 +165,22 @@ async function importMonths(db: D1Database, id: string) {
       WHERE json_extract(snapshot,'$.imported.id')=?) GROUP BY month,account ORDER BY month`).bind(id,id).all<{month: string; account: string; removable: number; earlier: number}>()
   return results
 }
+/** What the page of an undo shows: the figures of each month that goes, and those that count again. */
+async function goes(db: D1Database, id: string) {
+  const {results} = await db.prepare(`SELECT id,month,json_extract(snapshot,'$.revision.supersedes') AS supersedes FROM trivet_decisions WHERE ${mine} ORDER BY month`)
+    .bind(id).all<{id: string; month: string; supersedes: string|null}>()
+  const read = async (decision: string) => {
+    const row = await db.prepare('SELECT snapshot FROM trivet_decisions WHERE id=?').bind(decision).first<{snapshot: string}>()
+    return row && JSON.parse(row.snapshot) as Report
+  }
+  const pages: string[] = []
+  for (const {id:gone,month,supersedes} of results) {
+    const now = await read(gone), before = supersedes ? await read(supersedes) : null
+    if (now) pages.push(before ? beside(`${month} goes back to the version before.`,reportFigures(now),reportFigures(before))
+      : [`${month} is removed. No earlier version counts.`,'',...reportFigures(now)].join('\n'))
+  }
+  return pages
+}
 async function undo(ctx: ToolContext, id: string) {
   const months = await importMonths(ctx.db,id), {db} = ctx
   if (!months.length) throw new ToolRefusal('invalid_arguments','No import has this ID. trivet.history.preview with the same files shows the importId of each saved month.',{field:'undo'})
@@ -196,14 +212,14 @@ export const historyImport = defineTool({
       const named = (rows: typeof months) => rows.length ? ': '+rows.map(row => row.month).join(', ') : ''
       return {target:{id:args.undo,name:months.length ? 'Ad account '+months[0].account : 'Imported months'},items:[`Remove ${gone.length} imported months${named(gone)}`,
         ...gone.some(row => row.earlier) ? ['The version before counts again'+named(gone.filter(row => row.earlier))] : [],
-        ...gone.length < months.length ? [`Keep ${months.length-gone.length} that people have worked on${named(months.filter(row => !row.removable))}`] : []]}
+        ...gone.length < months.length ? [`Keep ${months.length-gone.length} that people have worked on${named(months.filter(row => !row.removable))}`] : [],
+        ...await goes(ctx.db,args.undo)]}
     }
     const year = read(args,ctx), {months,imported,left} = year, {input} = months[0], {rows,received} = imported.undated, back = await deletedRows(ctx.db,String(args.evidenceCsv))
     // Whoever says yes sees each month that gets a new version, with the figures before and after.
-    const told = ({spendMicros,qualified,won,received}: Was) => [amount(spendMicros,year.currency)+' spent',qualified+' qualified',won+' won',
-      ...received.map(({currency,micros}) => amount(micros,currency)+' received')].join(', ')
-    const newer = args.update === true ? [...await held(ctx.db,year)].flatMap(([month,{canUpdate,was}]) => canUpdate
-      ? [`New version of ${month}. Before: ${told(was!)}. After: ${told(months.find(row => row.month === month)!.line)}. The older version stays readable.`] : []) : []
+    const now = args.update === true ? await held(ctx.db,year) : undefined
+    const newer = months.flatMap(({month,line,records}) => now?.get(month)!.canUpdate
+      ? [beside(`New version of ${month}. The older version stays readable.`,now.get(month)!.figures!,figures([line],records,year.currency))] : [])
     return {target:{name:'Ad account '+year.account},items:[`${months.length} past months in these files: ${months.map(row => row.month).join(', ')}`,
       ...figures(months.map(row => row.line),months.reduce((sum,row) => sum+row.records,0),year.currency),
       ...(rows ? [`Sales rows without an inquiry date, in no month: ${rows}`+received.map(({currency,micros}) =>

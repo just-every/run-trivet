@@ -1,5 +1,6 @@
 import { accountId } from '../account.ts'
 import { idText, type Period } from '../model.ts'
+import { quote } from '../quote.ts'
 
 const columns = {
   campaign: ['campaign id'], name: ['campaign', 'campaign name'],
@@ -119,7 +120,7 @@ function metric(value: string, field: Metric): number | null {
   value = unknown(value)
   if (!value) return null
   if (!/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(value)) {
-    throw new Error(`invalid ${field} ${JSON.stringify(value)}`)
+    throw new Error(`invalid ${field} ${quote(value)}`)
   }
   const decimal = value.replaceAll(',', '')
   const [whole, fraction = ''] = decimal.replace(/^-/, '').split('.')
@@ -133,7 +134,7 @@ function metric(value: string, field: Metric): number | null {
       !/[1-9]/.test(fraction) && Number.isSafeInteger(amount)) {
     return amount
   }
-  throw new Error(`out-of-range or inexact ${field} ${JSON.stringify(value)}`)
+  throw new Error(`out-of-range or inexact ${field} ${quote(value)}`)
 }
 
 export function readRows(input: Period, table: string[][], findings: string[], gap: Gap): SourceRow[] {
@@ -220,7 +221,7 @@ export function readRows(input: Period, table: string[][], findings: string[], g
         throw new Error('all performance metrics are missing')
       }
       if (!name && !total) findings.push(`Row ${row} is missing a campaign name for ${idText(id)}.`)
-      if (!group && groupName) findings.push(`Row ${row} identifies ad group ${JSON.stringify(groupName)} by name within the campaign.`)
+      if (!group && groupName) findings.push(`Row ${row} identifies ad group ${quote(groupName)} by name within the campaign.`)
       rows.push({
         row, cells, campaign: total ? '' : id, name, account, currency, timeZone, extracted, month, day,
         group, groupName, action: get('action'), actionId: get('actionId'), total,

@@ -339,6 +339,22 @@ test('a Meta Ads Manager export goes in as downloaded, and a row that fits no mo
   assert.deepEqual(seen.map(row => [row.status,row.canUpdate,row.was?.received[0].micros,row.received[0].micros]),[['differs',true,usd(580),usd(1450)],['already_saved',undefined,undefined,0]])
   const untold = await write({...later,idempotency_key:'late-untold'})
   assert.deepEqual([untold.saved,untold.months[0].status,await month('2032-02')],[0,'differs',[[february,usd(580)]]])
+  // Whoever says yes sees the month before and after, on the update and on taking it back.
+  const page = async args => {
+    await worker.policy(false,heldPolicy())
+    const waiting = await worker.call('decisions:write','history.import',args)
+    assert.equal(waiting.code,'approval_required',JSON.stringify(waiting))
+    await worker.policy()
+    return (await (await worker.owner('/agents/api/approvals/'+waiting.approval.id)).json()).approval.summary.items
+  }
+  const sided = (items,title) => {
+    const found = items.filter(item => item.startsWith(title))
+    assert.equal(found.length,1,JSON.stringify(items))
+    return found[0].split('\n\n').slice(1)
+  }
+  const [was,will] = sided(await page({...args,...later,update:true,idempotency_key:'late-page'}),'New version of 2032-02. The older version stays readable.')
+  assert.match(was,/^Before\n[^]*\b1 won\nReceived less refunds: [^\n]*\(580000000 micros\)/)
+  assert.match(will,/^After\n[^]*\b1 won\nReceived less refunds: [^\n]*\(1450000000 micros\)/)
   const update = await write({...later,update:true,idempotency_key:'late'})
   assert.deepEqual([update.saved,update.updated,update.months.map(row => [row.status,row.supersedes]),await month('2032-02')],
     [0,1,[['updated',february],['already_saved',undefined]],[[update.months[0].id,usd(1450)]]],JSON.stringify(update))
@@ -346,6 +362,11 @@ test('a Meta Ads Manager export goes in as downloaded, and a row that fits no mo
   assert.deepEqual([detail.before.id,detail.after.id],[february,update.months[0].id])
   assert.equal((await write({...later,update:true,idempotency_key:'late-again'})).updated,0)
   // Taking the update back brings the first figures back.
+  const taken = await page({undo:update.importId,idempotency_key:'late-undo-page'})
+  assert.deepEqual(sided(taken,'2032-02 goes back to the version before.'),[will.replace('After','Before'),was.replace('Before','After')])
+  const all = await page({undo:saved.importId,idempotency_key:'all-undo-page'})
+  // March has no sales records. The page says that, and not that nothing was sold.
+  assert.match(sided(all,'2032-03 is removed. No earlier version counts.').join('\n'),/No usable sales records$/)
   const undone = await worker.call('decisions:write','history.import',{undo:update.importId,idempotency_key:'late-undo'})
   assert.deepEqual([undone.removed,await month('2032-02')],[['2032-02'],[[february,usd(580)]]])
   // A file without a campaign that spent money is not newer, it is incomplete. A month someone decided on is theirs.
@@ -356,6 +377,14 @@ test('a Meta Ads Manager export goes in as downloaded, and a row that fits no mo
     month:'2032-02',controlMicros:usd(400),review,idempotency_key:'decided'})
   const left = await write({...later,update:true,idempotency_key:'late-decided'})
   assert.deepEqual([left.updated,left.months[0].status,left.months[0].canUpdate,await month('2032-02')],[0,'differs',false,[[decided.id,usd(580)]]],JSON.stringify(decided))
+  // The files say how many cells a spreadsheet would work out, and keep them as they were. A refund is a number.
+  assert.equal((await worker.call('decisions:read','history.export',{from:'2032-02',to:'2032-03'})).formulaCells,undefined)
+  const odd = await campaignWorker(t,undefined,() => shift), named = {...args,historyCsv:args.historyCsv.replace('Showroom Saturdays','=Showroom'),
+    evidenceCsv:args.evidenceCsv+`\r\nC1,O1,O1-refund,,${id},1048837261940277,2032-02-10,2032-02-12,2032-02-20,2032-03-12,1450,-80,USD`}
+  assert.equal((await odd.call('decisions:write','history.import',{...named,idempotency_key:'odd'})).saved,2)
+  const files = await odd.call('decisions:read','history.export',{from:'2032-02',to:'2032-03'})
+  assert.equal(files.formulaCells.count,1)
+  assert.match(files.files[0].import.historyCsv,/\r\n=Showroom,/)
   // Two weeks in a closed month would replace each other. They are refused, as is money in another currency.
   for (const [change,message] of [
     [{historyCsv:[head,`Tables,active,${id},1,1,1,10,2032-02-01,2032-02-14`,`Tables,active,${id},1,1,1,10,2032-02-15,2032-02-29`].join('\n')},/^History rows 2, 3 have no readable Month or Day\. In Meta Ads Manager choose Breakdown, By time, Month or Day/],

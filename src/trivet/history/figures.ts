@@ -19,4 +19,6 @@ export function figures(lines: Line[], records: number, currency: string): strin
       'Received less refunds: '+(net || 'nothing left over, or no amount in the records'),
       ...withheld ? [`Not counted, because they are missing, unreadable or in dispute: ${withheld} sales figures`] : []] : ['No usable sales records']]
 }
-export const reportFigures = (report: Report) => figures([lineOf(report,[])],report.evidence.matches.length,report.period.currency)
+export const reportFigures = (report: Report) => figures([lineOf(report)],report.evidence.matches.length,report.period.currency)
+/** What a month says now beside what it says after the yes. */
+export const beside = (title: string, before: string[], after: string[]) => [title,'','Before',...before,'','After',...after].join('\n')

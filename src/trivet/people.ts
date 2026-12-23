@@ -17,16 +17,16 @@ const plain = (value: string) => value.normalize('NFC').trim().replace(/\s+/g,' 
 const hash = (value: string) => createHash('sha256').update(entity+'\0'+value).digest('hex')
 
 /** Who to look for: what the caller typed, and earlier deletions, which are kept only as hash.words so nobody can be read back from them. */
-type Who = {known: Set<string>; lengths: number[]; kept: Map<string,number>; seen: Map<string,string>; read: number}
+type Who = {known: Set<string>; lengths: number[]; kept: Map<string,number>; seen: Map<string,string>; read: number; less: string}
 // With a deletions list every phrase of every typed text is hashed once per length of name. Real names and addresses
 // have few lengths, so a list with more of them than this may only read so many characters.
 const usualLengths = 20, mostRead = 20_000_000
 // A contact ID of one or two characters is looked for in the sales rows only. In a text it could be anything.
 const words = (value: string) => value.length > 2 ? value.split(' ').length : 0
-function who(person: string[], deletions: string[]): Who {
+function who(person: string[], deletions: string[], less = 'Send the entries that end in the same number together, a few numbers at a time.'): Who {
   const known = new Set(person.map(plain).filter(Boolean))
   const kept = new Map(deletions.map(entry => { const [key,length] = entry.split('.'); return [key,Number(length)] as const }))
-  return {known,kept,seen:new Map(),read:0,lengths:[...new Set([...[...known].map(words),...kept.values()].filter(Boolean))].sort((a,b) => b-a)}
+  return {known,kept,seen:new Map(),read:0,less,lengths:[...new Set([...[...known].map(words),...kept.values()].filter(Boolean))].sort((a,b) => b-a)}
 }
 function is(target: Who, value: string) {
   const text = plain(value)
@@ -50,8 +50,7 @@ function without(target: Who, text: string | undefined, found: Set<string>) {
   for (let i = 0; i < parts.length; i++) for (const length of target.lengths) {
     const last = parts[i+length-1]
     if (!last || last.to-parts[i].from < 3) continue
-    if (target.kept.size && target.lengths.length > usualLengths && (target.read += last.to-parts[i].from) > mostRead) throw new ToolRefusal('search_too_large','This deletions list has too many lengths of name to look for at once. Nothing was changed.',
-      {next:'Send the entries that end in the same number together, a few numbers at a time.'})
+    if (target.kept.size && target.lengths.length > usualLengths && (target.read += last.to-parts[i].from) > mostRead) throw new ToolRefusal('search_too_large','This deletions list has too many lengths of name to look for at once. Nothing was changed.',{next:target.less})
     if (!is(target,text.slice(parts[i].from,last.to))) continue
     found.add(text.slice(parts[i].from,last.to))
     out += text.slice(at,parts[i].from)+'[deleted]'
@@ -75,9 +74,9 @@ async function* comparisons(db: D1Database) {
 type Change = {table: 'trivet_decisions'|'trivet_campaign_decisions'|'trivet_budget_drafts'; id: string; from: string[]; to: string[]}
 const stored = {trivet_decisions:['snapshot','sources'],trivet_campaign_decisions:['reasons'],trivet_budget_drafts:['proposal']}
 
-/** Every place that holds these people, and what it says once they are gone. Reads only. */
-async function search(db: D1Database, target: Who) {
-  target.read = 0
+type Theirs = {contacts: Set<string>; links: Set<string>; found: Set<string>; named: Set<string>}
+/** The contact IDs, deals and receipts of these people in every saved sales row. */
+async function identify(db: D1Database, target: Who): Promise<Theirs> {
   // Another month can know the same person by the contact ID alone, and a refund row by the deal or receipt alone.
   const contacts = new Set<string>(), found = new Set<string>(), named = new Set<string>()
   let links = new Set<string>(), size = -1
@@ -97,29 +96,43 @@ async function search(db: D1Database, target: Who) {
     // A deal shared with another customer stays theirs.
     links = new Set([...theirs].filter(link => !others.has(link)))
   }
+  return {contacts,links,found,named}
+}
+
+/** One saved comparison as it reads without these people, or null if it holds none of them. */
+function cleaned(target: Who, {contacts,links,found}: Theirs, row: Pick<Row,'snapshot'|'sources'>) {
+  const input = JSON.parse(row.sources) as Submission, report = JSON.parse(row.snapshot) as Report
+  const grid = parseCsv(input.evidenceCsv), columns = personColumns(grid[0] ?? []), left = grid.slice(0,1)
+  for (const cells of grid.slice(1)) {
+    const ids = columns.contact.map(i => cells[i]?.trim()).filter(Boolean)
+    let match = ids.some(id => contacts.has(id)) || !ids.length && columns.links.some(i => links.has(grid[0][i].trim()+'\0'+cells[i]?.trim()))
+    for (const i of columns.other) if (!match && cells[i]) match = is(target,cells[i])
+    if (!match) left.push(cells)
+  }
+  const rows = grid.length-left.length
+  const reasons = without(target,report.review?.reasons,found), notes = without(target,report.imported?.notes,found)
+  const text = reasons !== report.review?.reasons || notes !== report.imported?.notes
+  if (!rows && !text) return null
+  const next = rows ? {...input,evidenceCsv:writeRows(left)} : input
+  // The saved decision, its date and its place in the history stay. Only what the rows add up to is worked out again.
+  const {historyCsv:_history,evidenceCsv:_evidence,...period} = input
+  const {revision,imported,review,recommendation,revisit} = report
+  const base = rows ? {...compare(period,report.history,reconcileRows(period,report.history,left)),revisit,
+    ...(imported ? {imported} : {}),...(revision ? {revision} : {}),...(review ? {review,recommendation} : {})} : report
+  return {rows,text,sources:JSON.stringify(next),snapshot:JSON.stringify({...base,
+    ...(base.review ? {review:{...base.review,reasons}} : {}),...(base.imported ? {imported:{...base.imported,...(notes ? {notes} : {})}} : {})})}
+}
+
+/** Every place that holds these people, and what it says once they are gone. Reads only. */
+async function search(db: D1Database, target: Who) {
+  target.read = 0
+  const theirs = await identify(db,target), {contacts,found,named} = theirs
   const changes: Change[] = [], places: {id: string; month: string; account: string; rows: number; text: boolean}[] = []
   for await (const row of comparisons(db)) {
-    const input = JSON.parse(row.sources) as Submission, report = JSON.parse(row.snapshot) as Report
-    const grid = parseCsv(input.evidenceCsv), columns = personColumns(grid[0] ?? []), left = grid.slice(0,1)
-    for (const cells of grid.slice(1)) {
-      const ids = columns.contact.map(i => cells[i]?.trim()).filter(Boolean)
-      let match = ids.some(id => contacts.has(id)) || !ids.length && columns.links.some(i => links.has(grid[0][i].trim()+'\0'+cells[i]?.trim()))
-      for (const i of columns.other) if (!match && cells[i]) match = is(target,cells[i])
-      if (!match) left.push(cells)
-    }
-    const rows = grid.length-left.length
-    const reasons = without(target,report.review?.reasons,found), notes = without(target,report.imported?.notes,found)
-    const text = reasons !== report.review?.reasons || notes !== report.imported?.notes
-    if (!rows && !text) continue
-    const next = rows ? {...input,evidenceCsv:writeRows(left)} : input
-    // The saved decision, its date and its place in the history stay. Only what the rows add up to is worked out again.
-    const {historyCsv:_history,evidenceCsv:_evidence,...period} = input
-    const {revision,imported,review,recommendation,revisit} = report
-    const base = rows ? {...compare(period,report.history,reconcileRows(period,report.history,left)),revisit,
-      ...(imported ? {imported} : {}),...(revision ? {revision} : {}),...(review ? {review,recommendation} : {})} : report
-    changes.push({table:'trivet_decisions',id:row.id,from:[row.snapshot,row.sources],to:[JSON.stringify({...base,
-      ...(base.review ? {review:{...base.review,reasons}} : {}),...(base.imported ? {imported:{...base.imported,...(notes ? {notes} : {})}} : {})}),JSON.stringify(next)]})
-    places.push({id:row.id,month:row.month,account:row.account,rows,text})
+    const next = cleaned(target,theirs,row)
+    if (!next) continue
+    changes.push({table:'trivet_decisions',id:row.id,from:[row.snapshot,row.sources],to:[next.snapshot,next.sources]})
+    places.push({id:row.id,month:row.month,account:row.account,rows:next.rows,text:next.text})
   }
   const decisions = await db.prepare('SELECT id,reasons FROM trivet_campaign_decisions').all<{id: string; reasons: string}>()
   for (const {id,reasons} of decisions.results) {
@@ -164,10 +177,13 @@ async function deletions(db: D1Database) {
   return results.map(row => row.entry)
 }
 
-/** Saved months that hold somebody deleted earlier, as they read without them. An older backup or an old file can bring a person back. */
+/** Reads a saved comparison without anybody deleted earlier. An older backup or an old file can bring a person back.
+ * Only the comparison at hand is worked out, so a large store does not fill the memory. */
 export async function withoutDeleted(db: D1Database) {
-  const known = await deletions(db), {changes} = known.length ? await search(db,who([],known)) : {changes:[]}
-  return new Map(changes.flatMap(({table,id,to:[snapshot,sources]}) => table === 'trivet_decisions' ? [[id,{snapshot,sources}] as const] : []))
+  const known = await deletions(db), target = who([],known,'Ask for fewer months at once.')
+  if (!known.length) return () => null
+  const theirs = await identify(db,target)
+  return (row: Pick<Row,'snapshot'|'sources'>) => cleaned(target,theirs,row)
 }
 
 /** The rows of a sales file, as it numbers them, that are about somebody deleted earlier. */
@@ -176,7 +192,7 @@ export async function deletedRows(db: D1Database, evidenceCsv: string) {
   if (!known.length) return rows
   const target = who([],known), grid = parseCsv(evidenceCsv), columns = personColumns(grid[0] ?? [])
   for (const [index,cells] of grid.slice(1).entries()) for (const i of [...columns.contact,...columns.other])
-    if (cells[i] && await is(target,cells[i])) { rows.push(index+2); break }
+    if (cells[i] && is(target,cells[i])) { rows.push(index+2); break }
   return rows
 }
 
