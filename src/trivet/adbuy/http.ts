@@ -96,7 +96,8 @@ export function httpNetwork(base: URL, token: string): AdNetwork {
     try { parsed = await response.json() } catch { parsed = null }
     if (response.status === 404 && method === 'GET') return null
     if (response.status === 401) throw new NetworkFailure('refused', tokenRefused.message, { code: 'token_refused', needs: tokenRefused.needs })
-    if (response.status >= 400 && response.status < 500) {
+    // 408 is a timeout. The work may have been done, so it is read back like any other timeout.
+    if (response.status >= 400 && response.status < 500 && response.status !== 408) {
       const error = parsed && typeof parsed === 'object' ? (parsed as { error?: Row }).error : undefined
       const message = typeof error?.message === 'string' && error.message ? error.message.slice(0, 500) : `The ad network refused the request (HTTP ${response.status}).`
       throw new NetworkFailure('refused', message, {

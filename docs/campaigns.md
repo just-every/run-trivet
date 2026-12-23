@@ -424,4 +424,4 @@ An HTTP network or broker answers JSON under its base URL. Every request carries
   - stop delivery once `spentMicros` reaches `capMicros`;
   - send a `rejected` campaign for review again when its settings change, and answer `in_review`;
   - report spend by UTC day. Days before `finalThrough` are final, and a missing one among them is zero. A later day that is missing has no figure yet.
-- A 4xx answer refuses that request with `{error:{code, message, field?}}`. It says nothing about earlier effects. A 5xx answer, a timeout or a malformed body leaves the outcome unknown until it is read back.
+- A 4xx answer refuses that request with `{error:{code, message, field?}}`. It says nothing about earlier effects. A 5xx answer, a timeout (408 included) or a malformed body leaves the outcome unknown until it is read back.
