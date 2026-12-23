@@ -18,7 +18,7 @@ const files = {
   notes:{type:'string',minLength:1,maxLength:1000,description:'What a later reader must know about the old figures, such as conversions counted twice. Shown beside every month.'},
   accountCsv:{...csv,description:`The ad account’s own report by month: Google Ads with Month and Cost, or Meta Ads Manager with Reporting starts, Reporting ends and Amount spent. Up to ${mostMonths} months.`},
   historyCsv:{...csv,description:`Campaign report as downloaded in .csv. Google Ads: Campaign ID, Campaign, Month or Day, Cost, Clicks, Impr. and Conversions. Title and total rows can stay. Meta Ads Manager, broken down by month or day: Campaign ID, Campaign name, Reporting starts, Reporting ends, Amount spent, Link clicks, Impressions and Results. The three files together can hold ${fileLimit.toLocaleString('en-US')} characters, or about 1,700,000 if a person must approve the import.`},
-  evidenceCsv:{...csv,description:'Inquiries, jobs and money received for the whole time, in the same columns as trivet.decision.compare. Leave a date blank if nobody knows it.'},
+  evidenceCsv:{...csv,description:'Inquiries, jobs and money received for the whole time, in the same columns as trivet.decision.compare. Put your Account ID on every row, also when nobody knows the ad: without it the money is withheld. Leave Campaign ID blank if the ad is unknown and a date blank if nobody knows it.'},
 }
 const schema = {type:'object',properties:files,additionalProperties:false,required:Object.keys(files).filter(key => key !== 'notes')} satisfies JsonSchemaObject
 const shared = {classes:['sensitive' as const],clauses:['ADS-HISTORY-001','ADS-EVIDENCE-001','ADS-AGENT-001'],outputSchema:{type:'object'},untrusted:true}

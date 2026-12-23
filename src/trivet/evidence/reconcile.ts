@@ -164,7 +164,7 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
       continue
     }
     if (!hasAccount(rows)) {
-      withhold(exceptions,rows,'amount','Receipt has no confirmed advertising account')
+      withhold(exceptions,rows,'amount','Receipt has no confirmed advertising account. Give its row your Account ID to count the money. Campaign ID can stay blank')
       continue
     }
     if (!rows.some(row => row.cohort === 'selected') || rows.some(row =>

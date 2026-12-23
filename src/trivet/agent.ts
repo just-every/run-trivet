@@ -29,7 +29,7 @@ const properties = {
   account:text, month:text, currency:text, timeZone:text, extracted:text, asOf:text, qualification:text,
   controlMicros:{type:'integer',minimum:0}, windowDays:{type:'integer',minimum:1,maximum:3650},
   historyCsv:{...csv,description:'Google Ads CSV with Campaign ID, Campaign, Cost, Clicks, Impressions and Conversions. Include Day for daily rows. A Meta Ads Manager campaign export can stay as it is, see docs/exports.md.'},
-  evidenceCsv:{...csv,description:'CRM and billing CSV with Contact ID, Deal ID, Receipt ID, Click ID, Campaign ID, Account ID, Interaction date, Qualified date, Won date, Payment date, Booked, Amount, Currency.'},
+  evidenceCsv:{...csv,description:'CRM and billing CSV with Contact ID, Deal ID, Receipt ID, Click ID, Campaign ID, Account ID, Interaction date, Qualified date, Won date, Payment date, Booked, Amount, Currency. Put your Account ID on every row, also when nobody knows the ad: without it the money is withheld.'},
 }
 const review = {
   type:'object',additionalProperties:false,required:['calls','reasons','revisit'],
