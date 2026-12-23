@@ -17,7 +17,7 @@ Content-Type: application/json
 
 Read back with `GET /agents/api/policy`. The exact value is 25. Saving the equivalent integer leaves the revision unchanged. Repeat with `max` for an individual action. Keep `seed` on daily rules.
 
-On a paired installation the local PUT returns 409. Deliver signed settings at `/api/rer/business-settings` first. Match issuer, origin, installation and Business as described in [paired reads](read-authority.md). The authorised sender posts `{"policy":"<original compact JWS>"}` to `/api/rer/agent-policy` with the signed revision and original document inside that envelope. On success compare `Rer-Adopted-Policy-Sha256` and the owner's `GET /agents/api/policy/head` field `head.policy_sha256` with SHA-256 of the entire original compact string. The canonical document digest serves a separate purpose. A delegated agent cannot use an MCP bearer to change policy.
+On a paired installation the local PUT returns 409. Deliver signed settings at `/api/rer/business-settings` first. Match issuer, origin, installation and Business as described in [paired reads](read-authority.md). The authorised sender posts `{"policy":"<original compact JWS>"}` to `/api/rer/agent-policy` with the signed revision and original document inside that envelope. On success compare `Rer-Adopted-Policy-Sha256` and the owner's `GET /agents/api/policy/head` field `head.policy_sha256` with SHA-256 of the entire original compact string. A body over 3 MiB gets HTTP 413 before it is parsed. The canonical document digest serves a separate purpose. A delegated agent cannot use an MCP bearer to change policy.
 
 | Input for either amount | Expected on both paths |
 | --- | --- |

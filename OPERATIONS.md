@@ -118,11 +118,30 @@ Afterwards check as in step 8 of [Update](#update), and tell the owner what was 
 
 ### The hourly job
 
-Trivet has one job of its own, at minute 23 of every hour. It deletes the stored answers of agent calls that are older than 30 days. It sends nothing, buys nothing and reports nothing, and every agent call does the same work first. If it has not run for days, nothing is lost and nothing has to be caught up. A local installation runs it only while Trivet is running. The log then has a line `Running the scheduled trigger locally: 23 * * * *` at the start and one with `"event":"scheduled"` for each run. If the first line is missing, `crons` in both `wrangler.jsonc` and `deploy.json` must hold `23 * * * *`. Correct them, then stop and start Trivet, or deploy it again if it is hosted.
+Trivet has one job of its own, at minute 23 of every hour. It deletes the stored answers of agent calls that are older than 30 days and, since 0.1.34, the sign-in counters whose time is over. It sends nothing, buys nothing and reports nothing. Every agent call also removes old answers first. The counters wait for the next run. If it has not run for days, nothing is lost and nothing has to be caught up. A local installation runs it only while Trivet is running. The log then has a line `Running the scheduled trigger locally: 23 * * * *` at the start and one with `"event":"scheduled"` for each run. If the first line is missing, `crons` in both `wrangler.jsonc` and `deploy.json` must hold `23 * * * *`. Correct them, then stop and start Trivet, or deploy it again if it is hosted.
 
 ## What single releases need
 
 Read the ones after the version you have, up to the one you take. A release that is not listed needs nothing but the steps above.
+
+### Trivet 0.1.34
+
+No migration, new setting, new binding or new scope. The store stays at 0031 and rer stays at 0.2.273. Agents get two new tools, `trivet.person.find` and `trivet.person.delete`, for a [customer who asks to see or delete their data](docs/delete-a-person.md). Deleting is in the destructive class, so check what your policy does with that class before an agent uses it.
+
+Before the update:
+
+1. Make a new backup with all steps of [Back up](#back-up), even if you have one. An archive alone, without the settings and the program, does not bring Trivet back when the computer is lost. If an earlier update was ever cut off half way, also [look for lost records](#look-for-lost-records) with the newest backup from before it. The script comes with this release: `git show NEW:scripts/compare-copies.mjs > exports/compare-copies.mjs`.
+2. Open **Agents** and answer every waiting request to save a budget, record a decision, import past months or undo an import, and to decide on a campaign. 0.1.33 shows only a part of what such a yes saves. If the page does not tell you enough, reject the request and have the agent ask again after the update. A request of these kinds that still waits after the update may answer `approval_evidence_changed`. Nothing runs, and the agent has to ask again with a new `idempotency_key`. A waiting campaign purchase or change keeps waiting. Do this before any **Pause agents**, because Pause closes every waiting request.
+
+After the update:
+
+1. Reload open pages. The page of a new budget request lists its rationale, its revisit date and any money outside Trivet.
+2. If you use your own ad broker (`TRIVET_AD_NETWORK=http`) and **Campaigns** ever showed the connection token in a network note, [replace the network token](docs/campaigns.md#replace-the-network-token) and have the broker end the old one. The update does not remove a note that is already saved, so the old token stays readable there until the broker reports a newer version of that campaign.
+3. If a campaign at your own broker has a carriage return in its name, its spend was missing from the `historyCsv` of a spend read. Read that month again and record a new decision that replaces the old one. The update changes no saved decision.
+4. A company that wants a person's yes before ads start holds `money` or `external` in its policy, not only `live`. A launch is classed `money` and `external`. Keep `live` held as well, because `resume` is classed `live` alone.
+5. After you delete a customer, save the `deletions` list, make a new backup and delete the older ones you no longer need. An older one still holds the customer.
+
+Undo: 0.1.33 has the same tables, and both versions read each other's records. First answer the waiting requests of the kinds above on 0.1.34, because 0.1.33 closes them in the same way. Requests that nobody answered meanwhile are good again when 0.1.34 returns. Keep the hourly job, the new broker token and `exports/deletions.json`. A deleted customer stays deleted, but 0.1.33 cannot delete anyone, so do not restore an older backup or import an old export there. 0.1.33 can save a network note with the token again. It can also refuse to change or resume a campaign whose note 0.1.34 withheld, with `campaign_unconfirmed`, until the broker reports a newer version of that campaign. Pause and stop work. For a restore, use the steps and the script of 0.1.34.
 
 ### Trivet 0.1.33
 

@@ -154,7 +154,7 @@ Use a unique `idempotency_key` for each independently authorised new `trivet.cam
 - Money is in integer millionths of `currency`. `capMicros` is the campaign's **hard lifetime cap**. Trivet sends it to the network as the lifetime budget, and the network stops delivery once the campaign has spent it. `dailyBudgetMicros` cannot exceed it.
 - `key` becomes `utm_campaign`. Trivet sets `utm_source` (the network's source name), `utm_medium=paid` and `utm_campaign` on the destination. A visit from the ad carries the same keys the spend rows use.
 - `launch: true` requests active delivery. Otherwise the request specifies paused. Verify actual delivery independently.
-- The call is classed `money`, measured as the cap in minor units, with the network as a known counterparty. It is also classed `external` because the ad is public. An `approval_required` answer with a link identifies a pending request. Final approval can start the action immediately. Without a link, current rules can be blocking collection of an earlier result.
+- The call is classed `money`, measured as the cap in minor units, with the network as a known counterparty. It is also classed `external` because the ad is public. A launch is not classed `live`, so a company that wants a person's yes before ads start holds `money` or `external`, and `live` as well for `resume`. An `approval_required` answer with a link identifies a pending request. Final approval can start the action immediately. Without a link, current rules can be blocking collection of an earlier result.
 - A tool result has `state`. `applied` describes the recorded answer. Read again for current broker state. `unknown` means the network gave no usable answer. Read the campaign before changing anything. The network's own refusal comes back as `network_refused`, with a machine `network_code` and recognised campaign `field` when safe to display.
 
 ### Inspect a purchase or change
@@ -411,7 +411,7 @@ An HTTP network or broker answers JSON under its base URL. Every request carries
 | `GET /spend` | `campaigns` (comma-separated ids), `from`, `to` | `{asOf, finalThrough, days:[{campaign, day, spendMicros, impressions, clicks, conversions}]}` |
 
 - `spec` is `{name, currency, dailyBudgetMicros, capMicros, startDate, endDate, audience, creative}`, as in the create call. The destination is already tagged.
-- `campaign` is the spec plus `id`, `status` (`active`, `paused`, `stopped`, `in_review` or `rejected`), `review` (a note or null), `version` and `spentMicros`.
+- `campaign` is the spec plus `id`, `status` (`active`, `paused`, `stopped`, `in_review` or `rejected`), `review` (a note or null), `version` and `spentMicros`. Keep connection details out of every field. A note on a write answer that repeats the token is saved as withheld, and the write still counts.
 - For managed changes use a monotonically increasing, per-campaign `version` encoded as a canonical unsigned decimal string (for example `"9"` then `"10"`). Increment it on changes to settings, status, review or a downward spend correction. Spend can accumulate at the same version. Trivet compares counters exactly, even beyond JavaScript safe integers. Different opaque or mixed-format versions have no provable order. Reconcile with the broker before relying on such a connection.
 - The network must:
   - answer a repeated `requestId` with the result it already made, never a second campaign or change;
