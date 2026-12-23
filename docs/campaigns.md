@@ -236,7 +236,7 @@ A closed purchase no longer counts in `commitments` or `outsideTrivet`. Both nam
 
 Trivet goes on looking every hour. If the purchase turns up, its cap counts again in the same moment. The owner reads it at the top of **Campaigns** for 30 days and gets one mail if mail is set up. The agent reads `foundAgain`, also for 30 days in the list, and must tell the owner at once, because the ad can be running. Use `op: "stop"` if nobody wants it. An answer that names a campaign but does not match the purchase, or that Trivet cannot use, also makes it count again. Trivet cannot stop such a campaign, so the owner stops it at the network itself.
 
-A purchase of a network connection that was replaced can't be looked for, so it can't be closed. Its cap stays counted. The [played purchase](../tests/lost-purchase.test.mjs) shows each step.
+A purchase of a network connection at another host can't be looked for, so it can't be closed. Its cap stays counted. Trivet cannot tell two ad accounts behind the same host apart. Close nothing while the token belongs to another account than the purchase, because that account knows nothing of it. The [played purchase](../tests/lost-purchase.test.mjs) shows each step.
 
 ### Reverse and return with v0.1.20
 
