@@ -86,7 +86,7 @@ Going back changes the program and keeps the records. Do not restore the backup 
 1. Read what the newer release says about undo under [What single releases need](#what-single-releases-need). Do not answer waiting requests on the old version.
 2. Stop Trivet and save the records again: `pnpm exec rer export --output exports/NAME-2.rer`.
 3. `git switch --detach OLD`, then `pnpm install --frozen-lockfile`.
-4. If the newer release added tables, copy its new files in `migrations/core` unchanged into the old checkout: `git checkout NEW -- migrations/core`. Without them the old version refuses to start.
+4. If the newer release added tables, copy its new files in `migrations/core` unchanged into the old checkout: `git checkout NEW -- migrations/core`. Without them the old version can refuse to start or to save the records.
 5. `pnpm exec rer setup --non-interactive --port PORT`, then `pnpm exec rer preview --detach`, then the check in step 8 of [Update](#update).
 
 To take the newer version again: `git switch BRANCH`, the branch you updated (`company` above), and steps 5 to 8 of [Update](#update).
@@ -126,11 +126,29 @@ Read the ones after the version you have, up to the one you take. A release that
 
 ### Trivet 0.1.37
 
-Migration `0033_orders.sql` adds the table of paid orders. Without it, `trivet.results.read` and `POST /api/orders` fail and everything else keeps working. Six new settings are optional: `TRIVET_ORDERS_KEY`, `TRIVET_VISITS_URL`, `TRIVET_VISITS_KEY`, `TRIVET_VISITS_SITE`, `TRIVET_VISITS_GOAL` and `TRIVET_TIME_ZONE`. [Results](docs/results.md#connect-it-once) says what each holds. With none set, the door answers `503 orders_not_connected` and the line shows what is unknown.
+Three migrations. `0035_lost_purchases.sql` adds the table of lookups for purchases without an answer. Without it no campaign can be read or bought. `0033_orders.sql` adds the table of paid orders. Without it, `trivet.results.read` and `POST /api/orders` fail. `0034_business_open.sql` adds a table of short-lived marks. With it, an owner who opens Trivet from the Business shows that they are there. The steps of [Update](#update) add all three. rer goes to 0.2.281. The copies of Agent Door, sign-in, first owner and demo label are those of Base `rer-v0.2.281`, commit `7b5c051624c58c85f62ae015b589529afaac9a42`. No new scope. `trivet.results.read` is a new tool under `campaigns:read`.
 
-A backup holds the orders. After a [restore](#restore), have each payment tool send again what it sent since the backup. An order that is already there counts once.
+Six new settings are optional: `TRIVET_ORDERS_KEY`, `TRIVET_VISITS_URL`, `TRIVET_VISITS_KEY`, `TRIVET_VISITS_SITE`, `TRIVET_VISITS_GOAL` and `TRIVET_TIME_ZONE`. [Results](docs/results.md#connect-it-once) says what each holds. With none set, the door answers `503 orders_not_connected` and the line shows what is unknown.
 
-Undo: 0.1.36 needs the added file, as in [Go back](#go-back). Never remove 0033 or its table. Payment tools then get 404 from `/api/orders` and retry for as long as they are set to. After the return, have them send again what they gave up on.
+After the update:
+
+1. Reload open pages. Business grants, installer keys, people and waiting requests go on as before.
+2. The owner can let the agent on their own computer in at `/agents/keys`. See [Connect your agent](docs/connect-agent.md#make-a-key-for-your-own-agent).
+3. If Trivet is linked to a Business, everyone who was signed in before the update signs in once more before the next yes: the owner by opening Trivet from the Business, anyone by a link by mail. An older session can read, but a yes answers `person_proof_required`.
+4. If your policy holds reports for a yes, have the agent collect approved reports before the update, or ask again after it. `trivet.campaign.read` and `trivet.campaign.google_inventory` now name every row, so an answer approved on 0.1.36 ends with `approval_evidence_changed`. The same holds after going back. From then on these two and `trivet.results.read` are read again with their present figures, and refuse in the same way if a row was added or is gone since the yes.
+5. Look at **Campaigns** for purchases without an answer. From the first empty lookup on, each can be [closed as lost](docs/campaigns.md#close-a-purchase-that-was-lost) after a day.
+
+A backup holds the orders and what was closed as lost. After a [restore](#restore), have each payment tool send again what it sent since the backup. An order that is already there counts once. Keys from `/agents/keys` are not in the archive, so the owner makes new ones.
+
+Undo: answer waiting ad requests, then follow [Go back](#go-back) with the three added files. Never remove them or their tables. `rer deploy --put-back` does not cross this release. 0.1.36 starts without the files, but `rer export` then refuses with `migration_ledger:unknown`. On 0.1.36:
+
+- Payment tools get 404 from `/api/orders`, and `trivet.results.read` is gone. The recorded orders stay. After the return, have the tools send again what they gave up on.
+- `/agents/keys` answers 404 and every key made there gets 401. So give an agent that has to go on an [installer key](docs/connect-agent.md#get-access-with-an-installer-key) first. The keys work again after the return, until their day. To end one for good, stop it before you go back.
+- A purchase, a higher cap or a later end date that was asked for on 0.1.37 closes as `approval_evidence_changed` on a yes. Nothing is bought, and the agent asks again.
+- A purchase closed as lost counts its full cap again, and nobody can close one. Nothing looks for it by the hour, but a read of its `id` does. The closing is kept for the return.
+- People, Business grants, other waiting requests and `trivet.person.delete` work as before. Requests that nobody answered meanwhile are good again when 0.1.37 returns.
+
+For the [rehearsal](tests/release-36-return.mjs), keep the built `dist/server` of 0.1.36 outside the checkout, build this version and run `TRIVET_PARENT_36=/path/to/server node --experimental-strip-types --test tests/release-36-return.mjs`.
 
 ### Trivet 0.1.36
 
