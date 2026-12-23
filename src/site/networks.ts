@@ -19,9 +19,10 @@ export const networks = (repository:string) => `<section class="networks">
   <div class="people">
     <div><h3>What needs you</h3>
       <p>The ad account, its bills and any identity check stay between you and the network.</p>
-      <p>When an agent wants a new campaign or a higher cap, it waits for your yes, unless you change that rule. Restarting a paused ad within a cap you approved does not wait.</p></div>
+      <p>When an agent wants a new campaign or a higher cap, it waits for your yes, unless you change that rule. The page for that yes says whether the ads will run, their dates and the most they can cost. Restarting a paused ad within a cap you approved does not wait.</p>
+      <p>If the broker’s answer to a purchase gets lost, Trivet says so and looks for it every hour. After a day without a trace you can close it as lost. Trivet keeps looking.</p></div>
     <div><h3>An AI agent is optional</h3>
       <p>Everything in the November example you can do by hand. Trivet has no AI of its own.</p>
-      <p>If you already use an agent such as Claude Code or Codex, you can make it a key in Trivet and stop it at any time. Trivet lists what agents did and what it refused, and one button pauses them all. Your agent can compare a month and draft budgets. Saving months for you, or bringing in up to two years of past ones, needs a wider key made in the terminal. <a href="/docs/connect-agent">Connect your agent</a></p></div>
+      <p>If you already use an agent such as Claude Code or Codex, you can make it a key in Trivet and stop it at any time. Trivet lists what agents did and what it refused, and one button pauses them all. Your agent can compare a month and draft budgets. Saving months for you, or bringing in up to two years of past ones with about 40,000 sales rows in one go, needs a wider key made in the terminal. <a href="/docs/connect-agent">Connect your agent</a></p></div>
   </div>
 </section>`

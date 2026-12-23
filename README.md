@@ -1,6 +1,6 @@
 # Trivet · Paid advertising
 
-**Which campaign earned another dollar?** Compare a closed month of Google Ads or Meta Ads spend to qualified leads and net receipts. See what you can trace, what you cannot attribute and what evidence could change your decision. When the owner connects an ad network, an agent can buy, change and stop campaigns within a hard cap, and read their spend by source and campaign.
+**Which campaign earned another dollar?** Compare a closed month of Google Ads or Meta Ads spend to qualified leads and net receipts. See what you can trace, what you cannot attribute and what evidence could change your decision. An agent can buy, change and stop campaigns within a hard cap, and read their spend by source and campaign, once the owner connects an ad broker that speaks [Trivet's interface](docs/campaigns.md#the-network-interface). None comes with Trivet, and it cannot buy at Google, Meta or Microsoft directly.
 
 ## Start a private installation
 
