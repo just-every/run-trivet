@@ -247,6 +247,9 @@ test('an agent buys, changes, reads back and stops paid campaigns under the owne
       assert.equal(waiting.code,'approval_required',JSON.stringify(waiting))
       const {approval} = await (await owner('/agents/api/approvals/'+waiting.approval.id)).json()
       assert.ok(approval.summary.items.includes(`This campaign ended on ${ended}. The later end date makes its ads run again.`),JSON.stringify(approval.summary))
+      const shown = approval.summary.items.join('\n')
+      assert.match(shown,/After a yes · its ads run again/)
+      assert.match(shown,/The ads can spend what is left of the hard lifetime cap of [A-Z]{3} [\d.]+/)
       return approval
     }
     const again = {...later(over.id),revision:2}, approval = await page(again,day(-1))
