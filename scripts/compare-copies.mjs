@@ -1,7 +1,7 @@
 // Compares every record of two saved copies of an installation: `.rer` archives or `.sql` exports of D1.
 // Prints table names, counts and who must be invited again, never another record. Exits 1 when a record of the first
 // file is missing from the second or changed there. `--missing FILE` writes those records of Trivet's own tables as SQL that adds them again.
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 
 const usage = message => { console.error(message); process.exit(2) }
@@ -9,6 +9,7 @@ const args = process.argv.slice(2), at = args.indexOf('--missing')
 const out = at < 0 ? null : args.splice(at, 2)[1]
 if (args.length !== 2 || at >= 0 && !out)
   usage('Usage: node scripts/compare-copies.mjs FIRST SECOND [--missing FILE.sql]   (two .rer archives or two .sql exports)')
+if (out && existsSync(out)) usage(`${out} already exists. Give --missing the name of a new file.`)
 if (args[0].endsWith('.sql') !== args[1].endsWith('.sql')) usage('Compare two .rer archives or two .sql exports, not one of each.')
 
 const canonical = value => JSON.stringify(value, (_, v) => v && typeof v === 'object' && !Array.isArray(v)
@@ -82,7 +83,7 @@ console.log(total.missing || total.changed || total.added
   ? `Of ${total.records} records, ${total.missing} are missing from the second file and ${total.changed} are changed there. ${total.added} are only there.`
   : `Every one of ${total.records} records is in the second file, unchanged, and nothing else is.`)
 if (out) {
-  writeFileSync(out, again.join('\n') + '\n', { mode: 0o600 })
+  writeFileSync(out, again.join('\n') + '\n', { mode: 0o600, flag: 'wx' })
   console.log(`${again.length} missing records written to ${out}.`)
 }
 process.exitCode = total.missing || total.changed ? 1 : 0
