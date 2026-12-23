@@ -63,7 +63,19 @@ mark{color:var(--ink);background:#e3a62b;font:800 18px/1.35 Figtree,sans-serif;b
 .call mark{right:100%;bottom:30px;white-space:nowrap;clip-path:polygon(0 0,100% 0,100% 100%,0 100%,6% 50%);padding-left:30px}
 .signature span[aria-hidden]{display:block;font:42px/1 Caveat,cursive;transform:rotate(-4deg);margin-bottom:8px}
 .call:after{content:"";position:absolute;width:92px;aspect-ratio:1;border-radius:50%;background:#e8592c url('/paper/paper.png') center/180%;background-blend-mode:multiply;bottom:-46px;left:50%;transform:translateX(-50%);box-shadow:inset 2px 2px 3px #ffac6b99,0 6px 7px #00282a66}
-.install{display:grid;grid-template-columns:1fr min(64vw,946px);gap:42px;align-items:center;margin:218px 0 154px}
+.networks{margin-top:190px}
+.networks>h2+p{max-width:42em}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:22px;margin-top:40px}
+.network{background:var(--paper);background-size:160% auto;color:var(--ink);padding:28px 22px 30px;box-shadow:0 6px 18px #00282a66;font:15px/1.52 Plex,monospace}
+.network:nth-child(odd){transform:rotate(-.7deg)}
+.network:nth-child(even){transform:rotate(.6deg)}
+.network p{margin-top:18px;padding-top:16px;border-top:2px dashed #70291599;font:500 16px/1.42 Figtree,sans-serif}
+.people{display:grid;grid-template-columns:1fr 1fr;gap:42px;margin-top:54px}
+.people h3{font-size:26px;font-weight:800;text-transform:none;letter-spacing:-.02em;line-height:1.15;margin-bottom:12px}
+.network a,.people a,.install p a{color:inherit;font-weight:700;text-underline-offset:4px}
+.network :focus-visible{outline-color:var(--ink)}
+.install{display:grid;grid-template-columns:1fr min(64vw,946px);gap:42px;align-items:center;margin:170px 0 154px}
+.tape+p{margin-top:20px}
 .tape{position:relative;display:flex;align-items:center;min-width:0;color:var(--ink);gap:14px;padding:24px 0 24px 26px}
 .tape:before{content:"";position:absolute;inset:0 16px 0 0;z-index:-1;background:var(--paper);clip-path:polygon(0 0,18% 1%,33% 0,67% 1%,100% 0,99.7% 20%,100% 60%,99% 100%,84% 99%,43% 100%,7% 98%,0 100%,1% 77%,.3% 62%,.7% 50%,0 24%,.5% 10%)}
 .tape code{font:16px/2 Plex,monospace;white-space:nowrap;overflow-x:auto;flex:1}
@@ -75,7 +87,8 @@ mark{color:var(--ink);background:#e3a62b;font:800 18px/1.35 Figtree,sans-serif;b
 .coin figcaption{top:92.5%;left:49%;font-size:max(13px,3.23cqw);font-weight:700}
 .closing .actions{justify-content:center}
 @media(max-width:1180px){
- .install{display:block;margin:162px 0 96px}
+ .cards{grid-template-columns:1fr 1fr}
+ .install{display:block;margin:130px 0 96px}
  .tape{margin-top:32px;max-width:960px}
  .stage li{font-size:14px}
  .side h2{font-size:3.8vw}
@@ -122,8 +135,12 @@ mark{color:var(--ink);background:#e3a62b;font:800 18px/1.35 Figtree,sans-serif;b
  .call mark{position:relative;display:inline-block;bottom:auto;right:auto;margin:28px 0 0 -16px}
  .call .stamp{font-size:15px}
  .signature{margin-bottom:32px}
- .install,.closing{max-width:560px;margin-inline:auto;text-align:center;font-size:17px}
- .install{margin-top:142px}
+ .networks,.install,.closing{max-width:560px;margin-inline:auto;text-align:center;font-size:17px}
+ .networks{margin-top:130px}
+ .networks h2{font-size:36px}
+ .cards,.people{grid-template-columns:1fr}
+ .cards{text-align:left}
+ .install{margin-top:110px}
  .tape{padding-left:12px}
  .closing h2{font-size:34px}
  .closing .alternative{font-size:16px}
