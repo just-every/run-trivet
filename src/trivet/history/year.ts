@@ -55,18 +55,26 @@ function controls(csv: string, account: string, currency: string, running: strin
   return totals
 }
 
+/** How a campaign file says which month a row belongs to. read gives nothing for a row that names no month or two. */
+export function rowMonth(names: string[], running: string) {
+  const starts = names.indexOf('reporting starts'), ends = names.indexOf('reporting ends'), reported = starts >= 0 && ends >= 0
+  const dates = names.flatMap((name,i) => ['day','date','month'].includes(name) ? [i] : [])
+  return {dated:dates.length > 0 || reported,reported,read(cells: string[]) {
+    const named = dates.map(index => monthOf(cells[index]))
+    const found = new Set(named.some(Boolean) || !reported ? named : [span(cells[starts]?.trim() ?? '',cells[ends]?.trim() ?? '',running).slice(0,7)])
+    return found.size === 1 ? [...found][0] : ''
+  }}
+}
+
 function historyMonths(csv: string, running: string) {
   const table = fromSource('historyCsv',() => parseCsv(csv))
   const start = headings(table,'campaign id'), headers = table[start] ?? []
-  const {names} = columnNames(headers), starts = names.indexOf('reporting starts'), ends = names.indexOf('reporting ends'), reported = starts >= 0 && ends >= 0
-  const dates = names.flatMap((name,i) => ['day','date','month'].includes(name) ? [i] : [])
-  if (!dates.length && !reported) throw refuse('historyCsv','Supply a Month or Day column, or Reporting starts and Reporting ends, so that each row can be put in its month.')
+  const {names} = columnNames(headers), {dated,reported,read} = rowMonth(names,running)
+  if (!dated) throw refuse('historyCsv','Supply a Month or Day column, or Reporting starts and Reporting ends, so that each row can be put in its month.')
   const months = new Map<string,string[][]>(), unread: number[] = [], campaign = names.indexOf('campaign id')
   for (const [i,cells] of table.slice(start+1).entries()) {
-    const named = dates.map(index => monthOf(cells[index]))
-    const found = new Set(named.some(Boolean) || !reported ? named : [span(cells[starts]?.trim() ?? '',cells[ends]?.trim() ?? '',running).slice(0,7)])
-    const [month] = found, id = unknown(cells[campaign]?.trim() ?? '')
-    if (found.size === 1 && month) put(months,month,cells)
+    const month = read(cells), id = unknown(cells[campaign]?.trim() ?? '')
+    if (month) put(months,month,cells)
     // The totals of the whole file belong to no month. The account report is the control. A row with a campaign ID is never one.
     else if (id ? !totalLabel(id) : !/^(total|filtered total)/i.test(cells[0]?.trim() ?? '')) unread.push(start+i+2)
   }

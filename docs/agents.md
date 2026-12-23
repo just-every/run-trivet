@@ -29,7 +29,7 @@ A proposed limit on **new** spend can be zero while past spend and ad use remain
 1. Preview with `trivet.operations.plan` under `planning:read`. Pass `job` equal to `budget` and stringify the [proposal document](budget.md#private-proposals) into `input`. Check `output.ok`. A preview does not save anything.
 2. Call `trivet.budget.save` with `budgets:write`, the checked `proposal` object and a unique `idempotency_key`. Keep the returned ID and private URL. No import, provider account, measured spend or closed month is needed.
 3. With `budgets:read`, pass that `id` to `trivet.budget.read` or read `trivet://budget/{id}`. Check the month, amount, currency if supplied, rationale and revisit date against the original. Owners and administrators can open **Budget drafts** at `/app`.
-4. To change the same month's proposal, send the complete replacement with `previousId` equal to the latest saved ID and a fresh key. A stale predecessor returns `revision_conflict`. Reconcile the newer revision before editing. The original ID always reads the original version.
+4. To change the same month's proposal, send the complete replacement with `previousId` equal to the latest saved ID and a fresh key. A stale predecessor returns `revision_conflict`. Reconcile the newer revision before editing. The original ID always reads the original version. An agent without the ID calls `trivet.budget.read` with no arguments for the latest version of each budget.
 
 After an uncertain save, read with `saveKey` equal to the original key under the same agent and sponsor. If committed, verify the saved contents. Otherwise preserve the key and arguments and investigate any unfinished call. Reusing a key with different arguments conflicts. A draft gives no permission to buy, launch or change advertising.
 
@@ -124,6 +124,8 @@ Call `trivet.decision.record` with the same fields, `decisions:write` and a uniq
 To move from an agency, a spreadsheet or another tool, follow [Move in](move-in.md). `trivet.history.preview` (`decisions:read`) checks up to 24 closed months in one call and `trivet.history.import` (`decisions:write`) saves them, or takes one import back with `undo`. Imported months keep their source and are never shown as Trivet's own reading. They do not count as decisions with a missing review. Their `status` is `imported`.
 
 To look something up, call `trivet.decision.list` with only `from` and `to`, such as `{"from":"2031-04","to":"2031-04"}` for the same month last year. It returns spend, qualified inquiries and money received per campaign for up to 24 months. `null` means no sales record names that campaign. `imports` gives the notes and the undated sales rows of each import behind these months. `otherReceived` is money in another currency. When `complete` is false, ask for fewer months.
+
+To hand the saved months, sales rows and decisions back as CSV files, call `trivet.history.export` with `from` and `to` (`decisions:read`). See [Take everything out again](move-in.md#take-everything-out-again).
 
 ### Find calls to revisit
 

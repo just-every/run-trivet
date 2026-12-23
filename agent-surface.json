@@ -59,6 +59,20 @@
       ]
     },
     {
+      "name": "trivet.history.export",
+      "scope": "decisions:read",
+      "readOnly": true,
+      "classes": [
+        "sensitive"
+      ],
+      "clauses": [
+        "ADS-HISTORY-001",
+        "ADS-EVIDENCE-001",
+        "ADS-DECISION-001",
+        "ADS-AGENT-001"
+      ]
+    },
+    {
       "name": "trivet.decision.list",
       "scope": "decisions:read",
       "readOnly": true,
@@ -341,6 +355,19 @@
     {
       "id": "look-back",
       "tool": "trivet.decision.list",
+      "args": {
+        "from": "2025-02",
+        "to": "2025-03"
+      },
+      "expect": [
+        {
+          "class": "sensitive"
+        }
+      ]
+    },
+    {
+      "id": "history-export",
+      "tool": "trivet.history.export",
       "args": {
         "from": "2025-02",
         "to": "2025-03"
