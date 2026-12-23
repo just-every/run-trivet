@@ -35,6 +35,7 @@ test('a lost purchase is closed after a day, looked for on, and counts again at 
   }
   const close = (id,key) => apply({op:'close',id,idempotency_key:key})
   const money = async () => { const {commitments:[row],outsideTrivet} = await read({}); return [row.openCapMicros,row.closedAsLost?.capMicros ?? 0,outsideTrivet.leftMicros ?? outsideTrivet.leftAtLeastMicros] }
+  const unconfirmed = async () => { const {commitments:[row]} = await read({}); return [row.unconfirmedPurchases,row.unconfirmedCapMicros] }
   const page = async (path = '/app?campaigns') => (await (await owner(path)).text()).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ')
   const press = (id,init = {}) => owner('/app?close='+id,{method:'POST',...init})
   const outside = {source:'Flyers',through:day(0),spentMicros:0,promisedMicros:0,limitMicros:usd(500)}
@@ -43,6 +44,7 @@ test('a lost purchase is closed after a day, looked for on, and counts again at 
 
   const a = await lose('first',100), b = await lose('second',40), c = await lose('third',20)
   assert.deepEqual(await money(),[usd(160),0,usd(340)])
+  assert.deepEqual(await unconfirmed(),[3,usd(160)])
   // Nothing is known before a lookup, and a lookup that fails says nothing.
   down = true
   assert.equal((await read({id:a})).lookups,undefined)
@@ -73,6 +75,7 @@ test('a lost purchase is closed after a day, looked for on, and counts again at 
   await policy()
   assert.deepEqual([(await close(a,'close')).state,(await close(a,'close-twice')).state],['closed','closed'])
   assert.deepEqual(await money(),[usd(60),usd(100),usd(440)])
+  assert.deepEqual(await unconfirmed(),[2,usd(60)])
   // The cost stays unknown and nothing is bought again.
   const line = (await call('campaigns:read','results.read',{})).lines.find(row => row.campaign === 'first')
   assert.equal(line.spent,null)
@@ -91,7 +94,9 @@ test('a lost purchase is closed after a day, looked for on, and counts again at 
   assert.deepEqual([pressed.status,pressed.headers.get('location')],[303,`/app?campaigns=${b}#${b}`])
   assert.equal((await press(c)).status,303)
   assert.deepEqual(await money(),[0,usd(160),usd(500)])
+  assert.deepEqual(await unconfirmed(),[0,0])
   assert.match(await page(),/Closed as lost by .*Its cap is not counted and what it cost is unknown/)
+  assert.doesNotMatch(await page(),/may or may not have been bought/)
   await hour()
   assert.deepEqual([mails.length,writes.filter(path => path === '/campaigns').length],[0,3])
 
@@ -112,6 +117,8 @@ test('a lost purchase is closed after a day, looked for on, and counts again at 
   hidden.delete(c); odd.add(c)
   await hour()
   assert.deepEqual(await money(),[usd(160),0,usd(340)])
+  // The network named all three, so none of them may be missing.
+  assert.deepEqual(await unconfirmed(),[0,0])
   assert.equal(mails.length,3)
   assert.equal((await (await database()).prepare('SELECT count(*) AS n FROM trivet_lost_purchases WHERE told_at IS NULL').first()).n,0)
   assert.equal(writes.filter(path => path === '/campaigns').length,3)

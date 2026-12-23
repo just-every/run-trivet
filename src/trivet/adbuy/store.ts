@@ -82,8 +82,8 @@ export const allCampaigns = async (db: D1Database) =>
 /**
  * The most the campaigns bought here can cost in total, per currency. One that can still spend counts its whole
  * cap, the highest of the saved, requested and network figures. One the network has ended counts what it had
- * spent when last read, which a late charge can still raise. A purchase the network never answered counts as open,
- * and is also named on its own, because it may not exist.
+ * spent when last read, which a late charge can still raise. A purchase the network never named counts as open,
+ * and is also named on its own, because it may not exist. Once it is closed as lost it leaves both figures.
  */
 export interface Commitment {
   currency: string; openCampaigns: number; openCapMicros: number
@@ -111,7 +111,7 @@ export function commitments(campaigns: Campaign[]) {
     } else {
       total.openCampaigns++
       total.openCapMicros += highestCap(c)
-      if (!o) {
+      if (!o && !c.search?.found) {
         total.unconfirmedPurchases++
         total.unconfirmedCapMicros += highestCap(c)
       }

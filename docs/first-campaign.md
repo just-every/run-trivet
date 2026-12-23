@@ -30,7 +30,7 @@ Send the whole ad with `launch: true`, so that the owner's one yes covers buying
 - `startDate` cannot be changed later. A yes can take days, so leave room.
 - `approval_required` is the normal answer. Give the owner its link, the limit, the dates and the words of the ad. Nothing has been bought yet.
 - After the yes, send the same call with the same key. It returns the campaign and its `id`, and buys nothing twice.
-- `state: "unknown"` means that the network did not answer in time. Read the `id` until it is settled, and do not buy again. Only when the network itself confirms that the order never arrived and will not be carried out later is a new request with a new `idempotency_key` and a new `key` right. It needs its own yes. The lost one stays listed as unconfirmed and `commitments` and `outsideTrivet` go on counting its cap, so say so with every figure for what is left.
+- `state: "unknown"` means that the network did not answer in time. Read the `id` until it is settled, and do not buy again. It stays listed as unconfirmed and `commitments` and `outsideTrivet` count its cap, so say so with every figure for what is left. After a day of lookups that found nothing it can be closed as lost: you send `{"op":"close","id":"<id>","idempotency_key":"…"}`, or the owner presses **Close as lost** on **Campaigns**. Then its cap no longer counts. Closing proves nothing about the network: only when the network itself confirms that the order never arrived and will not be carried out later is a new request with a new `idempotency_key` and a new `key` right. It needs its own yes.
 - Any change to a campaign, a lower cap too, ends a request that still waits for that campaign. Send the request again with the new `revision`, and tell the owner which page counts.
 
 ## 3. See that it really runs
@@ -71,7 +71,7 @@ Read the days so far and add the company's own sign-ups, one row each, paid or n
 | Paid, then refunded | `refunded` | Minus the costs already paid, or `0` |
 | Left without paying | `lost` | Leave out |
 
-A job that is sold once counts with its [value less its own costs](campaigns.md#carry-outcomes-from-a-crm). That is a plan until the job is done and paid, so say so. If the order is cancelled, send it as `refunded`.
+A job that is sold once counts with its value less its own costs. That is a plan until the job is done and paid, so say so. If the order is cancelled, send it as `refunded`.
 
 Set `through` to the last day the sign-up list is known to be complete for. Ask the owner if it is not clear: a list that stops early looks like an ad that stopped working.
 

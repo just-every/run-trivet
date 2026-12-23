@@ -65,7 +65,7 @@ function lostText(c: Campaign, now: number) {
   if (c.networkId || c.pending !== 'create') return ''
   if (search?.found) return '<p>The network named a campaign for this purchase that does not match it. Ask the broker about it. Its cap counts in full.</p>'
   const from = closeFrom(c), ready = from !== null && Date.parse(from) <= now
-  return `<p>The answer to this purchase was lost, so its cap counts in full. ${search ? `The network has not known it since ${when(search.first)}. Looked ${count(search.lookups,'time','times')}, last ${when(search.last)}.`
+  return `<p>The network did not confirm the purchase, so it may or may not have been bought. Its cap counts in full. Do not buy it again before this is settled. ${search ? `The network has not known it since ${when(search.first)}. Looked ${count(search.lookups,'time','times')}, last ${when(search.last)}.`
     : 'Trivet looks for it every hour.'}${ready ? '' : from ? ` It can be closed as lost from ${when(from)}.` : ' It can be closed as lost after a day of lookups that found nothing.'}</p>${
     ready ? `<form method="post" action="/app?close=${escape(c.id)}"><button>Close as lost</button> <small>Trivet looks once more first and goes on looking. Its cap no longer counts. Nothing is bought again.</small></form>` : ''}`
 }
@@ -75,9 +75,8 @@ function section(c: Campaign, decisions: CampaignDecision[], tags: CampaignTag[]
   const pending = [...new Set([c.pending,o?.pendingChange && 'change'])].filter(op => typeof op === 'string')
   const asked = o?.pendingChange?.set.capMicros, cap = (micros: number) => money(micros,c.spec.currency)
   const tagged = tags.filter(tag => tag.source === c.source && tag.campaign === c.key)
-  // Without an answer nobody here knows whether money was committed. The owner needs that said, and what happens next.
-  const unsettled = (op: string) => !o && op === 'create' ? ' · The network did not confirm the purchase, so it may or may not have been bought. Your agent has to check this there before anyone buys it again'
-    : ` · A ${escape(op)} is not confirmed yet`
+  // A purchase without an answer has its own lines below.
+  const unsettled = (op: string) => !c.networkId && op === 'create' ? '' : ` · A ${escape(op)} is not confirmed yet`
   return `<section class="campaign" id="${escape(c.id)}">
     <h2>${escape(c.spec.name)}</h2>
     <p><strong>${!o ? 'Not confirmed by the network' : o.status === 'active' && pastEnd(c) ? 'Ended '+escape(o.endDate) : o.status === 'in_review' && !o.review ? 'The network is still checking the ad, so it does not run yet' : delivery[o.status]}</strong>${pending.map(unsettled).join('')}${o?.uncertainty ? ' · The last network answer conflicts with an earlier one' : ''}
