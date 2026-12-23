@@ -75,6 +75,22 @@ test('undated legacy rows keep the selected month and ambiguous action cost is s
   assert.ok(daily.findings.some(finding => finding.includes('ambiguous cost')))
 })
 
+test('words inside a cell never decide whether spend is complete', () => {
+  for (const cost of ['not-a-number', '9999 after the as-of date', 'customer differs']) {
+    const {incompleteSpend, spend} = reconcileHistory(input, rows(`
+      Campaign ID|Campaign|Cost|Clicks|Impressions|Conversions
+      7|Garden|10|20|100|1
+      8|Hedges|${cost}|20|100|1
+    `))
+    assert.deepEqual([spend, incompleteSpend], [10_000_000, true], cost)
+  }
+  const named = reconcileHistory(input, rows(`
+    Campaign ID|Campaign|Cost|Clicks|Impressions|Conversions|Ad group
+    7|Garden|10|20|100|1|unambiguous offers
+  `))
+  assert.deepEqual([named.spend, named.incompleteSpend], [10_000_000, false])
+})
+
 test('a total row is never spend or a broken row, whichever column carries its label', () => {
   for (const first of ['Day', 'Month', 'Customer ID', 'Currency code', 'Campaign status']) {
     const dated = first === 'Day' || first === 'Month' ? '' : '|Month'

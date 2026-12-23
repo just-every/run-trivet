@@ -1,5 +1,5 @@
 import { costNumber, metricNames } from './rows.ts'
-import type { Metrics, SourceRow } from './rows.ts'
+import type { Gap, Metrics, SourceRow } from './rows.ts'
 
 type Metric = typeof metricNames[number]
 
@@ -59,7 +59,7 @@ export function newer(a: SourceRow, b: SourceRow): number {
   return a.extracted.localeCompare(b.extracted) || a.row - b.row
 }
 
-export function revisions(rows: SourceRow[], headers: string[], findings: string[]): ActiveRow[] {
+export function revisions(rows: SourceRow[], headers: string[], findings: string[], gap: Gap): ActiveRow[] {
   const identities = new Map<string, Set<string>>()
   const dimensions = [
     ['group', 'groupName'], ['actionId', 'action'],
@@ -87,7 +87,7 @@ export function revisions(rows: SourceRow[], headers: string[], findings: string
     })
     const [group, action] = keys
     if (group === null || action === null) {
-      findings.push(`Row ${row.row} has an ambiguous ad group or conversion action name and needs an ID.`)
+      gap(`Row ${row.row} has an ambiguous ad group or conversion action name and needs an ID.`)
       continue
     }
     resolved.push({ row, group, action })
@@ -100,7 +100,7 @@ export function revisions(rows: SourceRow[], headers: string[], findings: string
   for (const group of keys.values()) {
     const split = segmented.find(i => new Set(group.map(({ row }) => row.cells[i].trim())).size > 1)
     if (split !== undefined) {
-      findings.push(`Rows ${group.map(({ row }) => row.row).join(', ')} have ambiguous ${headers[split]} segments at the same history grain.`)
+      gap(`Rows ${group.map(({ row }) => row.row).join(', ')} have ambiguous ${headers[split]} segments at the same history grain.`)
       continue
     }
     group.sort((a, b) => newer(a.row, b.row))
@@ -120,7 +120,7 @@ export function revisions(rows: SourceRow[], headers: string[], findings: string
   return active
 }
 
-function groupMetrics(rows: SourceRow[], label: string, findings: string[]): Metrics {
+function groupMetrics(rows: SourceRow[], label: string, findings: string[], gap: Gap): Metrics {
   const base = rows.find(row => !row.action && !row.actionId)
   const actions = rows.filter(row => row.action || row.actionId)
   const value = (field: Metric): number | null => {
@@ -141,7 +141,7 @@ function groupMetrics(rows: SourceRow[], label: string, findings: string[]): Met
       return aggregate
     }
     if (values.size > 1) {
-      findings.push(`${label} has ambiguous ${field} on action rows (${[...values].join(', ')}).`)
+      gap(`${label} has ambiguous ${field} on action rows (${[...values].join(', ')}).`)
       return null
     }
     return [...values][0] ?? null
@@ -152,12 +152,12 @@ function groupMetrics(rows: SourceRow[], label: string, findings: string[]): Met
   }
 }
 
-export function rollup(rows: ActiveRow[], label: string, findings: string[]): Metrics & { costIncomplete: boolean } {
+export function rollup(rows: ActiveRow[], label: string, findings: string[], gap: Gap): Metrics & { costIncomplete: boolean } {
   const groups = grouped(rows, row => row.groupKey)
   const campaign = groups.get('')
-  const groupTotals = [...groups].flatMap(([id, group]) => id ? [groupMetrics(group, `${label} ad group ${id.slice(id.indexOf(':') + 1)}`, findings)] : [])
+  const groupTotals = [...groups].flatMap(([id, group]) => id ? [groupMetrics(group, `${label} ad group ${id.slice(id.indexOf(':') + 1)}`, findings, gap)] : [])
   const fallback = totals(groupTotals)
-  const base = campaign ? groupMetrics(campaign, label, findings) : null
+  const base = campaign ? groupMetrics(campaign, label, findings, gap) : null
   if (base && groupTotals.length) {
     for (const field of metricNames) {
       const a = base[field]

@@ -36,6 +36,11 @@ export interface SourceRow extends Metrics {
   total: string
 }
 
+/** Records a finding that leaves spend incomplete. Findings quote cells, so their wording never decides that. */
+export type Gap = (finding: string) => void
+/** The row belongs to another account or a later download, so leaving it out loses no spend here. */
+class Elsewhere extends Error {}
+
 export const metricNames = ['cost', 'clicks', 'impressions', 'conversions'] as const
 type Metric = typeof metricNames[number]
 
@@ -107,7 +112,7 @@ function metric(value: string, field: Metric): number | null {
   throw new Error(`out-of-range or inexact ${field} ${JSON.stringify(value)}`)
 }
 
-export function readRows(input: Period, table: string[][], findings: string[]): SourceRow[] {
+export function readRows(input: Period, table: string[][], findings: string[], gap: Gap): SourceRow[] {
   const start = headings(table, 'campaign id')
   const headers = table[start], body = table.slice(start + 1)
   if (!headers?.length) {
@@ -151,7 +156,7 @@ export function readRows(input: Period, table: string[][], findings: string[]): 
       const account = accountId(get('account') || input.account)
       const currency = (get('currency') || input.currency).toUpperCase()
       const timeZone = get('zone') || input.timeZone
-      if (account !== accountId(input.account)) throw new Error('customer differs from the selected account')
+      if (account !== accountId(input.account)) throw new Elsewhere('customer differs from the selected account')
       if (currency !== input.currency.toUpperCase()) throw new Error(`currency ${currency} differs from ${input.currency}`)
       if (timeZone !== input.timeZone) throw new Error(`time zone ${timeZone} differs from ${input.timeZone}`)
       const day = googleDate(get('day')) || null
@@ -175,7 +180,7 @@ export function readRows(input: Period, table: string[][], findings: string[]): 
       }
       const extracted = get('extracted') || input.extracted
       if (!date(extracted)) throw new Error('invalid extraction date')
-      if (extracted > input.asOf) throw new Error('extraction is after the as-of date')
+      if (extracted > input.asOf) throw new Elsewhere('extraction is after the as-of date')
       const name = cell('name')
       if (!id && !total) throw new Error('Campaign ID is missing')
       const group = get('group')
@@ -195,7 +200,9 @@ export function readRows(input: Period, table: string[][], findings: string[]): 
         cost, clicks, impressions, conversions,
       })
     } catch (error) {
-      findings.push(`Row ${row} was excluded (${(error as Error).message}).`)
+      const finding = `Row ${row} was excluded (${(error as Error).message}).`
+      if (error instanceof Elsewhere) findings.push(finding)
+      else gap(finding)
     }
   }
   return rows

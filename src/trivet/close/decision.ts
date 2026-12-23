@@ -20,7 +20,9 @@ export function decisionView(d:Decision,editing:boolean) {
   const rows = openRows(r)
   const count = new Set(rows.map(m=>m.row)).size
   const notes = new Set([...r.history.findings,...r.evidence.findings])
-  const reasons = r.reasons.filter(line=>!notes.has(line)&&!line.includes(' micros'))
+  // The figures above already show these. Match the whole opening, because other reasons carry campaign names.
+  const shown = /^(Spend without a matched qualified lead: -?\d|Provider spend control: \d|(Booked value|Net receipt) coverage in [A-Z]{3} micros: )/
+  const reasons = r.reasons.filter(line=>!notes.has(line)&&!shown.test(line))
   const {review} = r, undecided = !!r.imported && !review
   const cash = r.evidence.unresolved.map(v=>amount(v.currency)(v.totals.net)+' unresolved net').join(' · ')
   return `${count?`<div class="warning"><span>Step 3 has ${count} unmatched ${count===1?'row':'rows'}${cash?' · '+cash:''}.${editing?' You can save now and resolve later.':''}</span>

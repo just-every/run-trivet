@@ -34,9 +34,11 @@ export function reconcileHistory(input: Submission, table: string[][]): HistoryS
   const dates = calendar(input.month)
   if (!dates.length) throw new RangeError('History month must be YYYY-MM.')
   const findings: string[] = []
+  let unreadRows = false
+  const gap = (finding: string) => { findings.push(finding); unreadRows = true }
   const headers = table[headings(table, 'campaign id')] ?? []
-  const sourceRows = readRows(input, table, findings)
-  const active = revisions(sourceRows, headers, findings)
+  const sourceRows = readRows(input, table, findings, gap)
+  const active = revisions(sourceRows, headers, findings, gap)
   const campaigns: Spend[] = []
   const overlaps: Overlap[] = []
   const dailyCosts = new Map<string, (number | null)[]>()
@@ -46,7 +48,7 @@ export function reconcileHistory(input: Submission, table: string[][]): HistoryS
     const dailyDates = dates.filter(day => byDate.has(day))
     const missingDates = dates.filter(day => !byDate.has(day))
     const days = dailyDates.map(day => {
-      const metrics = rollup(byDate.get(day)!, `Campaign ${campaign} on ${day}`, findings)
+      const metrics = rollup(byDate.get(day)!, `Campaign ${campaign} on ${day}`, findings, gap)
       const costs = dailyCosts.get(day) ?? []
       costs.push(metrics.costIncomplete ? null : metrics.cost)
       dailyCosts.set(day, costs)
@@ -54,7 +56,7 @@ export function reconcileHistory(input: Submission, table: string[][]): HistoryS
     })
     const daily = totals(days)
     const monthlyRows = byDate.get('')
-    const monthly = monthlyRows && rollup(monthlyRows, `Campaign ${campaign} in ${input.month}`, findings)
+    const monthly = monthlyRows && rollup(monthlyRows, `Campaign ${campaign} in ${input.month}`, findings, gap)
     const dominated = monthly && metricNames.every(field => {
       const d = daily[field]
       const m = monthly[field]
@@ -93,9 +95,7 @@ export function reconcileHistory(input: Submission, table: string[][]): HistoryS
     })
   }
 
-  const incompleteSpend = incompleteSelectedCost || campaigns.some(campaign => campaign.cost === null) ||
-    findings.some(finding => /was excluded|ambiguous/.test(finding) &&
-      !/after the as-of date|customer differs|outside the selected month/.test(finding))
+  const incompleteSpend = incompleteSelectedCost || campaigns.some(campaign => campaign.cost === null) || unreadRows
   const close = reconcileCosts(BigInt(input.controlMicros), campaigns.map(campaign => BigInt(campaign.cost ?? 0)))
   const spend = costNumber(close.spend), variance = costNumber(close.variance)
   if (!campaigns.length) findings.push('No campaign performance rows were available.')
