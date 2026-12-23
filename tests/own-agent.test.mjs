@@ -123,15 +123,17 @@ test('an owner without a Business and without mail lets two agents in, says yes,
   assert.equal((await call(work,'campaign.read')).result.campaigns.length,1)
 
   // Pause holds the other one until the owner lets agents go on.
-  const pause = async words => {
+  const pause = async (words,then) => {
     await page.goto(origin+'/agents')
     const saved = page.waitForResponse(response => response.url().endsWith('/agents/api/pause'))
     await page.getByRole('button',{name:words}).click()
     assert.equal((await saved).status(),200)
+    // The page loads itself again after the press and then offers the opposite.
+    await page.getByRole('button',{name:then}).waitFor()
   }
-  await pause('Pause agents')
+  await pause('Pause agents','Resume agents')
   assert.equal((await call(work,'campaign.read')).code,'agents_paused')
-  await pause('Resume agents')
+  await pause('Resume agents','Pause agents')
   assert.equal((await call(work,'campaign.read')).result.campaigns.length,1)
 
   for (const token of ['rerk_'+randomBytes(32).toString('hex'),'rerk_made-up',work.slice(0,-1)])
