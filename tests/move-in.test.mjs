@@ -281,6 +281,32 @@ test('two years by day go in with one call, and files that are too large are ref
   assert.match(large.message,/^The three files hold 4,\d{3},\d{3} characters and one call carries 4,000,000\. Send the campaign report in two parts by month/)
 })
 
+// A joiner who runs their own Meta ads. Meta names these columns in its help pages and publishes no sample file.
+test('a Meta Ads Manager export goes in as downloaded, and a row that fits no month is refused',async t => {
+  setDay(today)
+  const worker = await campaignWorker(t,undefined,() => shift)
+  const id = '120210337745120417', other = '120208450017730551', head = 'Campaign name,Campaign delivery,Campaign ID,Results,Impressions,Link clicks,Amount spent (USD),Reporting starts,Reporting ends'
+  const history = [head,`"Tables, made to order",active,${id},4,5000,120,310.25,2032-02-01,2032-02-29`,`Showroom Saturdays,active,${other},200,9000,200,89.75,2032-02-01,2032-02-29`,
+    `"Tables, made to order",active,${id},,6000,130,320.00,2032-03-01,2032-03-31`,`"Tables, made to order",active,${id},1,2000,50,140.00,2032-04-01,2032-04-13`]
+  const args = {account:'act_1048837261940277',currency:'USD',timeZone:'America/Detroit',extracted:today,asOf:today,qualification:'Quote sent, v1',windowDays:90,source:'Meta Ads Manager',
+    accountCsv:'Account name,Account ID,Amount spent (USD),Reporting starts,Reporting ends\nTables,1048837261940277,400.00,2032-02-01,2032-02-29\nTables,1048837261940277,320.00,2032-03-01,2032-03-31\nTables,1048837261940277,140.00,2032-04-01,2032-04-13',
+    historyCsv:history.join('\n'),evidenceCsv:writeRows([evidenceHead,['C1','O1','O1-deposit','',id,'1048837261940277','2032-02-10','2032-02-12','2032-02-20','2032-02-21','1450','580','USD']])}
+  const preview = change => worker.call('decisions:read','history.preview',{...args,...change})
+  const good = await preview()
+  assert.deepEqual(good.months?.map(row => [row.month,row.spendMicros,row.differenceMicros,row.reportedConversions,row.qualifiedWithCampaign,row.received[0].withCampaignMicros]),
+    [['2032-02',usd(400),0,204,1,usd(580)],['2032-03',usd(320),0,null,0,0]],JSON.stringify(good))
+  assert.deepEqual(good.leftOut.months.map(row => [row.month,row.reason]),[['2032-04','month_not_over']])
+  const saved = await worker.call('decisions:write','history.import',{...args,idempotency_key:'meta'})
+  assert.equal(saved.saved,2)
+  const again = await worker.call('decisions:read','decision.list',{from:'2032-02',to:'2032-02'})
+  assert.deepEqual(again.months[0].campaigns.map(c => [c.campaign,c.clicks]),[[id,120],[other,200]])
+  // Two weeks in a closed month would replace each other. They are refused, as is money in another currency.
+  for (const [change,message] of [
+    [{historyCsv:[head,`Tables,active,${id},1,1,1,10,2032-02-01,2032-02-14`,`Tables,active,${id},1,1,1,10,2032-02-15,2032-02-29`].join('\n')},/^History rows 2, 3 have no readable Month or Day\. In Meta Ads Manager choose Breakdown, By time, Month or Day/],
+    [{accountCsv:args.accountCsv.replace('(USD)','(CAD)')},/^The account report is in another currency/],
+  ]) assert.match((await preview(change)).message,message)
+})
+
 test('an import waits for approval, stops with Pause and says what is wrong without quoting the files',async t => {
   setDay(today)
   const worker = await campaignWorker(t,undefined,() => shift)

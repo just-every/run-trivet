@@ -14,10 +14,10 @@ const files = {
   extracted:{...text,description:'The day the ad files were downloaded, YYYY-MM-DD. Months that were not over by then are left out and listed.'},
   asOf:{...text,description:'The day the sales records were taken, YYYY-MM-DD, on or after extracted.'},
   qualification:{...text,description:'What makes an inquiry qualified, with a version.'},windowDays:{type:'integer',minimum:1,maximum:3650},
-  source:{...text,maxLength:200,description:'Where the files come from, such as "Google Ads, downloaded by the agency".'},
+  source:{...text,maxLength:200,description:'Where the files come from, such as "Google Ads, downloaded by the agency" or "Meta Ads Manager".'},
   notes:{type:'string',minLength:1,maxLength:1000,description:'What a later reader must know about the old figures, such as conversions counted twice. Shown beside every month.'},
-  accountCsv:{...csv,description:`Google Ads account report by month, with Month and Cost. Up to ${mostMonths} months.`},
-  historyCsv:{...csv,description:`Google Ads campaign report as downloaded in .csv, with Campaign ID, Campaign, Month or Day, Cost, Clicks, Impr. and Conversions. Title and total rows can stay. The three files together can hold ${fileLimit.toLocaleString('en-US')} characters, or about 1,700,000 if a person must approve the import.`},
+  accountCsv:{...csv,description:`The ad account’s own report by month: Google Ads with Month and Cost, or Meta Ads Manager with Reporting starts, Reporting ends and Amount spent. Up to ${mostMonths} months.`},
+  historyCsv:{...csv,description:`Campaign report as downloaded in .csv. Google Ads: Campaign ID, Campaign, Month or Day, Cost, Clicks, Impr. and Conversions. Title and total rows can stay. Meta Ads Manager, broken down by month or day: Campaign ID, Campaign name, Reporting starts, Reporting ends, Amount spent, Link clicks, Impressions and Results. The three files together can hold ${fileLimit.toLocaleString('en-US')} characters, or about 1,700,000 if a person must approve the import.`},
   evidenceCsv:{...csv,description:'Inquiries, jobs and money received for the whole time, in the same columns as trivet.decision.compare. Leave a date blank if nobody knows it.'},
 }
 const schema = {type:'object',properties:files,additionalProperties:false,required:Object.keys(files).filter(key => key !== 'notes')} satisfies JsonSchemaObject
@@ -79,7 +79,7 @@ function answer(year: Year, held: Map<string,{status: Status; saved?: {id: strin
 
 export const historyPreview = defineTool({
   ...shared,name:'trivet.history.preview',scope:'decisions:read',readOnly:true,title:'Preview past months from another tool',
-  description:'Check up to 24 closed months of Google Ads files and sales at once, without saving. Returns one line a month to set beside the old tool’s totals, the rows it could not use by their row number in your file, and what it left out: months that are not over, and inquiries nobody dated, which count in no month. reportedConversions is Google’s own count and can hold one web form twice, so say it in notes. status is new, already_saved or differs (another comparison holds that month and stays as it is). Then send the same arguments to trivet.history.import. Guide: docs/move-in.md.',
+  description:'Check up to 24 closed months of Google Ads or Meta Ads Manager files and sales at once, without saving. Returns one line a month to set beside the old tool’s totals, the rows it could not use by their row number in your file, and what it left out: months that are not over, and inquiries nobody dated, which count in no month. reportedConversions is the network’s own count. Google can count one web form twice, and Meta’s Results can be leads for one campaign and link clicks for another, so say it in notes. status is new, already_saved or differs (another comparison holds that month and stays as it is). Then send the same arguments to trivet.history.import. Guide: docs/move-in.md.',
   inputSchema:schema,
   classify(args,ctx) { return measure(read(args,ctx)) },
   async run(args,ctx) { const year = read(args,ctx); return {result:answer(year,await held(ctx.db,year))} },
