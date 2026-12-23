@@ -71,6 +71,8 @@ Read the days so far and add the company's own sign-ups, one row each, paid or n
 | Paid, then refunded | `refunded` | Minus the costs already paid, or `0` |
 | Left without paying | `lost` | Leave out |
 
+A job that is sold once counts with its [value less its own costs](campaigns.md#carry-outcomes-from-a-crm). That is a plan until the job is done and paid, so say so. If the order is cancelled, send it as `refunded`.
+
 Set `through` to the last day the sign-up list is known to be complete for. Ask the owner if it is not clear: a list that stops early looks like an ad that stopped working.
 
 Tell the owner four things:
@@ -84,4 +86,4 @@ When `status` is `complete`, the cost is final. Record what you decided with `tr
 
 ## 5. End it
 
-`{"op":"stop","id":"<id>","idempotency_key":"bakery-test-stop"}` ends it for good. It also ends by itself at `endDate` or at the cap. Then `status` can still say `active`, because that is what was asked for. `ended` and `capReached` say that it is over. Pausing agents in Trivet does not stop an ad that is already running.
+`{"op":"stop","id":"<id>","idempotency_key":"bakery-test-stop"}` ends it for good. It also ends by itself at `endDate` or at the cap. Then `status` can still say `active`, because that is what was asked for. `ended` and `capReached` say that it is over. Pausing agents in Trivet does not stop an ad that is already running, nor a purchase that is under way. It ends every request that still waits for a yes, and while it lasts the agent cannot stop an ad either.
