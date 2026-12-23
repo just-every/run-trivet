@@ -390,6 +390,16 @@ test('a Meta Ads Manager export goes in as downloaded, and a row that fits no mo
   assert.deepEqual([gone.deleted?.comparisons.length,gone.left?.none],[2,true],JSON.stringify(gone))
   const clean = await odd.call('decisions:read','history.export',{from:'2032-02',to:'2032-03'})
   assert.deepEqual([clean.files[0].import.source,clean.imports[0].source,clean.files[0].import.historyCsv],['Sheet of [deleted]','Sheet of [deleted]',files.files[0].import.historyCsv])
+  // Nobody is asked for a yes that must save nothing, and the page warns only of deleted people whom a yes brings back.
+  assert.equal((await odd.call('decisions:write','person.delete',{person:['C1'],idempotency_key:'c1'})).left?.none,true)
+  await odd.policy(false,heldPolicy())
+  const asked = args => odd.call('decisions:write','history.import',args)
+  assert.equal((await asked({...named,update:true,idempotency_key:'c1-back'})).code,'person_deleted')
+  const told = async args => (await (await odd.owner('/agents/api/approvals/'+(await asked(args)).approval.id)).json()).approval.summary.items
+  const idle = await told({...named,idempotency_key:'c1-idle'}), fresh = JSON.parse(JSON.stringify(named).replaceAll('1048837261940277','5048837261940277'))
+  assert.match(idle[0],/^Nothing to save/)
+  assert.ok(!JSON.stringify(idle).includes('deleted earlier'),JSON.stringify(idle))
+  assert.ok((await told({...fresh,idempotency_key:'c1-fresh'})).includes('Sales rows 2, 3 are about somebody deleted earlier and bring them back'))
   // The page adds up only what a yes saves, counts a sales row once and does not call a stage without a column zero.
   const plainSales = {evidenceCsv:writeRows([['Contact ID','Receipt ID','Campaign ID','Account ID','Interaction date','Payment date','Amount','Currency'],
     ['C5','R5',id,'1048837261940277','2032-02-10','2032-02-21','70','USD'],['C5','R6',id,'1048837261940277','2032-03-10','2032-03-21','30','USD']])}
@@ -397,6 +407,12 @@ test('a Meta Ads Manager export goes in as downloaded, and a row that fits no mo
     evidenceCsv:plainSales.evidenceCsv.replaceAll('1048837261940277','2048837261940277'),idempotency_key:'bare-page'})
   assert.ok(bare.includes('Save 2 past months: 2032-02, 2032-03'),JSON.stringify(bare))
   assert.ok(bare.some(item => /^Sales rows read: 2\. Counted: qualified not known, because the sales file has no column for it and won not known/.test(item)),JSON.stringify(bare))
+  // A stage with a date nobody can read, or without the ID it hangs on, is told apart from no stage.
+  const vague = await page({...args,evidenceCsv:writeRows([evidenceHead,['C7','O7','','',id,'1048837261940277','2032-02-10','2/12/2032','2/20/2032','','','',''],
+    ['','','','',id,'1048837261940277','2032-02-11','2032-02-12','2032-02-20','','','','']]).replaceAll('1048837261940277','2048837261940277'),
+    account:'act_2048837261940277',accountCsv:args.accountCsv.replaceAll('1048837261940277','2048837261940277'),idempotency_key:'vague-page'})
+  assert.ok(vague.includes('Sales rows read: 2. Counted: 0 qualified and 0 won') &&
+    vague.includes('Sales rows with a stage or booked value nobody can count, because a date is unreadable or the contact or deal ID is missing: 2'),JSON.stringify(vague))
   const other3 = Object.fromEntries(Object.entries(args).map(([key,value]) => [key,typeof value === 'string' ? value.replaceAll('1048837261940277','3048837261940277') : value]))
   assert.equal((await worker.call('decisions:write','history.import',{...other3,historyCsv:other3.historyCsv.split('\n').filter(line => !line.includes('2032-03')).join('\n'),idempotency_key:'one-month'})).saved,1)
   const march = await page({...other3,idempotency_key:'march-page'})

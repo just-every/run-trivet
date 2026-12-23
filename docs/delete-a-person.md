@@ -20,7 +20,7 @@ Call `trivet.person.delete` (`decisions:write`) with the same `person` and a new
 
 - Their sales rows leave every version of every month. Rows that name only their deal, receipt or click go too. A deal shared with another customer stays.
 - The money and leads of those months go down by what they bought. Spend, decisions, dates and other customers stay.
-- Their name in typed reasons becomes `[deleted]`.
+- Their name in typed reasons, and in the notes and source name of an import, becomes `[deleted]`.
 - A restore leaves a copy of the whole backup in the database. `restoreCopy: true` means the person can be in it. Any deletion removes that copy.
 - Policy can ask the owner for a yes first, or block deleting. The person who sets the policy decides.
 

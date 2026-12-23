@@ -295,7 +295,7 @@ export function personTools(secret: string) {
         ...sent.length ? [`Deletions list: ${sent.length} entries, ${unknown} of them never deleted here`] : [],
         ...unknown ? ['That is right only after restoring an older backup. Otherwise these are customers you still have.'] : [],
         `${rows} sales rows in ${found.places.length} saved comparisons`,...found.places.length ? ['Months: '+[...new Set(found.places.map(place => place.month))].join(', ')] : [],
-        ...rows ? ['Totals of those months change'] : [],...reasons ? [`Words cut from typed reasons in ${reasons} saved records`] : [],'Cannot be undone. No ads change.']}
+        ...rows ? ['Totals of those months change'] : [],...reasons ? [`Words cut from typed reasons, notes or source names in ${reasons} saved records`] : [],'Cannot be undone. No ads change.']}
     },
     async run(args,ctx) {
       permit(ctx.person)

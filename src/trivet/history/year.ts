@@ -11,7 +11,7 @@ import { calendar, columnNames, googleDate, headings, span, totalLabel, unknown 
 
 // Files that cover many months become one ordinary comparison a month, with the rows of that month only.
 // The comparison is kept as the text that will be stored. Two years of them as objects would fill the Worker's memory.
-export type Month = {month: string; input: Submission; snapshot: string; line: ReturnType<typeof lineOf>; campaigns: string[]; records: number; rows: Uint32Array}
+export type Month = {month: string; input: Submission; snapshot: string; line: ReturnType<typeof lineOf>; campaigns: string[]; records: number; /** The rows of the sales file that are stored with it. */ sheet: Uint32Array} & ReturnType<typeof rowsOf>
 export type Left = {month: string; reason: 'month_not_over'|'no_campaign_rows'; controlMicros: number|null; historyRows: number; evidenceRows: number}
 export const mostMonths = 24
 /** What one call can carry in all three files. Measured on the built Worker: 24 months in 3.7 million characters import inside a
@@ -147,6 +147,13 @@ export function lineOf(report: Report, sales?: number[]) {
   }
 }
 
+const unusable = /Invalid historical (?:qualification|won) date|Withheld or missing (?:contact|deal) ID/
+/** The rows of the sales file that a month reads, and those of them with a stage or booked value that nobody can count. */
+export function rowsOf(report: Report, sales?: number[]) {
+  const rows = (matches: Report['evidence']['matches']) => Uint32Array.from(new Set(matches.map(({row}) => sales ? sales[row-2] : row)))
+  return {rows:rows(report.evidence.matches),uncounted:rows(report.evidence.matches.filter(({reason}) => reason && unusable.test(reason)))}
+}
+
 export function yearOf(args: Record<string,unknown>) {
   const text = (key: string, max: number, optional = false) => {
     const value = args[key]
@@ -183,7 +190,7 @@ export function yearOf(args: Record<string,unknown>) {
     const line = lineOf(report,sales)
     if (history.results && report.campaigns.length > 1) line.reportedConversions = null
     months.push({month,input,snapshot:JSON.stringify(report),line,campaigns:report.campaigns.map(c => c.campaign),records:report.evidence.matches.length,
-      rows:Uint32Array.from(new Set(report.evidence.matches.map(match => sales[match.row-2])))})
+      sheet:Uint32Array.from(sales),...rowsOf(report,sales)})
     history.months.delete(month)
   }
   if (!months.length) throw new PlainError('No closed month in these files has campaign rows.')

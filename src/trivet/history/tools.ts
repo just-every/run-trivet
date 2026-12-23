@@ -93,6 +93,11 @@ const deletedNotice = (rows: number[]) => `Sales row${rows.length > 1 ? 's' : ''
   +` ${rows.length > 1 ? 'are' : 'is'} about somebody deleted earlier`
 const deletedPeople = (rows: number[]) => rows.length ? {deletedPeople:{rows,next:deletedNotice(rows)+'. An import brings them back. Take these rows out of the sheet first.'}} : {}
 
+/** The same sheet comes again every week. An update must not undo a deletion on the way, so nobody is asked for a yes to one. */
+function keepDeleted(args: Record<string,unknown>, rows: number[]) {
+  if (args.update === true && rows.length) throw new ToolRefusal('person_deleted',deletedNotice(rows)+'. Nothing was saved, because an update would bring them back. Take these rows out of the sheet and send the files again.',{field:'evidenceCsv'})
+}
+
 function answer(year: Year, held: Map<string,Held>) {
   const months = year.months.map(row => {
     const {status,saved,figures:_page,...more} = held.get(row.month)!
@@ -218,11 +223,13 @@ export const historyImport = defineTool({
         ...gone.length < months.length ? [`Keep ${months.length-gone.length} that people have worked on${named(months.filter(row => !row.removable))}`] : [],
         ...await goes(ctx.db,args.undo)]}
     }
-    const year = read(args,ctx), {months,imported,left} = year, {input} = months[0], {rows,received} = imported.undated, back = await deletedRows(ctx.db,String(args.evidenceCsv))
+    const year = read(args,ctx), {months,imported,left} = year, {input} = months[0], {rows,received} = imported.undated, deleted = await deletedRows(ctx.db,String(args.evidenceCsv))
+    keepDeleted(args,deleted)
     // Whoever says yes sees what is saved and nothing else: the new months, and each month that gets a new version before and after.
     const now = await held(ctx.db,year), stages = stagesOf(input.evidenceCsv), named = (rows: Month[]) => rows.map(row => row.month).join(', ')
     const updated = months.filter(({month}) => args.update === true && now.get(month)!.canUpdate)
     const saved = months.filter(row => now.get(row.month)!.status === 'new' || updated.includes(row)), stay = months.filter(row => !saved.includes(row))
+    const kept = new Set(saved.flatMap(row => [...row.sheet])), back = deleted.filter(row => kept.has(row))
     const newer = updated.map(row => beside(`New version of ${row.month}. The older version stays readable.`,now.get(row.month)!.figures!,figures([row],year.currency,stages)))
     return {target:{name:'Ad account '+year.account},items:[
       ...(saved.length ? [`Save ${saved.length} past month${saved.length > 1 ? 's' : ''}: ${named(saved)}`,...figures(saved,year.currency,stages)] : ['Nothing to save. Trivet already has a comparison of every month in these files.']),
@@ -239,8 +246,7 @@ export const historyImport = defineTool({
     if (typeof args.undo === 'string') return {result:await undo(ctx,args.undo)}
     if (!ctx.idempotencyKey) throw new ToolRefusal('idempotency_key_required','Importing past months needs an idempotency_key.')
     const year = read(args,ctx), found = await held(ctx.db,year), back = await deletedRows(ctx.db,String(args.evidenceCsv))
-    // The same sheet comes again every week. An update must not undo a deletion on the way.
-    if (args.update === true && back.length) throw new ToolRefusal('person_deleted',deletedNotice(back)+'. Nothing was saved, because an update would bring them back. Take these rows out of the sheet and send the files again.',{field:'evidenceCsv'})
+    keepDeleted(args,back)
     const replaced = new Map(args.update === true ? [...found].flatMap(([month,{canUpdate,saved}]) => canUpdate ? [[month,saved!.id] as const] : []) : [])
     const fresh = year.months.filter(row => found.get(row.month)!.status === 'new' || replaced.has(row.month))
     const written = fresh.length ? await save(ctx,year,fresh,replaced) : new Map<string,Held>()

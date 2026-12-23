@@ -22,7 +22,7 @@ const {outside:_,...without} = draft
 const refused = 'refused: approval_evidence_changed'
 const answered = {
   buy:'executed',change:'executed',resume:'executed',restart:refused,
-  budget:'executed',revise:refused,record:refused,
+  budget:'executed',revise:refused,amount:refused,record:refused,
   import:refused,update:refused,undo:refused,forget:refused,
   decide:'executed',decideOther:refused,
 }
@@ -84,7 +84,7 @@ test('0.1.35 records and requests survive the update, the way back and the retur
     const n = ++sets, account = kind => `71234${n}000${kind}`, name = kind => set+'-'+kind
     const changing = await buy(name('changing')), resting = await buy(name('resting'),false), over = await buy(name('over'))
     await end([over])
-    const old = await save(name('draft'),{proposal:draft})
+    const old = await save(name('draft'),{proposal:draft}), plain = {...without,rationale:name('plain')}, simple = await save(name('simple'),{proposal:plain})
     const [updating,undoing,forgetting,fresh,recording] = [1,2,3,4,5].map(account)
     const updated = await bring(name('updating'),of(updating,name('u'),files))
     const undone = await bring(name('undoing'),of(undoing,name('v'),files))
@@ -105,6 +105,7 @@ test('0.1.35 records and requests survive the update, the way back and the retur
         async () => !(await read(over.id)).campaign.ended],
       budget:[['budgets:write','budget.save',{proposal:{...draft,rationale:name('budget')}}],committed],
       revise:[['budgets:write','budget.save',{proposal:without,previousId:old.id}],committed],
+      amount:[['budgets:write','budget.save',{proposal:{...plain,newSpendMicros:usd(90)},previousId:simple.id}],committed],
       record:[['decisions:write','decision.record',compared],
         async recordKey => (await ok('decisions:read','decision.list',{recordKey})).committed],
       import:[['decisions:write','history.import',of(fresh,name('y'),files)],async () => (await months(fresh)).length === 1],
