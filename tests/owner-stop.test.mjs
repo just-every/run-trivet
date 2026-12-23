@@ -133,7 +133,11 @@ test('an owner stops an ad, and Trivet says stopped only when the network does',
   const [declined] = (await page('/agents/approvals/'+second.approval.id)).split(' Turn on JavaScript ')
   assert.match(declined,/The owner told Trivet to stop the ad .*This request asks for a new copy of it.*Hard lifetime cap · USD 100\.00/)
   assert.doesNotMatch(declined,/\ba yes\b/i)
-  assert.equal((await (await owner(path+'/approve',{method:'POST',body:JSON.stringify({revision,summary_sha256})})).json()).approval.state,'executed')
+  const {approval:carried} = await (await owner(path+'/approve',{method:'POST',body:JSON.stringify({revision,summary_sha256})})).json()
+  assert.equal(carried.state,'executed')
+  // The finished request leads a person to the ad. For an agent a page is no record to read, so the answer names none.
+  assert.match(await (await owner('/agents/approvals/'+waiting.approval.id)).text(),/<a href="\/app\?campaigns=([a-f0-9]{64})#\1">The ad on the Campaigns page<\/a>/)
+  assert.deepEqual(carried.links ?? [],[])
 
   // Only an owner or admin, from Trivet's own page. A link in a mail keeps its ad through the sign-in.
   await (await database()).prepare("INSERT INTO oa_operators(id,email,display_name,role,status,created_at) VALUES('colleague','colleague@example.invalid','Colleague','member','active',1)").run()

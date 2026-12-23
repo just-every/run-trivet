@@ -525,7 +525,7 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
       const result = await apply(snapshot.proposal, ctx, snapshot.admitted, live.get(args) === true)
       // A person can stop a purchase that is still on its way.
       if (args.op === 'create') await stopIfAsked(env, result.campaign.id)
-      return {result, ...(args.op === 'create' ? {resources: [{uri: `${ctx.origin}/app?campaigns=${result.campaign.id}#${result.campaign.id}`, name: 'The ad on the Campaigns page'}]} : {})}
+      return {result}
     },
   })
   const read = defineTool({

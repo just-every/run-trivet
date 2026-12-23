@@ -29,11 +29,12 @@ async function endedRequests(env: Bindings) {
 
 /** The lines of an ad request that say what a yes does. Values in them are escaped, so they hold no tag. */
 const ofAYes = /<li>(?:After a yes · |A yes after |When asked · Left after a yes · )[^<]*<\/li>/g
-/** What belongs beside the yes while an ad request waits. Null once it closed without one: then nothing on the page may say what a yes does. */
+/** What belongs beside the yes while an ad request waits, and the way to the ad once it is carried out. Null once it closed without a yes: then nothing on the page may say what a yes does. */
 async function besideTheYes(env: Bindings, id: string) {
-  const row = await env.DB.prepare(`SELECT state,json_extract(saved,'$.args') AS args,json_extract(saved,'$.summary.items') AS items FROM agent_door_approvals WHERE id=? AND json_extract(saved,'$.tool')='trivet.campaign.apply'`)
-    .bind(id).first<{state: string; args: string | null; items: string | null}>()
+  const row = await env.DB.prepare(`SELECT state,json_extract(saved,'$.args') AS args,json_extract(saved,'$.summary.items') AS items,json_extract(result,'$.result.campaign.id') AS ad FROM agent_door_approvals WHERE id=? AND json_extract(saved,'$.tool')='trivet.campaign.apply'`)
+    .bind(id).first<{state: string; args: string | null; items: string | null; ad: string | null}>()
   if (row && ['rejected','refused','expired'].includes(row.state)) return null
+  if (row?.state === 'executed' && row.ad) return `<p><a href="/app?campaigns=${escape(row.ad)}#${escape(row.ad)}">The ad on the Campaigns page</a></p>`
   if (row?.state !== 'pending' || !row.args) return ''
   const {op,campaign} = JSON.parse(row.args), {source} = adNetwork(env)
   const start = await startPassed(env.DB,id,Date.now())
