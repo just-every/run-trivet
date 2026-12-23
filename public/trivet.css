@@ -96,6 +96,7 @@ aside a span{font-size:14px;font-weight:450;color:var(--muted)}
  .planning .history{grid-template-columns:minmax(0,1fr)}
  .sections a{padding-inline:4px;font-size:14px;text-align:center}
 }
+.running{margin:0 0 20px;background:#fff6ec;border-radius:10px;padding:14px 18px}
 .stop-facts{display:grid;gap:14px;margin:18px 0;background:#fff6ec;border-radius:10px;padding:16px 18px}
 .stop-facts dt{font-size:14px;color:var(--muted)}
 .stop-facts dd{margin:2px 0 0;overflow-wrap:anywhere}
