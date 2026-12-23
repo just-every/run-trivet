@@ -93,10 +93,19 @@ async function held(db: D1Database, year: Year) {
   return found
 }
 
+/** An answer is stored for a repeated call, and 2 MB is the most the database takes. A large sheet can name more rows than fit,
+ * so the answer names the first ones and says how many more there are. */
+const first = (rows: number[], most: number) => ({rows:rows.slice(0,most),...(rows.length > most ? {moreRows:rows.length-most} : {})})
+function named(withheld: Month['line']['withheld']) {
+  let left = 2000
+  const shown = withheld.slice(0,200).map(({rows,...item}) => { const some = first(rows,left); left -= some.rows.length; return {...item,...some} })
+  return {withheld:shown,...(withheld.length > shown.length ? {moreWithheld:withheld.length-shown.length} : {})}
+}
+
 /** Rows of the sheet about somebody who was deleted here. Whoever imports them has to know, because it brings the person back. */
 const deletedNotice = (rows: number[]) => `Sales row${rows.length > 1 ? 's' : ''} ${rows.slice(0,20).join(', ')}${rows.length > 20 ? ` and ${rows.length-20} more` : ''}`
   +` ${rows.length > 1 ? 'are' : 'is'} about somebody deleted earlier`
-const deletedPeople = (rows: number[]) => rows.length ? {deletedPeople:{rows,next:deletedNotice(rows)+'. An import brings them back. Take these rows out of the sheet first.'}} : {}
+const deletedPeople = (rows: number[]) => rows.length ? {deletedPeople:{...first(rows,5000),next:deletedNotice(rows)+'. An import brings them back. Take these rows out of the sheet first.'}} : {}
 
 /** The same sheet comes again every week. An update must not undo a deletion on the way, so nobody is asked for a yes to one. */
 function keepDeleted(args: Record<string,unknown>, rows: number[]) {
@@ -106,7 +115,7 @@ function keepDeleted(args: Record<string,unknown>, rows: number[]) {
 function answer(year: Year, held: Map<string,Held>) {
   const months = year.months.map(row => {
     const {status,saved,figures:_page,...more} = held.get(row.month)!
-    return {...row.line,status,...(saved ? {id:saved.id,importId:saved.imported} : {}),...more}
+    return {...row.line,...named(row.line.withheld),status,...(saved ? {id:saved.id,importId:saved.imported} : {}),...more}
   })
   const total = (key: 'spendMicros'|'accountMicros'|'differenceMicros'|'qualified'|'won') => months.reduce((sum,row) => sum+row[key],0)
   return {
@@ -115,13 +124,13 @@ function answer(year: Year, held: Map<string,Held>) {
       qualified:total('qualified'),won:total('won'),
       receivedMicros:months.reduce((sum,row) => sum+row.received.find(({currency}) => currency === year.currency)!.micros,0)},
     ...(months.some(row => row.reportedConversions) ? {reportedConversionsNote:credited} : {}),
-    leftOut:{months:year.left,noInquiryDate:year.undated},providerWrites:0,
+    leftOut:{months:year.left,noInquiryDate:{...first(year.undated.rows,5000),received:year.undated.received}},providerWrites:0,
   }
 }
 
 export const historyPreview = defineTool({
   ...shared,name:'trivet.history.preview',scope:'decisions:read',readOnly:true,title:'Preview past months from another tool',
-  description:'Check up to 24 closed months of Google Ads or Meta Ads Manager files and sales at once, without saving. Returns one line a month to set beside the old tool’s totals, the rows it could not use by their row number in your file, and what it left out: months that are not over, and inquiries nobody dated, which count in no month. reportedConversions is the network’s own count, what it credits to its ads and not what the ads caused. Google can count one web form twice, so say it in notes. Meta’s Results can be leads for one campaign and link clicks for another, so they are null for a month with several campaigns. trivet.decision.list shows them per campaign after the import. status is new, already_saved or differs. For differs, was holds the saved figures, and canUpdate says whether trivet.history.import with update can bring the month up to date, for example after a late payment. Then send the same arguments to trivet.history.import. Guide: docs/move-in.md.',
+  description:'Check up to 24 closed months of Google Ads or Meta Ads Manager files and sales at once, without saving. Returns one line a month to set beside the old tool’s totals, the rows it could not use by their row number in your file, and what it left out: months that are not over, and inquiries nobody dated, which count in no month. A list of thousands is cut: moreRows and moreWithheld say how many it leaves out, and the totals still count them all. reportedConversions is the network’s own count, what it credits to its ads and not what the ads caused. Google can count one web form twice, so say it in notes. Meta’s Results can be leads for one campaign and link clicks for another, so they are null for a month with several campaigns. trivet.decision.list shows them per campaign after the import. status is new, already_saved or differs. For differs, was holds the saved figures, and canUpdate says whether trivet.history.import with update can bring the month up to date, for example after a late payment. Then send the same arguments to trivet.history.import. Guide: docs/move-in.md.',
   inputSchema:schema,
   classify(args,ctx) { return measure(read(args,ctx)) },
   async run(args,ctx) {
