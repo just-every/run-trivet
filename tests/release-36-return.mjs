@@ -57,7 +57,8 @@ test('0.1.36 people, access and requests survive the update, the way back and th
   // The strict policy also holds every read, so the reads in between run under an open one.
   const openly = async run => { await policy(false,autonomousPolicy()); await run(); await policy(false,heldPolicy()) }
   const active = async () => assert.equal((await ok('campaigns:read','campaign.read',{id:campaign.id})).campaign.network_state.status,'active')
-  const yes = {buy:'executed',budget:'executed',forget:'executed'}
+  // The page of a purchase says more in this version. A yes to one that the other version asked for closes it, and nothing is bought.
+  const yes = {buy:'executed',budget:'executed',forget:'executed'}, crossed = {...yes,buy:'refused'}
   /** A call with an own key, which no Business signed. */
   const mcp = async (token,name,args) => {
     const response = await send(new Request(origin+'/mcp',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json',accept:'application/json, text/event-stream'},
@@ -95,8 +96,8 @@ test('0.1.36 people, access and requests survive the update, the way back and th
   // The session of before still reads. The first yes asks the owner to open Trivet from the Business once.
   assert.equal((await claimed('/agents')).status,200)
   assert.equal(await decide(claimed,old.buy.id),'person_proof_required')
-  assert.deepEqual(await answers(old),yes)
-  assert.equal(bought,2)
+  assert.deepEqual(await answers(old),crossed)
+  assert.equal(bought,1)
   // The paired agent goes on with the access its Business gave it.
   await openly(active)
   const admin = await operator(staff.admin)
@@ -122,9 +123,8 @@ test('0.1.36 people, access and requests survive the update, the way back and th
   assert.equal((await owner('/agents/keys')).status,404)
   for (const {token} of [look,work]) assert.equal((await mcp(token,'campaign.read',{})).status,401)
   await openly(active)
-  // The page of a purchase says more in this version, so there it closes and nothing is bought. The others run.
-  assert.deepEqual(await answers(waiting),{...yes,buy:'refused'})
-  assert.equal(bought,2)
+  assert.deepEqual(await answers(waiting),crossed)
+  assert.equal(bought,1)
   await policy(false,autonomousPolicy())
   // It deletes a customer, also one whom an answer it keeps for the agent names.
   const ann = {person:['Ann Leeward']}
@@ -138,10 +138,10 @@ test('0.1.36 people, access and requests survive the update, the way back and th
   assert.deepEqual(await people(),team)
   await openly(reads)
   assert.deepEqual(await answers(kept),yes)
-  assert.deepEqual(await answers(untouched),yes)
+  assert.deepEqual(await answers(untouched),crossed)
   assert.equal(await decide(owner,asked.approval.id),'executed')
   assert.equal((await mcp(work.token,'campaign.apply',request)).result.state,'applied')
-  assert.equal(bought,5)
+  assert.equal(bought,3)
   await policy(false,autonomousPolicy())
   const bo = {person:['Bo Winder']}
   assert.equal((await ok('decisions:write','person.delete',{...bo,idempotency_key:'forget-bo'})).left.none,true)

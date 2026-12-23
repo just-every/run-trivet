@@ -22,8 +22,8 @@ const {outside:_,...without} = draft
 // refused one says more in this version, so it closes and nothing runs. decideOther counts an inquiry of another source.
 const refused = 'refused: approval_evidence_changed'
 const answered = {
-  buy:'executed',change:'executed',resume:'executed',restart:refused,
-  budget:'executed',revise:refused,amount:refused,record:refused,
+  buy:refused,change:refused,resume:refused,restart:refused,
+  budget:refused,revise:refused,amount:refused,record:refused,
   import:refused,update:refused,undo:refused,forget:refused,
   decide:'executed',decideOther:refused,
 }
@@ -194,7 +194,7 @@ test('0.1.35 records and requests survive the update, the way back and the retur
   for (const {sql} of added) await db.batch(splitSqlStatements(sql).map(s => db.prepare(s)))
   await restart()
   assert.deepEqual(await answers(old),answered)
-  assert.equal(bought(),6)
+  assert.equal(bought(),5)
   assert.deepEqual(await records(),before)
 
   // The agent asks again for what closed, with a new key. It runs.
@@ -226,8 +226,7 @@ test('0.1.35 records and requests survive the update, the way back and the retur
 
   // The way back.
   await restart(server)
-  // This version's page of a purchase and a higher cap says more too. There they close, and nothing is bought.
-  assert.deepEqual(await answers(waiting),{...answered,buy:refused,change:refused})
+  assert.deepEqual(await answers(waiting),answered)
   assert.equal(bought(),12)
   assert.deepEqual(await records(),left)
   assert.equal((await ok('decisions:read','history.preview',here.file)).totals.receivedMicros,(await months())[0].receivedMicros)
