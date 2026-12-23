@@ -51,6 +51,8 @@ Hosted: use a clone without `.dev.vars` and without a database of its own. Run `
 
 Only when the records are lost or wrong. A fault in the program or a setting needs [mending](#it-stopped-working) instead. Everything written after the backup is missing afterwards, so tell the owner the date of the backup first.
 
+Restore the newest backup that is whole, alone. `rer import` can also take an older one with `--journal` and a newer one beside it. Since 0.1.38 that goes ahead only if the older one already knows every deletion, Stop, Pause, refusal and closed purchase in the newer one. Otherwise it answers `older_backup`, writes nothing and names the newer backup to restore instead. Even where it goes ahead, limits, budgets, roles and undone months are those of the older backup.
+
 1. Stop Trivet and keep the broken installation: rename its folder. Never restore over it.
 2. Follow steps 1 and 3 of [the proof](#prove-the-backup) into a new folder in the old place, then run `git remote set-url origin https://github.com/just-every/run-trivet.git` there, so that it can be updated later. Use `NAME.dev.vars` unchanged, or the settings of the broken installation if they are newer. Copy the whole `exports` folder from the old place, because a clone does not hold it. If `git status` says `HEAD detached`, run `git switch -c company`.
 3. Run `pnpm exec rer setup --non-interactive --port PORT`. It keeps the owner. Start Trivet and give the owner the link it prints.
@@ -118,11 +120,35 @@ Afterwards check as in step 8 of [Update](#update), and tell the owner what was 
 
 ### The hourly job
 
-Trivet has one job of its own, at minute 23 of every hour. It deletes the stored answers of agent calls that are older than 30 days and, since 0.1.34, the sign-in counters whose time is over. Since 0.1.37 it also asks the connected ad network whether it knows a purchase whose answer was lost, up to 20 in each run, also while agents are paused. This is a read. If a purchase that was [closed as lost](docs/campaigns.md#close-a-purchase-that-was-lost) turns up, the owner gets one mail, if mail is set up. Last, it deletes sessions and sign-in links that ended more than 30 days ago. People, open invitations, the owner key and the record of sign-ins stay. The job buys, changes and stops nothing at the ad network. Every agent call also removes old answers first. The counters wait for the next run. If it has not run for days, nothing is lost and nothing has to be caught up. A local installation runs it only while Trivet is running. The log then has a line `Running the scheduled trigger locally: 23 * * * *` at the start and one with `"event":"scheduled"` for each run. If the first line is missing, `crons` in both `wrangler.jsonc` and `deploy.json` must hold `23 * * * *`. Correct them, then stop and start Trivet, or deploy it again if it is hosted.
+Trivet has one job of its own, at minute 23 of every hour. It deletes the stored answers of agent calls that are older than 30 days and, since 0.1.34, the sign-in counters whose time is over. Since 0.1.37 it also asks the connected ad network whether it knows a purchase whose answer was lost, up to 20 in each run, also while agents are paused. This is a read. If a purchase that was [closed as lost](docs/campaigns.md#close-a-purchase-that-was-lost) turns up, the owner gets one mail, if mail is set up. Since 0.1.38 it removes what an import or a deletion that stopped halfway had prepared, once that is an hour old, and last it deletes sessions and sign-in links that ended more than 30 days ago. People, open invitations, the owner key and the record of sign-ins stay. The job buys, changes and stops nothing at the ad network. Every agent call also removes old answers first. The counters wait for the next run. If it has not run for days, nothing is lost and nothing has to be caught up. A local installation runs it only while Trivet is running. The log then has a line `Running the scheduled trigger locally: 23 * * * *` at the start and one with `"event":"scheduled"` for each run. If the first line is missing, `crons` in both `wrangler.jsonc` and `deploy.json` must hold `23 * * * *`. Correct them, then stop and start Trivet, or deploy it again if it is hosted.
 
 ## What single releases need
 
 Read the ones after the version you have, up to the one you take. A release that is not listed needs nothing but the steps above.
+
+### Trivet 0.1.38
+
+One migration. `0036_staged_comparisons.sql` adds the table in which an import or a deletion prepares its months before it saves them all at once. Apply it before the new Worker. Without it, imports of past months, deletions of a person and [the hourly job](#the-hourly-job) fail. The steps of [Update](#update) add it. rer goes to 0.2.282. The copies of Agent Door, sign-in, first owner, demo label and Business settings are those of Base `rer-v0.2.282`, commit `a4492b07`. No new scope. One new setting is optional: `RER_IMPORT_DOOR=off` keeps agents from bringing records in while Trivet is linked to a Business, whatever the owner chose.
+
+Before the update, answer what waits. These requests close as `approval_evidence_changed` on a later yes, because their pages now read differently: every `trivet.campaign.apply`, a budget that names money spent elsewhere, an import of past months, an update or undo of one, and a monthly decision. Nothing runs, and the agent asks again. A budget without such money, `trivet.person.delete` and `trivet.campaign.decide` stay good.
+
+After the update:
+
+1. Reload open pages. Keys, Business grants, people and sessions go on as before.
+2. If Trivet is linked to a Business, the owner looks at **Records coming in** on **Agents**. It is on. While it is off, imports and monthly decisions answer `imports_closed`. See [If records coming in is off](docs/move-in.md#if-records-coming-in-is-off).
+3. If purchases were closed as lost on 0.1.37, look at **Campaigns** after the hourly job has run. One that the network names now counts its cap again, also if the network's answer cannot be used. Then read what is left of the month again.
+4. Where mail works, a new key at `/agents/keys` needs a sign-in with a mailed link or an Open from the Business in the last 10 minutes.
+5. An agent with 200 requests waiting gets `too_many_waiting` for the next one. Nothing is lost: the owner answers some of them first.
+
+Undo: answer what waits on 0.1.38, then follow [Go back](#go-back) with the added file. Never remove it or its table. `rer deploy --put-back` does not cross this release. On 0.1.37:
+
+- Requests of the kinds above that were asked for on 0.1.38 close as `approval_evidence_changed` on a yes. Those that nobody answered meanwhile are good again when 0.1.38 returns.
+- **Records coming in** is gone and does not hold. If the owner had turned it off, let the policy hold or block `sensitive` before you go back.
+- Months from a large sales file stay readable, but a file of that size can fail with nothing saved. Send fewer months or rows in one call.
+- A closed purchase that the network names in an answer Trivet cannot use stays uncounted, if it was not found before. So look at the network's own page for purchases closed as lost.
+- A backup made there can be restored into 0.1.38.
+
+For the [rehearsal](tests/release-37-return.mjs), keep the built `dist/server` of 0.1.37 outside the checkout, build this version and run `TRIVET_PARENT_37=/path/to/server node --experimental-strip-types --test tests/release-37-return.mjs`.
 
 ### Trivet 0.1.37
 
