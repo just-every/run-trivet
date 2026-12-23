@@ -1,6 +1,12 @@
 # Operations
 
-Trivet runs one installation per business on a Worker and a D1 database. The database holds private budget proposals, campaign reports, source records, decisions, policy and audit data. Limit access to the authorised company. The comparison requires no ad credentials or provider effects.
+Trivet runs one installation per business on a Worker and one D1 database. The database holds everything: budget proposals, campaign reports, source files, the logo, decisions, policy and audit data. Limit access to the authorised company. The comparison requires no ad credentials or provider effects.
+
+This page has the steps for an agent that looks after an installation: [back up](#back-up), [prove the backup](#prove-the-backup), [restore](#restore), [update](#update), [go back](#go-back) and [mend](#it-stopped-working). Follow the numbers in order. Run every command in the Trivet folder. In them, `NAME` is a name you choose, such as `2026-12-23`, and `PORT` is the port in the `AUTH_ORIGIN` line of `.dev.vars`.
+
+Local means Trivet runs on the company's own computer, with its database in `.wrangler/state`. Hosted means it runs on the company's Cloudflare account. The steps are for a local installation unless they say hosted.
+
+Never run `rer reset`, delete `.wrangler` or import over an installation to mend it. The first two delete the company's records.
 
 ## Installation
 
@@ -8,39 +14,135 @@ Follow the [local guide](README.md) for a private trial. Run `pnpm exec rer depl
 
 Use the company's approved hosting path, published setup manifest and [setup guide](https://github.com/runeditrun/agent-harness/blob/main/skills/set-up/SKILL.md) for managed installation. Keep configuration and key custody private. Confirm the signed owner claim, health and historical comparison. Use mail-off smoke in an isolated proof.
 
-## Recover a local installation
+A local installation runs with `pnpm exec rer preview --detach`. It stops after 12 hours without use and when the computer restarts. The same command starts it again. Add `--idle-timeout 31536000` to keep it running.
 
-Freeze writes. Export with `pnpm exec rer export --output exports/installation.rer`. The local archive is readable by its owner and contains sensitive business data. Store it under restricted access with the company's encryption, backup and retention controls.
+## Back up
 
-Restore with `pnpm exec rer import --input exports/installation.rer --yes` into an empty local installation. Set up the destination's own private configuration. The archive omits active sign-in and invitation tokens, sessions and installation grants. Verify the owner can sign in with the destination's authorized credentials and that old links and sessions are refused. Reopen private budgets by ID as well as the original decision and each revision, check sources and totals, and verify the CSV. Retain the original until the recovered copy is checked.
+Do this every week and before every update. Trivet is off for about half a minute.
 
-An archive from a prerelease checkout can have a different migration schema and credential inventory. Keep it private. If recovering an archive from a known older checkout, use that exact source in an isolated empty installation to restore it before applying the current migrations. Keep it offline and inaccessible while an authorized operator invalidates restored magic links, invitations and sessions. Establish and verify fresh access, compare decision IDs, totals and CSVs, and create a new current-format archive before use. A direct newer import can refuse an older schema. Use this staged procedure for a 0.1.0 archive as well.
+1. Stop Trivet: `pnpm exec rer preview --stop`, or `pnpm exec rer dev --stop` if it runs with `dev`.
+2. Save the records: `pnpm exec rer export --output exports/NAME.rer`.
+3. Start Trivet again.
+4. Save the settings, which are not in the archive: `cp -p .dev.vars exports/NAME.dev.vars`. If you have an installer key, the file `rer agent-grant key` wrote, copy it to `exports` as well.
+5. Save the program with the company's own changes. Commit what `git status --short` lists, then run `git bundle create exports/NAME.bundle HEAD`.
+6. Copy these files, and `exports/deletions.json` if there is one, to a place outside this computer. They hold customer data and passwords, and Git ignores the folder. Keep them private.
 
-## Update and put back
+Tell the owner a backup exists only after [proving it](#prove-the-backup).
+
+Hosted: Cloudflare keeps the records and secrets, and `rer export` cannot reach them.
+
+1. With the Cloudflare credentials that deployed Trivet, run `npx wrangler d1 export DATABASE --remote --output exports/NAME.sql`. `pnpm exec rer deploy --dry-run` prints the name of the database. Trivet answers nothing while the export runs.
+2. Save the program as in step 5, and the folder `.rer/deploy`. Cloudflare never shows a secret again. `.rer/deploy/production.secrets.env` holds the ones rer made. Keep the owner's `--env-file` for the others.
+
+## Prove the backup
+
+Restore it beside the real installation and compare every record. The real one can keep running.
+
+1. `git clone ./exports/NAME.bundle ../trivet-copy`, then in `../trivet-copy`: `pnpm install --frozen-lockfile`. Do not start or set it up yet, because an import needs an empty installation. An older backup can be only a `.rer` file. Then clone the installation's folder and use its settings.
+2. Copy `exports/NAME.dev.vars` to `../trivet-copy/.dev.vars`. In the copy, change the port in `AUTH_ORIGIN` to a free one, and delete the lines that start with `TRIVET_AD_NETWORK` or `TRIVET_GOOGLE`. Otherwise the copy can buy and stop real ads.
+3. In `../trivet-copy`, with full paths: `pnpm exec rer import --input /…/exports/NAME.rer --yes`, then `pnpm exec rer export --output exports/again.rer`.
+4. `node scripts/compare-copies.mjs /…/exports/NAME.rer exports/again.rer`. It must say `Every one of … records is in the second file, unchanged, and nothing else is.` It also names the people who need a new invitation after a restore. Versions before this script: take it from the newest release with `git show NEW:scripts/compare-copies.mjs > exports/compare-copies.mjs`.
+5. To use the copy, run `pnpm exec rer setup --non-interactive --port COPYPORT` and `pnpm exec rer preview --detach`. The link it prints opens it as the owner. Look at a few comparisons, budgets and campaigns. Stop it afterwards.
+6. Delete `../trivet-copy`. It holds the same private data.
+
+Hosted: use a clone without `.dev.vars` and without a database of its own. Run `pnpm exec wrangler d1 execute DB --local --file /…/NAME.sql -y`, then `pnpm exec wrangler d1 export DB --local --output exports/again.sql` and compare the two `.sql` files with the same script. For step 5, `rer setup` makes new local settings.
+
+## Restore
+
+Only when the records are lost or wrong. A fault in the program or a setting needs [mending](#it-stopped-working) instead. Everything written after the backup is missing afterwards, so tell the owner the date of the backup first.
+
+1. Stop Trivet and keep the broken installation: rename its folder. Never restore over it.
+2. Follow steps 1 and 3 of [the proof](#prove-the-backup) into a new folder in the old place, then run `git remote set-url origin https://github.com/just-every/run-trivet.git` there, so that it can be updated later. Use `NAME.dev.vars` unchanged, or the settings of the broken installation if they are newer. Copy the whole `exports` folder from the old place, because a clone does not hold it. If `git status` says `HEAD detached`, run `git switch -c company`.
+3. Run `pnpm exec rer setup --non-interactive --port PORT`. It keeps the owner. Start Trivet and give the owner the link it prints.
+4. Connect only yourself until step 8 is done. No agent key is in the archive. Make a new one with `pnpm exec rer agent-grant issue` and the installer key: `--agent-id claude` for the agent that Trivet lists as `installer:claude`. An agent that works through a Run Edit Run Business needs no new key and can act at once, so the owner stops it there first. Under **Agents** the owner revokes again every agent that was revoked after the backup.
+5. Delete again everyone who asked for it. First call `trivet.person.delete` with the list in the newest `exports/deletions.json`, then require `found: false` from `trivet.person.find` with `{}`. See [Delete a person](docs/delete-a-person.md#keep-the-deletions-list).
+6. Ads go on at the ad network and know nothing of the restore. Read every campaign with `trivet.campaign.read {"id":"…"}`. `status` is what Trivet remembers and `network_state.status` is what is true. A campaign stopped after the backup shows `active` with `stopped`. Leave it stopped. Trivet cannot list what it did not buy. So ask the owner to look at the network's own page: a campaign bought after the backup is there and not in Trivet. The owner watches or stops it there. Never buy it again.
+7. The owner rejects every waiting request under **Agents** that was answered after the backup. It is waiting again, although it was already carried out or refused.
+8. The owner invites people again. The comparison in the proof lists them. Note the names, because a backup made before they are back no longer shows them. The count that `rer import` prints also holds people who had no access before. Leave out anyone who was removed after the backup. Then connect the other agents and enter what is missing since the backup.
+
+Hosted: no restore has been tried on a real Cloudflare account. Do not use D1 Time Travel on the live database. It loses later writes and brings back old sign-in links, sessions and agent keys. Put the backup into a **new** database first, prove it there, and keep the old database and routing until the owner has checked it. Deploy with `--rotate-secret SESSION_SECRET`, which ends every old session and link, and revoke the old agent keys under **Agents**. Then do steps 4 to 8.
+
+## Update
+
+An update changes the program and sometimes adds tables. It keeps the records.
+
+1. Find the newest release: `git fetch --tags origin`, then `git tag --sort=-v:refname | head -1`. Call it `NEW`. The version you have is in `package.json`.
+2. Read `git show NEW:OPERATIONS.md`, and under [What single releases need](#what-single-releases-need) every release after yours. Go straight to the newest.
+3. [Back up](#back-up) and leave Trivet stopped after step 2. Write down `git rev-parse HEAD`. That is `OLD`, the way back.
+4. Take the program: `git merge NEW`. If Git says `HEAD detached`, run `git switch -c company` first. A conflict is in something the company changed. Keep both intents, or run `git merge --abort` and start the old version again.
+5. `pnpm install --frozen-lockfile`.
+6. `pnpm exec rer setup --non-interactive --port PORT`. It builds, adds missing tables and keeps the settings, the owner and every record.
+7. `pnpm exec rer preview --detach`.
+8. Check. `trivet.workspace.snapshot` counts the same comparisons and budgets, and `trivet.campaign.read {}` lists the same campaigns. Agent keys go on working. Ask the owner to sign in and to look at **Agents**, where the same requests wait. No agent tool lists those.
+
+Work under way stays where it is. Trivet sends nothing during an update, and a campaign goes on at the ad network. A purchase or change shown as `pending` had no answer from the network before the update. Read it by `id`. Never send it again.
+
+Hosted: do steps 1 to 5 with a hosted backup. Then run `pnpm exec rer deploy` with the credentials and environment of the first deployment. It adds missing tables before the new version serves, and Trivet stays on. If it stops, run the same command again from the same commit.
+
+## Go back
+
+Going back changes the program and keeps the records. Do not restore the backup for it, because that loses what was written since the update.
+
+1. Read what the newer release says about undo under [What single releases need](#what-single-releases-need). Do not answer waiting requests on the old version.
+2. Stop Trivet and save the records again: `pnpm exec rer export --output exports/NAME-2.rer`.
+3. `git switch --detach OLD`, then `pnpm install --frozen-lockfile`.
+4. If the newer release added tables, copy its new files in `migrations/core` unchanged into the old checkout: `git checkout NEW -- migrations/core`. Without them the old version refuses to start.
+5. `pnpm exec rer setup --non-interactive --port PORT`, then `pnpm exec rer preview --detach`, then the check in step 8 of [Update](#update).
+
+To take the newer version again: `git switch BRANCH`, the branch you updated (`company` above), and steps 5 to 8 of [Update](#update).
+
+Hosted: `pnpm exec rer deploy --put-back VERSION_ID` serves the version before when both have the same tables. `rer deploy` prints the ID. Otherwise do steps 3 and 4 and run `pnpm exec rer deploy`.
+
+## It stopped working
+
+First save what is there, even if it is broken. Stop Trivet, then `mkdir -p exports/broken-NAME` and `cp -a .wrangler/state .dev.vars exports/broken-NAME/`. Then start it with `pnpm exec rer preview --detach` and read what it prints. The newest `.rer/local/preview-launch-*.log` has more. `rer doctor` checks the tools and not the database or the settings, so a pass proves nothing here.
+
+| What you see | What to do |
+| --- | --- |
+| Nothing answers, and Trivet starts without a complaint | It had stopped by itself. See [Installation](#installation). |
+| `SESSION_SECRET: found unset`, or another setting is missing | Put the line back into `.dev.vars` from the newest `exports/*.dev.vars`. Without a copy, run `pnpm exec rer setup --non-interactive --port PORT`. It keeps the records, the owner and the other settings, and makes a new secret. Everyone must sign in again and open invitations end. The owner uses the link that `rer preview` prints and sends the others a new invitation. Hosted, put it in a private file: `pnpm exec rer deploy --env-file FILE --set-secret SESSION_SECRET`. |
+| `migration …: found unapplied` | An update stopped half way. Run `pnpm exec rer setup --non-interactive --port PORT`. It applies the rest, and says nothing if a table came back empty. So [look for lost records](#look-for-lost-records). Hosted, run the same `pnpm exec rer deploy` again. |
+| `local database: found unset`, `d1_migrations: found unset` or `file is not a database` | The database is missing or damaged. Do not run setup as the message says: without a database it makes a new, empty Trivet. [Restore](#restore) the newest backup. |
+| Ads answer `network_refused` and `needs` names `TRIVET_AD_NETWORK_TOKEN` | The key expired. [Replace the network token](docs/campaigns.md#replace-the-network-token). Ads keep running meanwhile. |
+| The hourly job does not run | Nothing is lost. See [The hourly job](#the-hourly-job). |
+| A page answers 500 | Read the log. If it began with an update, [go back](#go-back). |
+
+Afterwards check as in step 8 of [Update](#update), and tell the owner what was wrong, what was lost and what still waits for them.
+
+### Look for lost records
+
+1. Stop Trivet, export it, and compare it with the newest backup from before the fault: `node scripts/compare-copies.mjs exports/NAME.rer exports/now.rer --missing exports/missing.sql`.
+2. `added` and `changed` are what was written since the backup. Leave them. `MISSING` is lost. `exports/missing.sql` holds the missing records of Trivet's own tables, and nothing else.
+3. Put them back while Trivet is stopped: `pnpm exec wrangler d1 execute DB --local --file exports/missing.sql -y`. It adds records and changes none.
+4. Export and compare once more. Then send `exports/deletions.json` to `trivet.person.delete` again, because the backup can hold a person who was deleted since. Months the owner removed with an import's undo come back too, so undo that import again.
+
+### The hourly job
+
+Trivet has one job of its own, at minute 23 of every hour. It deletes the stored answers of agent calls that are older than 30 days. It sends nothing, buys nothing and reports nothing, and every agent call does the same work first. If it has not run for days, nothing is lost and nothing has to be caught up. A local installation runs it only while Trivet is running. The log then has a line `Running the scheduled trigger locally: 23 * * * *` at the start and one with `"event":"scheduled"` for each run. If the first line is missing, `crons` in both `wrangler.jsonc` and `deploy.json` must hold `23 * * * *`. Correct them, then stop and start Trivet, or deploy it again if it is hosted.
+
+## What single releases need
+
+Read the ones after the version you have, up to the one you take. A release that is not listed needs nothing but the steps above.
 
 ### Trivet 0.1.33
 
-No migration, new setting or new binding. The store stays at 0031 and rer stays at 0.2.273. The Worker changes. Its copies of Agent Door and access revocation are those of Base `rer-v0.2.275`, commit `f3aeeb683874861ddaa0166e51dd2e4f1f1e34ed`.
+No migration, new setting or new binding. The store stays at 0031 and rer stays at 0.2.273. The Worker's copies of Agent Door and access revocation are those of Base `rer-v0.2.275`, commit `f3aeeb683874861ddaa0166e51dd2e4f1f1e34ed`.
 
-After the update, `curl -s https://TOOL/.well-known/oauth-protected-resource/mcp` on a paired installation shows `"bearer_max_lifetime_seconds":86400`. On one held call, `com.runeditrun/approval.expires_at` lies as far ahead as the policy's `wait`, not five minutes. Requests that were already waiting keep the deadline they were given. An expired one stays expired.
+After the update, `curl -s https://TOOL/.well-known/oauth-protected-resource/mcp` on an installation paired with a Business shows `"bearer_max_lifetime_seconds":86400`. Requests that were already waiting keep the deadline they were given.
 
-For undo, deploy signed 0.1.32 on the same stores, bindings and secrets. There is nothing to undo in the database. A request made on 0.1.33 stays listed, but a yes given after the asking key ended closes it as `approval_authority_lost`. Nothing runs, it stays closed after 0.1.33 returns and the agent must ask again. So tell owners not to answer old requests after an undo. Requests that nobody answered meanwhile are good again after the return. 0.1.32 refuses a day-long key, because it accepts 15 minutes at most. Business reads the metadata again and mints short ones.
+Undo: 0.1.32 has the same tables. A request made on 0.1.33 stays listed there, but a yes given on 0.1.32 after the asking key ended closes it as `approval_authority_lost`. Nothing runs and the agent must ask again. Requests nobody answered meanwhile are good again after the return. 0.1.32 accepts agent keys of 15 minutes at most, and Business mints short ones again by itself.
 
 ### Trivet 0.1.32
 
-No migration. The store stays at 0031. Update rer to 0.2.273 together with the Worker. The Worker gains one scheduled job, at minute 23 of every hour. It lets go of the stored answers of finished calls whose time is over and touches nothing else.
+No migration. rer goes to 0.2.273. The Worker gains [the hourly job](#the-hourly-job).
 
-For undo, reject imports that wait for approval, then deploy signed 0.1.31 with rer 0.2.262 on the same stores, bindings and secrets. Months imported in one large call stay readable there. 0.1.31 takes 1 MiB per request and 350,000 characters per file, so a revision of a month with larger files has to wait. Its `leftMicros` counts campaigns of earlier months in full again and has no estimate. Remove the hourly trigger with that deployment, or ignore its errors in the log: 0.1.31 has no scheduled job.
+Undo: 0.1.31 with rer 0.2.262 has the same tables. First reject imports that wait for approval. Months imported in one large call stay readable. 0.1.31 takes 1 MiB per request and 350,000 characters per file, so a revision of a month with larger files has to wait. Its `leftMicros` counts campaigns of earlier months in full again and has no estimate. Hosted, remove the hourly trigger with that deployment, or ignore its errors in the log.
 
 ### Trivet 0.1.30
 
-Migration `0031_campaign_decisions.sql` adds the table of campaign decisions. Apply it before the new Worker serves. Without it, campaign reads by `id`, the campaign list and **Campaigns** fail.
+Migration `0031_campaign_decisions.sql` adds the table of campaign decisions. Without it, campaign reads by `id`, the campaign list and **Campaigns** fail.
 
-For undo, keep the migrated store and never remove 0031 or its table. Check out signed 0.1.29, add the unchanged `migrations/core/0031_campaign_decisions.sql` from this release, build and run `pnpm exec rer deploy` with the same stores, bindings and secrets. Plain 0.1.29 is refused, because the database records a migration that its source does not have. `rer deploy --put-back` accepts only a version with the same migrations, so it does not cross this release.
-
-The 0.1.29 Worker ignores the table and keeps reading, buying, changing and stopping campaigns. Until you return, it has no `trivet.campaign.decide`, no **Campaigns** page and no `commitments`, and it refuses the `refunded` outcome. A held campaign purchase can be approved under either version. Reject a held decision before the undo, because approving it on 0.1.29 refuses it and closes the request. Saved decisions are there again when 0.1.30 returns.
-
-A local archive holds campaigns and their decisions and restores them. Export and restore with 0.1.30. The plain 0.1.29 commands refuse a store or archive that has 0031.
+Undo: 0.1.29 needs the added file, as in [Go back](#go-back). Never remove 0031 or its table. `rer deploy --put-back` does not cross this release. 0.1.29 keeps reading, buying, changing and stopping campaigns. It has no `trivet.campaign.decide`, no **Campaigns** page and no `commitments`, and it refuses the `refunded` outcome. Reject a held campaign decision before the undo, because a yes on 0.1.29 refuses it and closes the request. Saved decisions are there again when 0.1.30 returns. Export and restore with 0.1.30, because plain 0.1.29 refuses a store or archive that has 0031.
 
 ### Trivet 0.1.26
 
@@ -71,8 +173,4 @@ Migration 0026 adds a separate table for private budget revisions. Freeze writes
 
 Version 0.1.0 accepts the combined `operations:read` scope for transfer import and restore. Keep agents paused during any rollback. Reconcile outstanding grants, held calls and scope classification with the version actually served before resuming. The [agent guide](docs/agents.md#scope-boundaries) lists the changed scopes.
 
-## Recover a hosted installation
-
-Hosted recovery remains unqualified. The application archive commands and credential filters apply only to local archives. An in-place D1 [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) rollback can lose later writes and restore earlier magic links, invitations or sessions. Keep the original storage and current routing intact.
-
-A hosting operator needs an authorized procedure in an isolated target that proves the prior links, invitations and sessions all fail before any routing change. Verify fresh authorized access, Pause, role policy, migrations, original comparison IDs and exports. Preserve the exact signed code, bindings and private key custody. The local checks do not qualify a hosted rollback or remote disaster recovery, and no hosted restore was performed.
+A newer import can refuse an archive from 0.1.0 or a prerelease checkout. Restore it with that exact source in an empty, offline folder, then follow [Update](#update) there. Old sign-in links, invitations and sessions come back with it, so end them before anyone else can reach the copy. Compare it and make a new backup before use.
