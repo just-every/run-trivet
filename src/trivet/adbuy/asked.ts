@@ -2,7 +2,7 @@ import type { ToolContext } from '../../modules/agent-door/index.ts'
 import { monthLeft } from '../budget/month-left.ts'
 import type { CampaignSpec } from './network.ts'
 import { money, type Intent } from './review.ts'
-import { allCampaigns } from './store.ts'
+import { allCampaigns, type Campaign } from './store.ts'
 
 const mark = 'When asked · '
 
@@ -43,10 +43,15 @@ async function monthLines(ctx: ToolContext, {currency, startDate}: CampaignSpec,
   ]
 }
 
-/** What the page adds for whoever decides on new money. */
+const lastSpend = ({observed, observedAt, spec}: Campaign) => 'Last read spend · '+(observed && observedAt
+  ? `${money(observed.spentMicros,spec.currency)}, read ${minute(observedAt)}` : 'unknown')
+
+/** What the page adds for whoever decides on new money or on a later last day. */
 export async function figures(i: Intent, ctx: ToolContext) {
   if (i.op === 'create') return whenAsked(ctx,() => monthLines(ctx,i.spec,i.spec.capMicros))
   if (i.op !== 'change') return []
-  const increase = i.next.capMicros-i.row.spec.capMicros
-  return increase > 0 ? whenAsked(ctx,() => monthLines(ctx,{...i.next,startDate:null},increase)) : []
+  const {row,next} = i, increase = next.capMicros-row.spec.capMicros
+  const longer = row.spec.endDate !== null && (next.endDate === null || next.endDate > row.spec.endDate)
+  return longer || increase > 0 ? whenAsked(ctx,async () => [lastSpend(row),
+    ...(increase > 0 ? await monthLines(ctx,{...next,startDate:null},increase) : [])]) : []
 }

@@ -52,3 +52,31 @@ test('a purchase shows the limit of the month, what is committed and what a yes 
   const raise = await request({op:'change',id:bought.id,revision:bought.revision,set:{capMicros:usd(150)},idempotency_key:'raise'})
   assert.match(lines(raise).find(line => line.startsWith('Left')),/^Left after a yes · minus USD 200\.00 .*new USD 30\.00/)
 })
+
+test('an extension shows the last read spend with its time, and a later read does not end the request',async t => {
+  const {policy,request,decide,call,read,database} = await desk(t)
+  await policy()
+  const {campaign:{id,networkId}} = await call('campaigns:write','campaign.apply',ad('longer',100))
+  network.deliver(networkId,day(0),{spendMicros:usd(12)})
+  const {campaign:seen} = await read({id})
+  await policy(false,{...held,rules:[...held.rules,{id:'standard',class:'standard',do:'approval',approver:['sponsor'],wait:'PT1H'}]})
+  const longer = (endDate,key) => ({op:'change',id,revision:1,set:{endDate},idempotency_key:key})
+  const asked = await request(longer(day(30),'longer-a'))
+  assert.deepEqual(lines(asked).slice(1),
+    [`Last read spend · USD 12.00 (12000000 micros), read ${seen.network_state.as_of.slice(0,16).replace('T',' ')} UTC`])
+  assert.deepEqual(lines(await request(longer(day(10),'shorter'))),[])
+
+  network.deliver(networkId,day(0),{spendMicros:usd(15)})
+  assert.equal((await read({id})).campaign.network_state.spentMicros,usd(15))
+  assert.equal((await decide(asked)).state,'executed')
+
+  // A request saved by a version without these lines goes on as it was asked.
+  const old = await request({...longer(day(40),'longer-b'),revision:2}), db = await database()
+  const bare = {...old.summary,items:old.summary.items.filter(line => !line.startsWith('When asked · '))}
+  assert.equal(bare.items.length,old.summary.items.length-2)
+  const canonical = value => Array.isArray(value) ? '['+value.map(canonical).join(',')+']' : value && typeof value === 'object'
+    ? '{'+Object.keys(value).sort().map(key => JSON.stringify(key)+':'+canonical(value[key])).join(',')+'}' : JSON.stringify(value)
+  const digest = Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonical(bare)))).toString('hex')
+  await db.prepare("UPDATE agent_door_approvals SET saved=json_set(saved,'$.summary',json(?),'$.summary_sha256',?) WHERE id=?").bind(JSON.stringify(bare),digest,old.id).run()
+  assert.equal((await decide({...old,summary_sha256:digest})).state,'executed')
+})
