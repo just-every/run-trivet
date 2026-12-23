@@ -20,6 +20,17 @@ export function checkSize(report: Report, input: Submission) {
   if (new TextEncoder().encode(JSON.stringify([report,input])).byteLength > mostStored) throw tooLarge()
 }
 
+/** Saved comparisons to read together. One can hold 1.8 MB and takes several times that while it is read. */
+export function* inPages<T extends {size: number}>(rows: T[]): Generator<T[]> {
+  let page: T[] = [], size = 0
+  for (const row of rows) {
+    if (page.length === 50 || page.length && size+row.size > 3_000_000) { yield page; page = []; size = 0 }
+    page.push(row)
+    size += row.size
+  }
+  if (page.length) yield page
+}
+
 export type Summary = Pick<Decision, 'id' | 'actor' | 'recorded'> & { month: string; account: string; imported?: string }
 
 export async function recent(db: D1Database): Promise<Summary[]> {

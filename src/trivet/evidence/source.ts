@@ -41,20 +41,32 @@ export const knownColumn = (name: string) => headers.has(name.trim())
 
 export function readSource(grid: string[][]): { rows: Source[]; finding?: string } {
   if (!grid.length) return { rows: [] }
-  const names = grid[0].map(cell => cell.trim())
+  const { finding, read } = sourceReader(grid[0])
+  if (finding) return { rows: [], finding }
+  const rows: Source[] = []
+  for (const [index,cells] of grid.slice(1).entries()) {
+    const row = read(cells, index + 2)
+    if (typeof row === 'string') return { rows: [], finding: row }
+    rows.push(row)
+  }
+  return { rows }
+}
+
+/** Reads the rows under these headings one at a time. A text instead of a row says what is wrong with it. */
+export function sourceReader(head: string[]): { finding?: string; read(cells: string[], record: number): Source | string } {
+  const names = head.map(cell => cell.trim())
   const recognized = names.filter(name => headers.has(name))
-  if (new Set(recognized).size < recognized.length) return { rows: [], finding: 'Duplicate evidence CSV headers' }
+  const refused = (finding: string) => ({ finding, read: () => finding })
+  if (new Set(recognized).size < recognized.length) return refused('Duplicate evidence CSV headers')
   const indexes = new Map(fields.map(field => [
     field, columns[field].map(name => names.indexOf(name)).filter(index => index >= 0),
   ]))
   if (!(['qualified','won','booked','amount'] as const).some(field => indexes.get(field)?.length))
-    return { rows: [], finding: 'Supply a recognized qualification date, won date, booked value or amount column.' }
+    return refused('Supply a recognized qualification date, won date, booked value or amount column.')
   if (indexes.get('paid')?.length && !indexes.get('amount')?.length)
-    return { rows: [], finding: 'A payment date column requires a recognized Amount column.' }
-  const rows: Source[] = []
-  for (const [index,cells] of grid.slice(1).entries()) {
-    const record = index + 2
-    if (cells.length !== names.length) return { rows: [], finding: `Record ${record} has the wrong number of columns.` }
+    return refused('A payment date column requires a recognized Amount column.')
+  return { read(cells, record) {
+    if (cells.length !== names.length) return `Record ${record} has the wrong number of columns.`
     const row = { row: record } as Source
     for (const [field,positions] of indexes) {
       try {
@@ -63,15 +75,14 @@ export function readSource(grid: string[][]): { rows: Source[]; finding?: string
           if (field === 'currency') return value.toUpperCase()
           return value
         }))
-        if (values.size > 1) return { rows: [], finding: `Record ${record} has conflicting columns for ${columns[field][0]}.` }
+        if (values.size > 1) return `Record ${record} has conflicting columns for ${columns[field][0]}.`
         row[field] = values.values().next().value ?? ''
       } catch {
-        return { rows: [], finding: `Record ${record} has an invalid ${columns[field][0]}.` }
+        return `Record ${record} has an invalid ${columns[field][0]}.`
       }
     }
-    rows.push(row)
-  }
-  return { rows }
+    return row
+  } }
 }
 
 /** The stages a sales file has a column for. Without the column, nobody has counted who reached the stage. */
