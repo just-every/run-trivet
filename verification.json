@@ -27,7 +27,7 @@
       "commands": [
         "pnpm run build",
         "pnpm run test:runtime",
-        "node --experimental-strip-types --test tests/source-results.test.mjs tests/ad-week.test.mjs tests/month-budget.test.mjs tests/move-in.test.mjs",
+        "node --experimental-strip-types --test tests/results-line.test.mjs tests/source-results.test.mjs tests/ad-week.test.mjs tests/month-budget.test.mjs tests/move-in.test.mjs",
         "pnpm check:deployment-spec",
         "pnpm run build --site",
         "node --experimental-strip-types --test tests/home.test.mjs",

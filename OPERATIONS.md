@@ -124,6 +124,14 @@ Trivet has one job of its own, at minute 23 of every hour. It deletes the stored
 
 Read the ones after the version you have, up to the one you take. A release that is not listed needs nothing but the steps above.
 
+### The results line
+
+This comes with the first release after 0.1.34. Migration `0032_orders.sql` adds the table of paid orders. Without it, `trivet.results.read` and `POST /api/orders` fail and everything else keeps working. Six new settings are optional: `TRIVET_ORDERS_KEY`, `TRIVET_VISITS_URL`, `TRIVET_VISITS_KEY`, `TRIVET_VISITS_SITE`, `TRIVET_VISITS_GOAL` and `TRIVET_TIME_ZONE`. [Results](docs/results.md#connect-it-once) says what each holds. With none set, the door answers `503 orders_not_connected` and the line shows what is unknown.
+
+A backup holds the orders. After a [restore](#restore), have each payment tool send again what it sent since the backup. An order that is already there counts once.
+
+Undo: 0.1.34 needs the added file, as in [Go back](#go-back). Never remove 0032 or its table. Payment tools then get 404 from `/api/orders` and retry for as long as they are set to. After the return, have them send again what they gave up on.
+
 ### Trivet 0.1.34
 
 No migration, new setting, new binding or new scope. The store stays at 0031 and rer stays at 0.2.273. Agents get two new tools, `trivet.person.find` and `trivet.person.delete`, for a [customer who asks to see or delete their data](docs/delete-a-person.md). Deleting is in the destructive class, so check what your policy does with that class before an agent uses it.

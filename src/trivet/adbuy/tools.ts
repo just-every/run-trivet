@@ -459,7 +459,8 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
       + 'id alone: compare brokerConfiguration and its differences, version and as_of with saved campaign intent. Configuration cannot prove placement or settlement. Check read, pending, uncertainty, network_state, drift and effectiveCapMicros. Only rely on confirmed headroomMicros. '
       + 'from and to (UTC dates, to exclusive): spend, impressions, clicks and conversions by utm source and campaign, by day, with as_of, coverage and '
       + 'status complete, partial (reasons), no_source or read_failed. A 0 under complete is a real zero. '
-      + 'Before new money, add results (one row per inquiry from your own records) to from and to, account and currentMonth, or account, month and daily=true. '
+      + 'For paid orders and what one buyer cost, use trivet.results.read, which needs no records from you. '
+      + 'Before new money, you can also add results (one row per inquiry from your own records) to from and to, account and currentMonth, or account, month and daily=true. '
       + 'sourceResults then sets what each paid source has cost beside its inquiries, funded and refunded jobs and contribution, by week and to date, any day of the month. '
       + 'Read gaps and unattributed first. null is unknown. Nothing is saved as a record.',
     scope: 'campaigns:read', readOnly: true, classes: ['sensitive'], clauses: [...clauses, 'ADS-HISTORY-001'],

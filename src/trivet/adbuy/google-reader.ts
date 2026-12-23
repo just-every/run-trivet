@@ -13,7 +13,7 @@ const tools = {
 // Search can outlive either the polling bearer or the original approval.
 // Use the paired door's checks again without exposing credentials to the tool.
 export async function checkGoogleReader(options: AgentDoorOptions, request: Request | undefined, ctx: ToolContext,
-  scope: keyof typeof tools = 'google:inspect') {
+  scope: keyof typeof tools = 'google:inspect', tool = tools[scope]) {
   const lost = () => new ToolRefusal('authority_changed','Check current Google read authority before reading again.')
   // Local campaign readers retain the existing local/installer admission checks.
   if (scope === 'campaigns:read' && !ctx.consent) return
@@ -33,7 +33,7 @@ export async function checkGoogleReader(options: AgentDoorOptions, request: Requ
   if (!polling || ctx.approvers.length) {
     const row = await ctx.db.prepare(`SELECT id,saved FROM agent_door_approvals
       WHERE json_extract(saved,'$.decision_id')=? AND json_extract(saved,'$.tool')=?`)
-      .bind(ctx.operationId,tools[scope]).first<{id:string;saved:string}>()
+      .bind(ctx.operationId,tool).first<{id:string;saved:string}>()
     if (!row) throw lost()
     const saved: SavedApproval = JSON.parse(row.saved)
     if (!saved.businessAuthority) throw lost()

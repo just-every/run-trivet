@@ -192,6 +192,12 @@
       "name": "0031_campaign_decisions.sql",
       "sha256": "4da96eceb5f31ae73fd18a9b21291baf86ef484ffba7b4f39f97838ba5728359",
       "sql": "CREATE TABLE trivet_campaign_decisions (\n  id TEXT PRIMARY KEY,\n  campaign TEXT NOT NULL,\n  request TEXT NOT NULL,\n  recorded TEXT NOT NULL,\n  choice TEXT NOT NULL CHECK(choice IN ('keep','change','pause','stop')),\n  reasons TEXT NOT NULL,\n  revisit TEXT,\n  evidence TEXT NOT NULL CHECK(json_valid(evidence)),\n  actor TEXT NOT NULL,\n  actor_id TEXT NOT NULL\n);\nCREATE INDEX trivet_campaign_decisions_campaign ON trivet_campaign_decisions(campaign);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0032_orders.sql",
+      "sha256": "d6b89b7366ae546b867879d15e1320af29f802c3303e743ffa44eaf8e507602a",
+      "sql": "CREATE TABLE trivet_orders (\n  id TEXT PRIMARY KEY,\n  paid_at TEXT,\n  currency TEXT NOT NULL CHECK(length(currency)=3),\n  amount_minor INTEGER CHECK(amount_minor>0),\n  refunded_minor INTEGER NOT NULL DEFAULT 0 CHECK(refunded_minor>=0),\n  source TEXT,\n  campaign TEXT,\n  first_order TEXT,\n  received_at TEXT NOT NULL,\n  CHECK((paid_at IS NULL)=(amount_minor IS NULL)),\n  CHECK(amount_minor IS NULL OR refunded_minor<=amount_minor),\n  CHECK(campaign IS NULL OR source IS NOT NULL)\n);\nCREATE INDEX trivet_orders_paid ON trivet_orders(paid_at);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
@@ -218,6 +224,12 @@
     "MAIL_API_KEY",
     "INSTALLATION_KEY_PREVIOUS",
     "TRIVET_AD_NETWORK",
+    "TRIVET_ORDERS_KEY",
+    "TRIVET_VISITS_URL",
+    "TRIVET_VISITS_KEY",
+    "TRIVET_VISITS_SITE",
+    "TRIVET_VISITS_GOAL",
+    "TRIVET_TIME_ZONE",
     "TRIVET_GOOGLE_CUSTOMER_ID",
     "TRIVET_GOOGLE_LOGIN_CUSTOMER_ID",
     "TRIVET_GOOGLE_DEVELOPER_TOKEN",

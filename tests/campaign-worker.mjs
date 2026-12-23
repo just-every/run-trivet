@@ -56,7 +56,7 @@ export async function campaignWorker(t, edge, instant, broker = false, reporting
     d1Databases:['DB'], bindings:{...bindings,AUTH_ORIGIN:origin,SESSION_SECRET,
       INSTALLATION_KEY:installationKey,...(!edge ? {} : broker ? {
         TRIVET_AD_NETWORK:'http',TRIVET_AD_NETWORK_URL:'https://broker.invalid',TRIVET_AD_NETWORK_TOKEN:brokerToken,
-      } : {TRIVET_AD_NETWORK:'google',...(reporting.bindings ?? google)})},
+      } : {TRIVET_AD_NETWORK:'google',...(reporting.bindings ?? google)}),...reporting.settings},
     handleStructuredLogs:reporting.handleStructuredLogs,
     outboundService:edge ?? (()=>{ outbound++; throw Error('Unexpected outbound request') }),
   })
@@ -117,7 +117,7 @@ export async function campaignWorker(t, edge, instant, broker = false, reporting
     const record = await store.issue({operatorId:id,expectedVersion:version,kind:'native',session,now:Date.now()})
     return client(sessions.completed(session,record,'/agents').cookie.split(';')[0])
   }
-  return {...agent,origin,mismatchedSettings,restart,stop:()=>bind(true),owner:client(cookie),database,operator,unsigned:client('')}
+  return {...agent,send,origin,mismatchedSettings,restart,stop:()=>bind(true),owner:client(cookie),database,operator,unsigned:client('')}
 }
 
 export async function policySnapshot(database) {
