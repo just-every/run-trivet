@@ -9,6 +9,7 @@ import { lobbyResponse } from './base/lobby'
 import { setupStateResponse } from './base/setup-state'
 import { expireReplayCalls } from './modules/agent-door/index.ts'
 import { agentDoor } from './trivet/agent.ts'
+import { boundedBody } from './trivet/bounded-body.ts'
 import { business, authResponse, operatorAuth, runtimeBindings, type Bindings } from './auth.server'
 import { identity } from './identity'
 
@@ -30,6 +31,13 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     if (asset) return asset
     const path = new URL(request.url).pathname
     const bindings = runtimeBindings(env)
+    if (path === '/api/rer/agent-policy') {
+      // Anyone can post here, and the whole body is parsed before its signature is checked. A policy is kept in one
+      // D1 row of at most 2,000,000 bytes and arrives a third larger, so none that could be saved is refused.
+      const bounded = await boundedBody(request, 3 * 1024 * 1024)
+      if (!bounded) return new Response('Request body too large', { status: 413, headers: { 'cache-control': 'no-store' } })
+      request = bounded
+    }
     if (['/api/rer/business-settings','/rer-business-logo','/rer-business.css'].includes(path)) {
       const settings = await business(bindings).handle(request)
       if (settings) return rejectedResponse(request,settings)
