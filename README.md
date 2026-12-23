@@ -11,7 +11,7 @@ pnpm install --frozen-lockfile
 pnpm exec rer dev
 ```
 
-Open the private sign-in link printed by the command on this computer. Keep it out of logs and shared messages. Stop the local installation with `pnpm exec rer dev --stop`. For the offline deployment plan, backup and recovery see [Operations](OPERATIONS.md).
+Open the private sign-in link printed by the command on this computer. Keep it out of logs and shared messages. Stop the local installation with `pnpm exec rer dev --stop`. To back up, restore, update or mend an installation, follow the numbered steps in [Operations](OPERATIONS.md).
 
 ## Stop waste on Google Ads
 
