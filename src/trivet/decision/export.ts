@@ -20,7 +20,9 @@ function cell(value: Cell | undefined): string {
   if (value == null) return ''
   if (typeof value !== 'string') return String(value)
   const formula = /^[\s\p{Cc}\p{Cf}]*[=+\-@＝＋－＠\t\r\n]/u
-  const text = formula.test(value) ? "'" + value : value
+  // A spreadsheet set to semicolons or tabs splits inside the quotation marks, so a formula can begin there as well.
+  const inside = /([;\t\r\n][\s"\p{Cc}\p{Cf}]*)([=+\-@＝＋－＠]?)/gu
+  const text = (formula.test(value) ? "'" + value : value).replace(inside, (_, start, sign) => sign ? start + "'" + sign : start)
   return '"' + text.replace(/"/g, '""') + '"'
 }
 
