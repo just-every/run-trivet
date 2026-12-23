@@ -10,6 +10,8 @@ Orders come from a payment tool that [posts them](#post-an-order-from-any-paymen
 
 The read needs `campaigns:read`. Without arguments it covers the last four weeks, today included. `from` and `to` set other dates, `to` exclusive, up to 366 days. They are the company's own days, not UTC.
 
+If policy holds the read for a yes, collect the answer with the same arguments and `requestState`. The figures are read again. If a line, an unlabelled order or a gap was added since the yes, the answer is `approval_evidence_changed`: ask again without `requestState`.
+
 ## Read the line
 
 Each entry in `lines` is one advert or letter, by the `utm_source` and `utm_campaign` on its link. `says` puts it in a sentence:

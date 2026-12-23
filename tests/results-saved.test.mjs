@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { createHmac, randomBytes } from 'node:crypto'
 import { after, test } from 'node:test'
 import network from './ad-network.mjs'
+import { held, hold } from './campaign-review.mjs'
 import { campaignWorker, Response } from './campaign-worker.mjs'
 
 // The signer, the store and the Worker share one moved clock.
@@ -162,5 +163,28 @@ test('a month brought in counts once on its line and leaves when it is taken out
     // What the read asks of all orders at once may not grow with the table.
     const plan = async sql => (await db.prepare('EXPLAIN QUERY PLAN '+sql).all()).results.map(row => row.detail).join('; ')
     for (const sql of ['SELECT min(received_at) FROM trivet_orders','SELECT min(paid_at) FROM trivet_orders','SELECT count(*) FROM trivet_orders WHERE paid_at IS NULL AND refunded_minor>0'])
-      assert.match(await plan(sql),/^SEARCH trivet_orders USING (COVERING )?INDEX/,sql)  })
+      assert.match(await plan(sql),/^SEARCH trivet_orders USING (COVERING )?INDEX/,sql)
+  })
+
+  await t.test('an approved read is collected with new figures, and a line or order added since asks for a new yes',async () => {
+    await worker.signIn()
+    await worker.policy(false,{...held,rules:[...held.rules,hold('sensitive')]})
+    const collect = requestState => worker.rpc('campaigns:read decisions:read','tools/call',{name:'trivet.results.read',arguments:march,requestState})
+    const pending = await collect(), {approval} = pending._meta['com.runeditrun/error']
+    const row = (await (await worker.owner('/agents/api/approvals/'+approval.id)).json()).approval
+    const yes = await worker.owner('/agents/api/approvals/'+approval.id+'/approve',{method:'POST',body:JSON.stringify({revision:row.revision,summary_sha256:row.summary_sha256})})
+    assert.equal((await yes.json()).approval.state,'executed')
+    const line = answer => answer.structuredContent.lines.find(row => row.campaign === 'here')
+    const first = await collect(pending.requestState), {lines} = first.structuredContent
+    assert.ok(lines.length > 5,JSON.stringify(first))
+    assert.equal(await paid('h-2',{source:here.source,campaign:'here'}),200)
+    const second = await collect(pending.requestState)
+    assert.equal(second.structuredContent?.lines.length,lines.length,JSON.stringify(second))
+    assert.equal(line(second).buyers,line(first).buyers+1)
+    assert.ok(line(second).says.includes(line(second).oneBuyerCost.amount))
+    assert.equal(await paid('n-1',{source:'letter',campaign:'autumn'}),200)
+    const third = await collect(pending.requestState)
+    assert.equal(third._meta['com.runeditrun/error'].code,'approval_evidence_changed')
+    assert.equal(third.structuredContent,undefined)
+  })
 })

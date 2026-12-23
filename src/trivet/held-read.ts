@@ -1,7 +1,7 @@
 import type { ToolContext } from '../modules/agent-door/index.ts'
 import { hash } from './adbuy/store.ts'
 
-const keys = ['account','month','day','date','campaignId','source','campaign','currency']
+const keys = ['reference','account','month','day','date','campaignId','source','campaign','currency']
 
 /**
  * A report that a person approved runs again each time the agent collects it. The door then holds the new answer to the
@@ -23,7 +23,8 @@ export async function heldReport<T>(ctx: ToolContext, tool: string, result: T): 
       return value
     }
     const fields = Object.fromEntries(Object.entries(value).map(([key,item]) => [key,named(item,path+'.'+key)]))
-    if (!inList) return fields
+    // Where the approved answer had nothing, the door keeps it empty, so a figure that appears counts as a new record too.
+    if (!inList) { listed.push(path+'={}'); return fields }
     const id = fields.id ?? (keys.filter(key => typeof fields[key] === 'string').map(key => fields[key]).join('/') || undefined)
     listed.push(path+'='+JSON.stringify(id ?? value))
     return id === undefined ? fields : {id,...fields}

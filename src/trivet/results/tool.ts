@@ -4,6 +4,7 @@ import { campaignAuthority, permit } from '../authority.ts'
 import { adNetwork } from '../adbuy/providers.ts'
 import { spendWindow } from '../adbuy/spend.ts'
 import { allCampaigns } from '../adbuy/store.ts'
+import { heldReport } from '../held-read.ts'
 import { ordersConnected, orderSums } from './orders.ts'
 import { readVisits, visitsGoal, visitsMissing } from './visits.ts'
 import { rankedLabels, resultLines, word } from './line.ts'
@@ -110,7 +111,8 @@ export function resultsTool(env: Bindings, reader: (ctx: ToolContext) => Promise
         ...(visits?.timeZone && visits.timeZone !== timeZone ? [`Visits use the analytics site’s days (${word(visits.timeZone)}).`] : []),
         ...(timeZone !== 'UTC' && spend.as_of !== null ? ['The ad network reports spend in UTC days, so the first and last day can differ by some hours.'] : []),
       ]
-      return {result: {window: {...window, end: 'exclusive', timeZone}, asOf: new Date(ctx.now()).toISOString(), spendAsOf: spend.as_of, gaps, ...read, connect}}
+      return {result: await heldReport(ctx, 'trivet.results.read',
+        {window: {...window, end: 'exclusive', timeZone}, asOf: new Date(ctx.now()).toISOString(), spendAsOf: spend.as_of, gaps, ...read, connect})}
     },
   })
 }
