@@ -417,7 +417,7 @@ An HTTP network or broker answers JSON under its base URL. Every request carries
 | `GET /spend` | `campaigns` (comma-separated ids), `from`, `to` | `{asOf, finalThrough, days:[{campaign, day, spendMicros, impressions, clicks, conversions}]}` |
 
 - `spec` is `{name, currency, dailyBudgetMicros, capMicros, startDate, endDate, audience, creative}`, as in the create call. The destination is already tagged.
-- `campaign` is the spec plus `id`, `status` (`active`, `paused`, `stopped`, `in_review` or `rejected`), `review` (a note or null), `version` and `spentMicros`. Keep connection details out of every field. A note on a write answer that repeats the token is saved as withheld, and the write still counts.
+- `campaign` is the spec plus `id`, `status` (`active`, `paused`, `stopped`, `in_review` or `rejected`), `review` (a note or null), `version` and `spentMicros`. Keep connection details out of every field. A note on a write answer that repeats the token, or the broker's address with its path, is saved as withheld, and the write still counts.
 - For managed changes use a monotonically increasing, per-campaign `version` encoded as a canonical unsigned decimal string (for example `"9"` then `"10"`). Increment it on changes to settings, status, review or a downward spend correction. Spend can accumulate at the same version. Trivet compares counters exactly, even beyond JavaScript safe integers. Different opaque or mixed-format versions have no provable order. Reconcile with the broker before relying on such a connection.
 - The network must:
   - answer a repeated `requestId` with the result it already made, never a second campaign or change;

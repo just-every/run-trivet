@@ -31,6 +31,14 @@ const observedCreative = {...creativeSchema, properties: {...creativeSchema.prop
   destination: {...creativeSchema.properties.destination, maxLength: 32768},
 }}
 
+// Text that gives the connection away: the token, the query, the broker's address with its path, or the path alone
+// when a part of it can be a key. A path like /ads or /v1 alone is ordinary text that an ad's own page can hold.
+function connection(base: URL, token: string) {
+  const path = base.pathname.replace(/\/$/, ''), keyed = path.split('/').some(part => part.length >= (/\d/.test(part) ? 8 : 16))
+  const details = [token, base.search, path && (keyed ? path : base.host + path)].filter(Boolean)
+  return (text: string) => details.some(detail => text.includes(detail))
+}
+
 function inspection(value: unknown, base: URL, token: string) {
   const raw = row(value)
   const c = campaign(raw)
@@ -46,10 +54,10 @@ function inspection(value: unknown, base: URL, token: string) {
   if ([raw.startDate, raw.endDate].some(date => date !== null && !validateSchema(campaignSchema.properties.startDate, date))
     || (c.startDate && c.endDate && c.startDate > c.endDate)) malformed()
   // Reject reflected connection details even in an otherwise valid ad field.
-  const route = base.pathname.replace(/\/$/, '')
+  const repeats = connection(base, token)
   function check(item: unknown) {
     if (typeof item === 'string') {
-      if (item.includes(token) || (route && item.includes(route)) || (base.search && item.includes(base.search))) malformed()
+      if (repeats(item)) malformed()
     } else if (item && typeof item === 'object') {
       for (const field of Object.values(item)) check(field)
     }
@@ -105,7 +113,7 @@ export function httpNetwork(base: URL, token: string): AdNetwork {
     if (purpose === 'inspection') return inspection(answer.campaign, base, token)
     // The write may have happened, so keep the answer and drop only what repeats the connection.
     const found = campaign(answer.campaign)
-    const repeats = (text: string) => text.includes(token) || (!!base.search && text.includes(base.search))
+    const repeats = connection(base, token)
     if (repeats(found.id) || repeats(found.version)) malformed()
     return found.review !== null && repeats(found.review) ? { ...found, review: withheldNote } : found
   }
