@@ -1,5 +1,17 @@
 # Changes
 
+## 0.1.39 · 2026-12-23
+
+The tool itself works as it did in 0.1.38. What is new is the public page, the guides and the README, which now promise only what Trivet does.
+
+The page says for Google Ads, Meta Ads, Microsoft Ads and an ad broker what works: spend from a file, fetching the spend, pausing and buying. Buying needs an ad broker that speaks Trivet's interface, and none comes with Trivet. A campaign that no sales record matches shows a dash, as in the tool, and never a zero. The example shows the advice, the choices and the reasons that the tool shows for the same files. The page also says what the page for your yes tells you, what happens to a purchase whose answer was lost, and which steps need an agent of your own. The guide to the two files has a filled-in example now, and says to write a refund on one row only, so that no row stays open for it.
+
+One figure is put right. The notes of 0.1.38 name a sales file with up to 400,000 rows. That holds for rows with next to nothing in them. With the columns filled in, about 40,000 rows go in with one call, because the three files together can hold 4,000,000 characters. The guide on moving in says so now.
+
+There is no migration, no new setting and no new scope. Waiting requests stay good.
+
+From 0.1.38 there is nothing to decide first and nothing to ask again. From an older version, read Trivet 0.1.38 in OPERATIONS.md and the ones before it first, and apply every missing migration through 0036 before the new Worker. The tools are the same, so `tools/list` needs no refresh. For undo, deploy signed 0.1.38 on the same stores and bindings. Both have the same tables, and nothing closes in either direction.
+
 ## 0.1.38 · 2026-12-23
 
 The page on which you say yes to an ad now says in plain words what a yes does: whether the ads run, until when, and up to which amount they can spend. A whole amount stands there once, as you would write it, and stays on the page after you decided. The limit for the month is the one recorded in the ad's own currency, for the month in which the ad starts. A higher cap that lets an ended campaign run again counts all it can spend from then on. A yes after the start date says that the ad network may start late or refuse. Once the end date is over, an old yes buys nothing.

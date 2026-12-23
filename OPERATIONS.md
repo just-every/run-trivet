@@ -126,6 +126,16 @@ Trivet has one job of its own, at minute 23 of every hour. It deletes the stored
 
 Read the ones after the version you have, up to the one you take. A release that is not listed needs nothing but the steps above.
 
+### Trivet 0.1.39
+
+The tool works as in 0.1.38. Only the public site, the guides and the README changed. No migration, setting, binding or scope, and rer stays at 0.2.282. The store stays at 0036.
+
+From 0.1.38 there is nothing to decide and nothing to ask again: requests that wait stay good, and keys, people, sessions, Pause and Stop go on as before. From an older version, follow [Trivet 0.1.38](#trivet-0138) and the ones before it, which add migrations and close some requests. The steps of [Update](#update) add every missing table before the new version serves.
+
+Undo: 0.1.38 has the same tables. Follow [Go back](#go-back) without step 4. Hosted, `rer deploy --put-back` works. Nothing has to be answered first, and nothing closes in either direction.
+
+For the [rehearsal](tests/release-38-return.mjs), keep the built `dist/server` of 0.1.38 outside the checkout, build this version and run `TRIVET_PARENT_38=/path/to/server node --experimental-strip-types --test tests/release-38-return.mjs`.
+
 ### Trivet 0.1.38
 
 One migration. `0036_staged_comparisons.sql` adds the table in which an import or a deletion prepares its months before it saves them all at once. Apply it before the new Worker. Without it, imports of past months, deletions of a person and [the hourly job](#the-hourly-job) fail. The steps of [Update](#update) add it. rer goes to 0.2.282. The copies of Agent Door, sign-in, first owner, demo label and Business settings are those of Base `rer-v0.2.282`, commit `a4492b07`. No new scope. One new setting is optional: `RER_IMPORT_DOOR=off` keeps agents from bringing records in while Trivet is linked to a Business, whatever the owner chose.
