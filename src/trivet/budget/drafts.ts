@@ -23,6 +23,13 @@ export type Revision = Omit<Draft,'proposal'> & Omit<Proposal,'rationale'|'outsi
 
 export const unsuperseded = 'NOT EXISTS(SELECT 1 FROM trivet_budget_drafts later WHERE later.previous_id=trivet_budget_drafts.id)'
 
+/** The latest version of each budget, newest first, for an agent that no longer has the IDs. */
+export async function latestDrafts(db: D1Database, most = 50) {
+  const {results} = await db.prepare(`SELECT id,previous_id AS previousId,revision,recorded,actor,proposal
+    FROM trivet_budget_drafts WHERE ${unsuperseded} ORDER BY rowid DESC LIMIT ?`).bind(most+1).all<Omit<Draft,'proposal'> & {proposal:string}>()
+  return {drafts:results.slice(0,most).map(row => ({...row,proposal:JSON.parse(row.proposal) as Proposal})),complete:results.length <= most}
+}
+
 export async function draftChains(db: D1Database) {
   // A unique predecessor reference makes each leaf the head of one display group.
   // Row order sorts the groups only. Even a very old parent belongs in its chain.

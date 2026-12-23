@@ -1,6 +1,6 @@
 import { defineTool, type ResourceDefinition, type ToolContext } from '../../modules/agent-door/index.ts'
 import { invalid, permit } from '../authority.ts'
-import { draftId, loadDraft, saveDraft } from './drafts.ts'
+import { draftId, latestDrafts, loadDraft, saveDraft } from './drafts.ts'
 import { proposal, proposedAmount } from './proposal.ts'
 
 const id = {type:'string',pattern:'^[a-f0-9]{64}$'}
@@ -46,12 +46,16 @@ export const budgetSave = defineTool({
 
 export const budgetRead = defineTool({
   ...shared,name:'trivet.budget.read',scope:'budgets:read',readOnly:true,title:'Read a private budget proposal',
-  description:'Read a saved revision by id or check this agent’s original saveKey after an interrupted call.',
+  description:'Read a saved revision by id or check this agent’s original saveKey after an interrupted call. With no arguments it returns the latest version of each budget, up to 50, newest first. previousId leads to the version before.',
   inputSchema:{type:'object',properties:{id,saveKey:{type:'string',minLength:1,maxLength:200}},
-    oneOf:[{required:['id']},{required:['saveKey']}],additionalProperties:false},
-  classify(_args,ctx) { permit(ctx.person); return facts },
+    oneOf:[{required:['id']},{required:['saveKey']},{maxProperties:0}],additionalProperties:false},
+  async classify(args,ctx) {
+    permit(ctx.person)
+    return Object.keys(args).length ? facts : [{class:'sensitive' as const,facts:{kind:'budget',measure:Math.max(1,(await latestDrafts(ctx.db)).drafts.length)}}]
+  },
   async run(args,ctx) {
     permit(ctx.person)
+    if (!Object.keys(args).length) return {result:await latestDrafts(ctx.db)}
     const id = typeof args.id === 'string' ? args.id : await draftId(ctx,String(args.saveKey))
     const found = await loadDraft(ctx.db,id)
     return {result:found ? {committed:true,...found} : {committed:false}}
