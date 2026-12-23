@@ -291,6 +291,9 @@ function hint(value: string) {
 const outside = ['Backups and archives made before this deletion','Exports, CRM and payment records the sales rows came from','Audience lists at an ad network',
   'Unused space in a local database file until it is written over, and Cloudflare’s own copies of a hosted database for up to 30 days']
 
+// The door asks for the size and then the page of one call. A long history is read once for both. The deletion itself reads it again.
+const counted = new WeakMap<Record<string,unknown>,Found>()
+
 export function personTools(secret: string) {
   return [defineTool({
     ...shared,name:'trivet.person.find',scope:'decisions:read',readOnly:true,classes:['sensitive'],title:'Find what is kept about a person',
@@ -312,10 +315,12 @@ export function personTools(secret: string) {
       permit(ctx.person)
       const {person,deletions:sent} = given(args)
       if (!person.length && !sent.length) throw new ToolRefusal('invalid_arguments','Send person, deletions or both.',{field:'person'})
-      return [{class:'sensitive',facts:{kind:'personal',measure:1}},{class:'destructive',facts:{measure:Math.max(1,rowsOf(await search(ctx.db,who(person,sent))))}}]
+      const found = await search(ctx.db,who(person,sent))
+      counted.set(args,found)
+      return [{class:'sensitive',facts:{kind:'personal',measure:1}},{class:'destructive',facts:{measure:Math.max(1,rowsOf(found))}}]
     },
     async summary(args,ctx) {
-      const {person,deletions:sent} = given(args), found = await search(ctx.db,who(person,sent)), rows = rowsOf(found)
+      const {person,deletions:sent} = given(args), found = counted.get(args) ?? await search(ctx.db,who(person,sent)), rows = rowsOf(found)
       // The list is only checks, so the page says how many of them this installation has really seen before.
       const before = new Set((await deletions(ctx.db)).map(entry => entry.split('.')[0])), unknown = sent.filter(entry => !before.has(entry.split('.')[0])).length
       const reasons = found.places.filter(place => place.text).length+found.campaignDecisions.length+found.budgets.length
