@@ -83,7 +83,7 @@ function section(c: Campaign, decisions: CampaignDecision[], tags: CampaignTag[]
         : `Cap ${cap(c.spec.capMicros)} · Spend unknown`}</p>
     ${lostText(c,now)}
     ${o?.review ? `<p>Network note: ${escape(o.review)}</p>` : ''}
-    ${latest ? decision(latest,tagged) : '<p>No decision recorded yet, so results are unknown.</p>'}
+    ${latest ? decision(latest,tagged) : '<p>Your agent has not yet recorded how these ads did, so their results are unknown here.</p>'}
     ${earlier.length ? `<details><summary>Earlier decisions (${decisions.length < decisionsKept ? '' : 'latest '}${earlier.length})</summary>${earlier.map(row => decision(row,tagged)).join('')}</details>` : ''}
   </section>`
 }
