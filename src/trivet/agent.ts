@@ -4,6 +4,7 @@ import { googlePauseTools } from './adbuy/google-pause.ts'
 import { agentDecisionId, RevisionConflict, RecordConflict, RecordPaused, save } from './record.ts'
 import { canUseTrivet, permit, facts, invalid } from './authority.ts'
 import { budgetSave, budgetRead, budgetResource } from './budget/tools.ts'
+import { money, quote } from './adbuy/review.ts'
 import { campaignTools } from './adbuy/tools.ts'
 import { jobNames, plan, ingest } from './planning.ts'
 import branding from '../branding.json'
@@ -72,8 +73,13 @@ function monthly(record: boolean) {
       catch (error) { throw invalid(error) }
     },
     summary(args,ctx) {
-      const {input} = analyze(args,ctx)
-      return {target:{name:'Google Ads '+input.account},items:[input.month, input.currency,'Historical comparison only',...(predecessor(args) ? ['Supersedes '+predecessor(args)] : [])]}
+      const {input,report} = analyze(args,ctx), {review,campaigns} = report
+      return {target:{name:'Google Ads '+input.account},items:[input.month, input.currency,'Historical comparison only',
+        'Account spend: '+money(input.controlMicros,input.currency),`Ads file of ${input.extracted}, sales records of ${input.asOf}, ${quote(input.timeZone)}`,
+        `Qualified within ${input.windowDays} days: ${quote(input.qualification)}`,
+        ...(review ? [...review.calls.map(({campaign,choice},i) => `${choice}: ${quote(campaigns[i].name)} (campaign ${quote(campaign)})`),
+          'Reasons: '+quote(review.reasons),'Revisit: '+report.revisit] : ['No call on any campaign']),
+        ...(predecessor(args) ? ['Supersedes '+predecessor(args)] : [])]}
     },
     async run(args,ctx) {
       const {input,report:compared} = analyze(args,ctx)

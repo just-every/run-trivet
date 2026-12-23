@@ -122,6 +122,7 @@ test('a named member can reach and decide older work across two invisible window
   const choice = ({revision,summary_sha256}) => ({revision,summary_sha256})
   const evidence = choice(original)
   const detail = await (await read('/agents/approvals/'+draft)).text()
+  assert.ok(detail.includes('Rationale: &quot;Confirm parts availability &amp; service capacity'))
   assert.ok(detail.includes(`action="${approvalPath}/approve"`))
   assert.ok(detail.includes(`name="revision" value="${evidence.revision}"`))
   assert.ok(detail.includes(`name="summary_sha256" value="${evidence.summary_sha256}"`))

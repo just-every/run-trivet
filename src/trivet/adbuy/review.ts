@@ -12,12 +12,12 @@ export const statuses = {pause: 'paused', resume: 'active', stop: 'stopped'} as 
 // The person door escapes HTML, but normal HTML collapses whitespace. Quote
 // each value independently and make controls, bidi overrides and extra spaces
 // visible. Literal backslashes are escaped first, so this is reversible.
-function quote(value: string) {
+export function quote(value: string) {
   return JSON.stringify(value).replace(/(?<= ) |(?! )[\p{Cc}\p{Cf}\p{Z}]/gu, character =>
     character.split('').map(unit => '\\u' + unit.charCodeAt(0).toString(16).padStart(4, '0')).join(''))
 }
 
-const money = (micros: number, currency: string) => `${currency} ${historyCost(micros, currency)} (${micros} ${micros === 1 ? 'micro' : 'micros'})`
+export const money = (micros: number, currency: string) => `${currency} ${historyCost(micros, currency)} (${micros} ${micros === 1 ? 'micro' : 'micros'})`
 const list = (values?: string[]) => values ? '[' + values.map(quote).join(', ') + ']' : 'not set'
 
 // A previous edition accepted private image URLs. A corrective replacement

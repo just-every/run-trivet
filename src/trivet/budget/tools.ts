@@ -1,4 +1,5 @@
 import { defineTool, type ResourceDefinition, type ToolContext } from '../../modules/agent-door/index.ts'
+import { money, quote } from '../adbuy/review.ts'
 import { invalid, permit } from '../authority.ts'
 import { draftId, loadDraft, saveDraft } from './drafts.ts'
 import { proposal, proposedAmount } from './proposal.ts'
@@ -36,7 +37,13 @@ export const budgetSave = defineTool({
   classify(args,ctx) { checked(args,ctx); return facts },
   summary(args,ctx) {
     const p = checked(args,ctx)
-    return {target:{name:'Private budget for '+p.month},items:[proposedAmount(p),...(p.outside ? ['Records money spent or promised outside Trivet'] : []),'Draft only. No spending authority.']}
+    const {outside} = p, cost = (micros: number) => money(micros,p.currency!)
+    return {target:{name:'Private budget for '+p.month},items:[proposedAmount(p),
+      ...(outside ? ['Records money spent or promised outside Trivet','Outside source: '+quote(outside.source),
+        `Spent outside through ${outside.through}: ${cost(outside.spentMicros)}`,'Promised outside: '+cost(outside.promisedMicros),
+        'Company limit for the month: '+(outside.limitMicros === undefined ? 'not set' : cost(outside.limitMicros))] : []),
+      'Rationale: '+quote(p.rationale),'Revisit: '+(p.revisit ?? 'not set'),
+      ...(typeof args.previousId === 'string' ? ['Replaces draft '+args.previousId] : []),'Draft only. No spending authority.']}
   },
   async run(args,ctx) {
     const saved = await saveDraft(ctx,checked(args,ctx),typeof args.previousId === 'string' ? args.previousId : null)

@@ -283,8 +283,10 @@ test('an import waits for approval, stops with Pause and says what is wrong with
   const write = args => worker.call('decisions:write','history.import',args)
   const rows = async () => (await (await worker.database()).prepare('SELECT count(*) AS n FROM trivet_decisions').first()).n
   await worker.policy(false,heldPolicy())
-  const waiting = await write({...base,idempotency_key:'held'})
+  const waiting = await write({...base,notes:'Counted twice\u202e',idempotency_key:'held'})
   assert.equal(waiting.code,'approval_required',JSON.stringify(waiting))
+  const {approval} = await (await worker.owner('/agents/api/approvals/'+waiting.approval.id)).json()
+  assert.ok(approval.summary.items.includes(String.raw`Notes: "Counted twice\u202e"`),JSON.stringify(approval.summary))
   assert.equal(await rows(),0)
   await worker.policy(true)
   assert.match((await write({...base,idempotency_key:'paused'})).code,/paused/)

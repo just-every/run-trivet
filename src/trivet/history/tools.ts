@@ -1,6 +1,7 @@
 import { runningPair } from '../../modules/agent-door/pairing.ts'
 import { defineTool, prepareBearerWrite, ToolRefusal, type JsonSchemaObject, type ToolContext } from '../../modules/agent-door/index.ts'
 import { retire } from '../../modules/agent-door/retired-refs.ts'
+import { quote } from '../adbuy/review.ts'
 import { facts, invalid, permit } from '../authority.ts'
 import type { Imported, Submission } from '../model.ts'
 import { fileLimit, mostMonths, yearOf, type Month } from './year.ts'
@@ -155,11 +156,15 @@ export const historyImport = defineTool({
   async summary(args,ctx) {
     if (typeof args.undo === 'string') {
       const months = await importMonths(ctx.db,args.undo), gone = months.filter(row => row.removable)
-      return {target:{name:months.length ? 'Google Ads '+months[0].account : 'Imported months'},items:[`Remove ${gone.length} imported months`,...gone.length < months.length ? [`Keep ${months.length-gone.length} that people have worked on`] : []]}
+      const named = (rows: typeof months) => rows.length ? ': '+rows.map(row => row.month).join(', ') : ''
+      return {target:{id:args.undo,name:months.length ? 'Google Ads '+months[0].account : 'Imported months'},items:[`Remove ${gone.length} imported months${named(gone)}`,
+        ...gone.length < months.length ? [`Keep ${months.length-gone.length} that people have worked on${named(months.filter(row => !row.removable))}`] : []]}
     }
-    const year = read(args,ctx), {months} = year
-    return {target:{name:'Google Ads '+year.account},items:[`${months.length} past months, ${months[0].month} to ${months.at(-1)!.month}`,
-      usd(months.reduce((sum,{line}) => sum+line.spendMicros,0),year.currency)+' of past spend','From '+year.imported.source,'Past figures only. No ads change.']}
+    const year = read(args,ctx), {months,imported} = year, {input} = months[0]
+    return {target:{name:'Google Ads '+year.account},items:[`${months.length} past months: ${months.map(row => row.month).join(', ')}`,
+      usd(months.reduce((sum,{line}) => sum+line.spendMicros,0),year.currency)+' of past spend','From '+quote(imported.source),
+      ...(imported.notes ? ['Notes: '+quote(imported.notes)] : []),`Ads files of ${input.extracted}, sales records of ${input.asOf}, ${quote(input.timeZone)}`,
+      `Qualified within ${input.windowDays} days: ${quote(input.qualification)}`,'Past figures only. No ads change.']}
   },
   async run(args,ctx) {
     permit(ctx.person)

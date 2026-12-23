@@ -8,7 +8,7 @@ import { campaignAuthority, facts, permit } from '../authority.ts'
 import { NetworkFailure, type AdNetwork, type CampaignSpec, type DesiredStatus, type NetworkCampaign } from './network.ts'
 import { adNetwork } from './providers.ts'
 import { audienceSchema, creativeSchema, campaignSchema, changeSchema, changed, FieldError, minorUnits, newCampaign, publicUrl } from './spec.ts'
-import { pendingReduction, statuses, summary, type Intent } from './review.ts'
+import { pendingReduction, quote, statuses, summary, type Intent } from './review.ts'
 import { spendWindow } from './spend.ts'
 import { managedSpend, googleSpend } from './paid-spend.ts'
 import { parseResults, resultsSchema, sourceResults } from './results.ts'
@@ -357,8 +357,11 @@ function decideTool(env: Bindings) {
     },
     async summary(args, ctx) {
       const {window, results, choice, reasons, revisit} = decisionInput(args), row = await campaign(ctx, args.id)
-      return {target: {id: row.id, name: row.spec.name}, items: ['Decision: ' + choice, 'Window: ' + window.from + ' to ' + window.to + ' (exclusive)',
-        'Inquiries supplied: ' + (results ? results.inquiries.length : 'none, results unknown'), 'Revisit: ' + (revisit ?? 'not set'), 'Reasons: ' + reasons,
+      const outcomes = (['funded', 'refunded', 'lost', 'open', undefined] as const)
+        .map(outcome => `${results?.inquiries.filter(item => item.outcome === outcome).length} ${outcome ?? 'unknown'}`).filter(line => !line.startsWith('0 '))
+      return {target: {id: row.id, name: quote(row.spec.name)}, items: ['Decision: ' + choice, 'Window: ' + window.from + ' to ' + window.to + ' (exclusive)',
+        'Inquiries supplied: ' + (results ? `${results.inquiries.length} through ${results.through}${outcomes.length ? ` (${outcomes.join(', ')})` : ''}` : 'none, results unknown'),
+        'Revisit: ' + (revisit ?? 'not set'), 'Reasons: ' + quote(reasons),
         'Record only. No change at the network.']}
     },
     async run(args, ctx) {

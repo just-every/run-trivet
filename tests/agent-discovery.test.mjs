@@ -115,10 +115,14 @@ test('a held monthly decision rechecks the sponsor on approval after restart',as
   await policy(false,document)
   assert.deepEqual(await list(buyer),names(all))
   const hold = async key => {
-    const held = await call(buyer,'decision.record',{...month,idempotency_key:key})
+    const review = {calls:[{campaign:'321',choice:'Pause'},{campaign:'455',choice:'Retain'}],reasons:'Leads were\nnot qualified',revisit:'2025-09-01'}
+    const held = await call(buyer,'decision.record',{...month,review,idempotency_key:key})
     assert.equal(held.code,'approval_required')
     const path = '/agents/api/approvals/'+held.approval.id
-    const {approval:{revision,summary_sha256}} = await (await owner(path)).json()
+    const {approval:{revision,summary_sha256,summary}} = await (await owner(path)).json()
+    // The person approves what is saved, so the page names every call.
+    for (const line of ['Pause: "Payroll integrations" (campaign "321")','Retain: "Free templates" (campaign "455")',
+      String.raw`Reasons: "Leads were\nnot qualified"`,'Revisit: 2025-09-01']) assert.ok(summary.items.includes(line),line)
     return async () => {
       const response = await owner(path+'/approve',{method:'POST',body:JSON.stringify({revision,summary_sha256})})
       return (await response.json()).approval
