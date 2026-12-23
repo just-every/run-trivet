@@ -124,6 +124,28 @@ Trivet has one job of its own, at minute 23 of every hour. It deletes the stored
 
 Read the ones after the version you have, up to the one you take. A release that is not listed needs nothing but the steps above.
 
+### Trivet 0.1.35
+
+Migration `0032_agent_standing_approvals.sql` adds the table of lasting approvals. Apply it before the new Worker serves. The steps of [Update](#update) do that. Trivet sends customers nothing, so the table stays empty. rer goes to 0.2.278. The copy of Agent Door is that of Base `rer-v0.2.278`, commit `8a5c7310c9b7404551e078050b19ea5224831b74`. No new scope. `trivet.history.export` is a new tool under `decisions:read`.
+
+`RER_AGENT_INSTALLER_KEYS` is a new optional setting of a hosted deployment that stands alone. [Connect your agent](docs/connect-agent.md) says how to make it. Without it nothing changes.
+
+Before the update, answer the waiting requests under **Agents**. A campaign purchase, a change or resume of a campaign, a monthly decision and a past-month import or its undo can close as `approval_evidence_changed` when they are answered afterwards, because their page now says more. Nothing runs and nothing is bought. The agent asks again with a new `idempotency_key`. A waiting budget or deletion runs as before.
+
+After the update:
+
+1. Read the company's `external` rules on **Agents** or in Business. An ad is public, and those rules decide about it as before.
+2. Months that were brought in once can now be brought up to date with `"update":true`. See [Move in](docs/move-in.md#bring-the-history-in).
+3. Before the next import, take everyone who was deleted out of the sheet. The answer names the rows.
+
+Undo: first take back on 0.1.35 any update of past months you do not want, because 0.1.34 cannot and keeps the updated month as the current one. Answer the waiting requests of the kinds above, because 0.1.34 closes them in the same way. Then follow [Go back](#go-back) with the added file. Keep the file and its record in `d1_migrations`. `rer deploy --put-back` does not cross this release. On 0.1.34:
+
+- An agent has to pause a rejected ad before it can change it, a day without a figure is only a missing line, and there is no export of past months.
+- `trivet.person.delete` fails with `execution_failed` and deletes nobody if a stored answer names the customer, as it does for 30 days after somebody typed the name in a reason. The cause is that 0.1.34 does not know the added table. So delete who asked for it before you go back. If somebody asks later, stop Trivet and save the records. Check that `SELECT count(*) FROM agent_door_standing_approvals` gives 0, run `DROP TABLE agent_door_standing_approvals`, and send the deletion again with a new key. Local: `pnpm exec wrangler d1 execute DB --local --command "…" -y`.
+- Before 0.1.35 serves again, run the file once if you dropped the table: `pnpm exec wrangler d1 execute DB --local --file migrations/core/0032_agent_standing_approvals.sql -y`. The update does not, because the database records it as applied.
+
+Requests that nobody answered meanwhile are good again when 0.1.35 returns. For the [rehearsal](tests/release-34-return.mjs), keep the built `dist/server` of 0.1.34 outside the checkout, build this version and run `TRIVET_PARENT_34=/path/to/server node --experimental-strip-types --test tests/release-34-return.mjs`.
+
 ### Trivet 0.1.34
 
 No migration, new setting, new binding or new scope. The store stays at 0031 and rer stays at 0.2.273. Agents get two new tools, `trivet.person.find` and `trivet.person.delete`, for a [customer who asks to see or delete their data](docs/delete-a-person.md). Deleting is in the destructive class, so check what your policy does with that class before an agent uses it.
