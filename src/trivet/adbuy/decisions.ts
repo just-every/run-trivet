@@ -66,16 +66,18 @@ export async function saveDecision(ctx: ToolContext, request: string, decision: 
 /** How many decisions a read returns for one campaign. Older ones stay saved. */
 export const decisionsKept = 20
 
+// A restored backup numbers its rows anew, so only the date says which decision is the latest.
+const byAge = `SELECT *,rowid AS saved,row_number() OVER (PARTITION BY campaign ORDER BY recorded DESC,rowid DESC) AS age
+    FROM trivet_campaign_decisions WHERE campaign IN (SELECT value FROM json_each(?))`
+
 /** The latest decisions on each campaign, newest first. */
 export async function campaignDecisions(db: D1Database, campaigns: string[]) {
-  return (await db.prepare(`SELECT ${columns} FROM (SELECT *,rowid AS saved,row_number() OVER (PARTITION BY campaign ORDER BY rowid DESC) AS age
-    FROM trivet_campaign_decisions WHERE campaign IN (SELECT value FROM json_each(?))) WHERE age<=? ORDER BY saved DESC`)
+  return (await db.prepare(`SELECT ${columns} FROM (${byAge}) WHERE age<=? ORDER BY recorded DESC,saved DESC`)
     .bind(JSON.stringify(campaigns),decisionsKept).all<Row>()).results.map(parse)
 }
 
 /** The latest call on each campaign, so a returning agent sees what is due without opening every one. */
 export async function latestDecisions(db: D1Database, campaigns: string[]) {
-  return (await db.prepare(`SELECT id,campaign,choice,revisit,recorded FROM trivet_campaign_decisions WHERE rowid IN (
-    SELECT max(rowid) FROM trivet_campaign_decisions WHERE campaign IN (SELECT value FROM json_each(?)) GROUP BY campaign) ORDER BY rowid DESC`)
+  return (await db.prepare(`SELECT id,campaign,choice,revisit,recorded FROM (${byAge}) WHERE age=1 ORDER BY recorded DESC,saved DESC`)
     .bind(JSON.stringify(campaigns)).all<Pick<CampaignDecision, 'id' | 'campaign' | 'choice' | 'revisit' | 'recorded'>>()).results
 }

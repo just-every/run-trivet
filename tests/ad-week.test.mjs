@@ -213,6 +213,12 @@ test('an agent runs a week of paid ads inside 1,500 dollars and its owner reads 
   // Friday's decision keeps the figures it was made on.
   assert.match(repair,/Earlier decisions .*Two funded jobs.* Funded jobs 2 Refunded jobs 0 Contribution so far \$420\.00/)
   assert.equal((await worker.owner('/app?campaigns&after=unknown')).status,404)
+  // Restoring a backup numbers the rows anew, here the other way round. The latest decision is still Monday's pause.
+  const latest = (await read({})).decisions, restored = await worker.database()
+  await restored.batch(['CREATE TABLE copy AS SELECT * FROM trivet_campaign_decisions ORDER BY rowid DESC','DELETE FROM trivet_campaign_decisions',
+    'INSERT INTO trivet_campaign_decisions SELECT * FROM copy ORDER BY rowid','DROP TABLE copy'].map(sql => restored.prepare(sql)))
+  assert.deepEqual((await read({})).decisions,latest)
+  assert.equal(await lee(new URL(refund.url).pathname+new URL(refund.url).search),after)
   assert.deepEqual(writes.slice(7),['POST /campaigns/'+campaigns.repair.networkId+'/status'])
   note('Agent calls: '+calls)
 })

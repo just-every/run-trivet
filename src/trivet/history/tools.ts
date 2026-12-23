@@ -46,7 +46,7 @@ const same = (a: Submission, b: Submission) => (['historyCsv','evidenceCsv','con
 /** What Trivet already holds for these months. A month that has a comparison is never written again. */
 async function held(db: D1Database, year: Year) {
   const {results} = await db.prepare(`SELECT id,month,json_extract(snapshot,'$.imported.id') AS imported FROM trivet_decisions
-    WHERE account=? AND month IN (SELECT value FROM json_each(?)) ORDER BY rowid DESC`)
+    WHERE account=? AND month IN (SELECT value FROM json_each(?)) ORDER BY recorded DESC,rowid DESC`)
     .bind(year.account,JSON.stringify(year.months.map(row => row.month))).all<Saved>()
   const inputs = new Map(year.months.map(row => [row.month,row.input])), matches = new Set<string>()
   // Read the saved files a few months at a time, because all of them together can be as large as the ones sent.
