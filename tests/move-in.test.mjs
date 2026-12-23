@@ -176,6 +176,10 @@ test('a company moves a year of agency-run ads in, loses nothing, and works from
   const winter = await ok('decisions:read','decision.list',{from:'2031-11',to:'2032-02'})
   assert.deepEqual(winter.months.map(row => row.campaigns.find(c => c.campaign === '21044118002').spendMicros),
     ['2031-11','2031-12','2032-01','2032-02'].map(month => usd(spent(month,'21044118002').cost)))
+  // What no campaign gets is named, so the campaigns and the rest are the month.
+  for (const row of winter.months) assert.deepEqual([row.qualified,row.receivedMicros],['qualified','receivedMicros'].map(key =>
+    row.campaigns.reduce((sum,c) => sum+(c[key] ?? 0),key === 'qualified' ? row.uncredited.qualified : row.uncredited.received.find(({currency}) => currency === 'USD')?.micros ?? 0)))
+  assert.ok(winter.months.some(row => row.uncredited.received.length))
 
   // GOOGLE (played): nobody turned the rule with the Spanish name off, so on Tuesday it started a paused campaign.
   enabled.add('21044118010')

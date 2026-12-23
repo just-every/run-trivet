@@ -20,6 +20,10 @@ export async function lookBack(db: D1Database, from: string, to: string) {
       spendMicros:history.spend,accountMicros:period.controlMicros,...(history.incompleteSpend ? {incompleteSpend:true} : {}),
       qualified:data.matchedQualified+data.unresolvedQualified,receivedMicros:Number(money.matched.net+money.unresolved.net),
       ...(other.length ? {otherReceived:other} : {}),
+      // Counted in the month and credited to no campaign below: nobody knows the ad, or the money is in another currency than the spend.
+      uncredited:{qualified:data.unresolvedQualified,
+        won:[...evidence.unresolved,...evidence.attributed.filter(({campaign}) => data.withoutSpend.includes(campaign))].reduce((sum,{totals}) => sum+totals.won,0),
+        received:[...data.values].filter(([,{unresolved}]) => unresolved.net).map(([currency,{unresolved}]) => ({currency:currency || null,micros:Number(unresolved.net)}))},
       withheld:(evidence.exceptions?.length ?? 0)+(evidence.withheldQualified?.length ?? 0),
       // No sales record names this campaign. That is not a count of zero.
       campaigns:campaigns.map(c => {
