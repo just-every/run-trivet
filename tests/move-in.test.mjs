@@ -267,12 +267,12 @@ test('a Meta Ads Manager export goes in as downloaded, and a row that fits no mo
   const preview = change => worker.call('decisions:read','history.preview',{...args,...change})
   const good = await preview()
   assert.deepEqual(good.months?.map(row => [row.month,row.spendMicros,row.differenceMicros,row.reportedConversions,row.qualifiedWithCampaign,row.received[0].withCampaignMicros]),
-    [['2032-02',usd(400),0,204,1,usd(580)],['2032-03',usd(320),0,null,0,0]],JSON.stringify(good))
+    [['2032-02',usd(400),0,null,1,usd(580)],['2032-03',usd(320),0,null,0,0]],JSON.stringify(good))
   assert.deepEqual(good.leftOut.months.map(row => [row.month,row.reason]),[['2032-04','month_not_over']])
   const saved = await worker.call('decisions:write','history.import',{...args,idempotency_key:'meta'})
   assert.equal(saved.saved,2)
   const again = await worker.call('decisions:read','decision.list',{from:'2032-02',to:'2032-02'})
-  assert.deepEqual(again.months[0].campaigns.map(c => [c.campaign,c.clicks]),[[id,120],[other,200]])
+  assert.deepEqual(again.months[0].campaigns.map(c => [c.campaign,c.clicks,c.reportedConversions]),[[id,120,4],[other,200,200]])
   // The balance of a February order is paid in April. Only February gets a new version, and the first one can still be read.
   const write = change => worker.call('decisions:write','history.import',{...args,...change})
   const month = async m => (await worker.call('decisions:read','decision.list',{from:m,to:m})).months.map(row => [row.id,row.receivedMicros])

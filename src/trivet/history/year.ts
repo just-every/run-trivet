@@ -71,7 +71,8 @@ function historyMonths(csv: string, running: string) {
     else if (id ? !totalLabel(id) : !/^(total|filtered total)/i.test(cells[0]?.trim() ?? '')) unread.push(start+i+2)
   }
   if (unread.length) throw refuse('historyCsv',`History rows ${listed(unread)} have no readable Month or Day.${reported ? ' '+wholeMonths : ''}`)
-  return {headers,months}
+  // Meta's Results are leads for one campaign and link clicks for the next. Only the campaigns can say, so they are never added up.
+  return {headers,months,results:headers[names.indexOf('conversions')]?.trim().toLowerCase() === 'results'}
 }
 
 /** Rows that share a contact, deal, receipt or click stay together, because each can carry evidence for the others. */
@@ -166,7 +167,9 @@ export function yearOf(args: Record<string,unknown>) {
       if (!(error instanceof SourceError)) throw error
       throw refuse(error.source,`${month}: ${error.plain ? error.message : 'the rows could not be reconciled.'}`)
     }
-    months.push({month,input,snapshot:JSON.stringify(report),line:lineOf(report,sales),campaigns:report.campaigns.map(c => c.campaign),records:report.evidence.matches.length})
+    const line = lineOf(report,sales)
+    if (history.results && report.campaigns.length > 1) line.reportedConversions = null
+    months.push({month,input,snapshot:JSON.stringify(report),line,campaigns:report.campaigns.map(c => c.campaign),records:report.evidence.matches.length})
     history.months.delete(month)
   }
   if (!months.length) throw new PlainError('No closed month in these files has campaign rows.')
