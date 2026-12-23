@@ -110,9 +110,11 @@ The months, sales rows and decisions are yours. With `decisions:read` the agent 
 
 `decisions` has the calls, reasons, author and review date of each month somebody decided on, and `imports` has the notes. `trivet.budget.read` with no arguments returns the latest version of each budget. To check the files, send an `import` to `trivet.history.preview`: its totals must be those of `trivet.decision.list` with the same `from` and `to`.
 
-Not in the files, because Trivet never had it: sales rows with no inquiry date (`imports` says how many and how much money), the inquiries of the month that is not over, names and phone numbers, and everything that stayed at the ad network. If the owner pasted other columns into a comparison by hand, `omittedSalesColumns` counts them. The owner finds them under **View source exports**. An ad network takes no past figures from outside, so nothing goes back there and nothing has to.
+Not in the files, because Trivet never had it: sales rows with no inquiry date (`imports` says how many and how much money, and repeats the same rows for each import of the sheet, so never add them up), the inquiries of the month that is not over, names and phone numbers, and everything that stayed at the ad network. If the owner pasted other columns into a comparison by hand, `omittedSalesColumns` counts them. The owner finds them under **View source exports**. An ad network takes no past figures from outside, so nothing goes back there and nothing has to.
 
-`trivet.history.export` removes nothing. The operator of the installation can also archive all of it (`OPERATIONS.md`).
+Earlier versions are not in the files either. `trivet.decision.list` with `{"cursor":"reviews","decisionId":"<id>"}` names the version before, and `previousId` does so for a budget. Read each by its ID if the owner wants them. An order with two payments has its full `Booked` value on both rows, so count it once per Deal ID.
+
+`trivet.history.export` removes nothing. The owner can switch Trivet off when the files are saved in two places, somebody at the company has opened them and found the same totals, and the revisit dates of decisions and budgets are in another calendar. Ads at a network that Trivet does not manage go on as before. The operator of the installation can also archive all of it (`OPERATIONS.md`).
 
 ## Import handover
 
