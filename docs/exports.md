@@ -30,13 +30,25 @@ A campaign ID has up to 18 digits. A spreadsheet that opens the file as numbers 
 
 ## Sales and payments
 
-Map the company's CRM associations and billing export to these columns. Supply the interaction cohort through the as-of date, including late payments. Dates use YYYY-MM-DD in the declared time zone. The qualification date must show when the versioned rule was met. Never substitute a current stage for a missing historical date.
+Put your leads, deals and payments under these columns. Include everyone who first came in during the month, with their payments and refunds up to the day you took the list, late ones too. Dates use YYYY-MM-DD in the declared time zone. The qualification date must show when the versioned rule was met. Never substitute a current stage for a missing historical date.
 
 ```csv
 Contact ID,Deal ID,Receipt ID,Click ID,Campaign ID,Account ID,Interaction date,Qualified date,Won date,Payment date,Booked,Amount,Currency
 ```
 
-Repeat a receipt ID across associated contacts. Give a refund its own receipt ID and a negative amount. A cancelled order still counts as won, and its refund takes the money back out. Say so when you report orders. Booked is deal value. Amount is the payment or refund in native currency units. Put your own Account ID on every row of your own sales, also when nobody knows which ad brought them. Money on a row without one is withheld from every total. With the account and no campaign it counts as received and is credited to no ad. Use a documented link from the original click to the account and campaign. A matching campaign label alone cannot support a sale. Do not fill missing IDs from labels.
+Filled in, with invented records:
+
+```csv
+Contact ID,Deal ID,Receipt ID,Click ID,Campaign ID,Account ID,Interaction date,Qualified date,Won date,Payment date,Booked,Amount,Currency
+A1,D1,P1,G1,321,7123456789,2026-11-03,2026-11-19,2026-11-30,2026-12-01,100,100,USD
+A2,D1,P1,G2,321,7123456789,2026-11-03,2026-11-19,2026-11-30,2026-12-01,100,100,USD
+A1,D1,R1,G1,321,7123456789,2026-11-03,2026-11-19,2026-11-30,2026-12-02,100,-20,USD
+A6,D5,P3,G6,,7123456789,2026-11-24,2026-11-25,2026-11-28,2026-12-02,180,180,USD
+```
+
+A1 and A2 share the deal D1 and the payment P1. It counts once, and the refund R1 leaves $80. Nobody knows the campaign of A6, so the $180 stays unresolved.
+
+Repeat a receipt ID across associated contacts. Give a refund its own receipt ID and a negative amount, on one row for one of the contacts. Repeated for a second contact it still counts once, but that row stays listed as open. A cancelled order still counts as won, and its refund takes the money back out. Say so when you report orders. Booked is deal value. Amount is the payment or refund in native currency units. Put your own Account ID on every row of your own sales, also when nobody knows which ad brought them. Money on a row without one is withheld from every total. With the account and no campaign it counts as received and is credited to no ad. Use a documented link from the original click to the account and campaign. A matching campaign label alone cannot support a sale. Do not fill missing IDs from labels.
 
 
 Use the standard dashed Google account ID or its numeric form consistently. Include all known associations for the outcomes you are comparing, even when an outcome references clicks in two months. Trivet withholds amounts with competing cohorts, missing IDs or conflicting payment evidence and shows their source rows and candidate native amounts. Withheld amounts are separate from cash totals and must not be summed across months. Unrelated columns and their contents are omitted from the comparison CSV. Raw uploads stay in the private installation.

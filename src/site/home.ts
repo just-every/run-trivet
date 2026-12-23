@@ -30,7 +30,7 @@ const gap = `<section class="gap">
 const flags = ['Tue Nov 3 · ad click','Thu Nov 19 · qualified','Mon Nov 30 · won','Tue Dec 1 · paid $100.00','refund $20.00']
 const sale = `<section class="sale">
   <div class="side right"><h2>One sale,<br>counted once.</h2>
-    <p>Two contacts share one deal and one payment. Trivet counts the payment once and takes off the $20.00 refund that came a day later.</p><p>The dates come from your sales file. Trivet lists its rows and adds them up for each campaign.</p></div>
+    <p>Two contacts share one deal and one payment. Trivet counts the payment once and takes off the $20.00 refund that came a day later.</p><p>The dates come from your sales file, and Trivet counts by them. Its own list shows the click, deal and amount of each row, without the dates.</p></div>
   <figure class="stage"><img src="/paper/stage.png" alt="Two contacts carry a single folder to one payment.">
     <ol>${flags.map((label,i)=>`<li><b aria-hidden="true">${i+1}</b><span>${label}</span></li>`).join('')}</ol>
     <strong>$80.00 net</strong></figure>
@@ -47,7 +47,8 @@ const tie = `<section class="tie">
 const call = `<section class="call">
   <div class="side right"><h2>Trivet advises.<br>You decide.</h2>
   <p>November’s clicks can still turn into sales for 90 days, so Trivet advises no extra spend yet. It never claims that the ads caused a sale.</p>
-  <p>You choose for each campaign: retain, pause, a small test, or collect better data. Trivet keeps your reasons, who decided and when to look again, and exports it all as a CSV. Recording it changes no ads.</p></div>
+  <p>You choose for each campaign: retain, pause, a bounded experiment, which is a small test with limits, or collect better data. Your choice then takes the place of the advice, which stays in the version before.</p>
+  <p>Trivet keeps your reasons, who decided and when to look again, and puts them in a CSV with the figures. Recording it changes no ads.</p></div>
   <strong class="stamp">DECISION · Thu Dec 3, 2026</strong>
   <p class="advice"><b>Trivet’s advice</b><span>Add no spend. Let the sales window close.</span></p>
   <p class="choice"><b>Retain</b>Payroll integrations · 1.60× return</p>

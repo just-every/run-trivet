@@ -65,5 +65,10 @@ test('a visitor sees the figures the workspace shows and reaches local run instr
     await page.waitForURL(site.url+'/docs/exports')
     await page.reload()
     assert.ok((await page.locator('article pre').first().innerText()).includes(month.historyCsv.split('\n')[0]))
+    // The guide's filled-in rows give the sale of the homepage and leave one row open.
+    const {evidence} = reconcile(submission({...month,month:'2026-11',extracted:'2026-12-02',asOf:'2026-12-03',
+      evidenceCsv:await page.locator('article pre').filter({hasText:'A1,D1,P1'}).innerText()}))
+    assert.deepEqual(evidence.matches.filter(m=>m.campaign===null&&m.reason).map(m=>m.net),[180e6])
+    assert.equal(evidence.matches.filter(m=>m.campaign!==null).reduce((sum,m)=>sum+m.net,0),80e6)
   }
 })
