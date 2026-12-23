@@ -151,7 +151,7 @@ Use a unique `idempotency_key` for each independently authorised new `trivet.cam
   "creative":{"headline":"Boiler service this week","body":"Book a visit in two minutes.","destination":"https://example.com/book"}}}
 ~~~
 
-- Money is in integer millionths of `currency`. `capMicros` is the campaign's **hard lifetime cap**. Trivet sends it to the network as the lifetime budget, and the network stops delivery once the campaign has spent it. `dailyBudgetMicros` cannot exceed it.
+- Money is in integer millionths of `currency`. `capMicros` is the campaign's **hard lifetime cap**. Trivet sends it to the network as the lifetime budget, and the network stops delivery once the campaign has spent it. `dailyBudgetMicros` cannot exceed it. The network aims for the daily budget, but a single day can cost more. Only the cap is a hard limit.
 - `key` becomes `utm_campaign`. Trivet sets `utm_source` (the network's source name), `utm_medium=paid` and `utm_campaign` on the destination. A visit from the ad carries the same keys the spend rows use.
 - `launch: true` requests active delivery. Otherwise the request specifies paused. Verify actual delivery independently.
 - The call is classed `money`, measured as the cap in minor units, with the network as a known counterparty. It is also classed `external` because the ad is public. A launch is not classed `live`, so a company that wants a person's yes before ads start holds `money` or `external`, and `live` as well for `resume`. An `approval_required` answer with a link identifies a pending request. Final approval can start the action immediately. Without a link, current rules can be blocking collection of an earlier result.

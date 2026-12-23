@@ -164,8 +164,8 @@ test('an agent buys, changes, reads back and stops paid campaigns under the owne
   // The network has sent nothing for 3 March yet. The read names that day, and alone it has no cost instead of a cost of 0.
   assert.deepEqual([closed.coverage.not_final,closed.coverage.not_reported],[[],[]])
   assert.deepEqual(open.coverage.not_final,['2027-03-03','2027-03-04'])
-  assert.deepEqual(open.coverage.not_reported.map(item=>[item.id,item.campaign,item.days]).sort(),
-    [[a.id,'spring-search',['2027-03-03']],[b.id,'spring-social',['2027-03-03']]].sort())
+  // Spring social has spent its whole 50.00 cap, so that day cannot have cost it more.
+  assert.deepEqual(open.coverage.not_reported.map(item=>[item.id,item.campaign,item.days]),[[a.id,'spring-search',['2027-03-03']]])
   const late = await read({from:'2027-03-03',to:'2027-03-04'})
   assert.deepEqual([late.status,late.reasons,late.totals,late.rows.map(r=>[r.spendMicros,r.spend,r.clicks])],
     ['partial',['provisional'],[],[[null,null,null],[null,null,null]]])

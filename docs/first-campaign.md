@@ -20,7 +20,7 @@ Send the whole ad with `launch: true`, so that the owner's one yes covers buying
   "creative":{"headline":"Next week's schedule in ten minutes","body":"Staff see it on their phones. 14 days free.","destination":"https://example.com/bakery"}}}}
 ~~~
 
-- `capMicros` is the most the campaign can ever cost.
+- `capMicros` is the most the campaign can ever cost. `dailyBudgetMicros` is what the network aims for: a single day can cost more, so do not promise it to the owner as a limit.
 - `startDate` cannot be changed later. A yes can take days, so leave room.
 - `approval_required` is the normal answer. Give the owner its link, the limit, the dates and the words of the ad. Nothing has been bought yet.
 - After the yes, send the same call with the same key. It returns the campaign and its `id`, and buys nothing twice.
@@ -72,7 +72,7 @@ Tell the owner four things:
 3. **What nobody knows.** `unattributed` are sign-ups without a matching tag. They may or may not come from the ad.
 4. **Whether it paid.** Compare what customers paid so far with the cost. What they may pay later is an estimate, so call it one.
 
-When `status` is `complete`, the cost is final. Record what you decided with [`trivet.campaign.decide`](campaigns.md#record-a-decision), and send the owner its `url`.
+When `status` is `complete`, the cost is final. Record what you decided with `trivet.campaign.decide`, and send the owner its `url`.
 
 ## 5. End it
 

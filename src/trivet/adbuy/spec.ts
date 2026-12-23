@@ -39,7 +39,7 @@ export const campaignSchema = {
   properties: {
     key: {type: 'string', pattern: '^[a-z0-9][a-z0-9-]{0,63}$', description: 'utm_campaign value; spend and visits join on it.'},
     name: {type: 'string', minLength: 1, maxLength: 120}, currency: {type: 'string', pattern: '^[A-Z]{3}$'},
-    dailyBudgetMicros: micros,
+    dailyBudgetMicros: {...micros, description: 'What the network aims to spend a day, in millionths. A single day can cost more; only capMicros is a hard limit.'},
     capMicros: {...micros, description: 'Hard lifetime cap in millionths. The network stops delivery here; raising it is new money under company policy.'},
     startDate: {type: 'string', format: 'date'}, endDate: {type: 'string', format: 'date'},
     audience: audienceSchema, creative: creativeSchema,
