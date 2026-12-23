@@ -11,7 +11,7 @@ export const networks = (repository:string) => `<section class="networks">
   <div class="cards">
     ${card('Google Ads',['Yes','After set-up','After set-up','No'],
       'Your agent can fetch spend once you connect a Google Cloud project and give your consent at Google. Pausing one campaign also needs a second login with edit rights, and an agent linked through a Run Edit Run Business. Both have been tested only against a simulated Google so far.')}
-    ${card('Meta Ads',['Yes','No','No','No'],'The monthly campaign table goes in as Ads Manager exports it, with <a href="/docs/exports#meta-ads-manager">these columns</a>.')}
+    ${card('Meta Ads',['Yes','No','No','No'],'The monthly campaign table goes in as Ads Manager exports it, with <a href="/docs/exports#meta-ads-manager">these columns</a>. The form still speaks only of Google, but it reads Meta’s table too.')}
     ${card('Microsoft Ads',['Yes','No','No','No'],'Rename the columns of your report to <a href="/docs/exports#google-ads">the ones Trivet reads</a>.')}
     ${card('An ad broker',['No','Yes','Yes','Yes'],
       `A service that speaks <a href="${repository}/blob/main/docs/campaigns.md#the-network-interface">Trivet’s open interface</a>. None comes with Trivet, so you would have to find or build one. Your agent can then buy ads, each within a spending cap.`)}
@@ -22,6 +22,6 @@ export const networks = (repository:string) => `<section class="networks">
       <p>When an agent wants a new campaign or a higher cap, it waits for your yes, unless you change that rule. Restarting a paused ad within a cap you approved does not wait.</p></div>
     <div><h3>An AI agent is optional</h3>
       <p>Everything in the November example you can do by hand. Trivet has no AI of its own.</p>
-      <p>If you already use an agent such as Claude Code or Codex, you can make it a key in Trivet and stop it at any time. It can compare a month and draft budgets. Saving months for you, or bringing in up to two years of past ones, needs a wider key made in the terminal. <a href="/docs/connect-agent">Connect your agent</a></p></div>
+      <p>If you already use an agent such as Claude Code or Codex, you can make it a key in Trivet and stop it at any time. Trivet lists what agents did and what it refused, and one button pauses them all. Your agent can compare a month and draft budgets. Saving months for you, or bringing in up to two years of past ones, needs a wider key made in the terminal. <a href="/docs/connect-agent">Connect your agent</a></p></div>
   </div>
 </section>`

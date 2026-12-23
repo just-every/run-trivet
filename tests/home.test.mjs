@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { chromium } from '@playwright/test'
 import { sitePreview } from '../node_modules/@runeditrun/rer/cli/site-preview.mjs'
 import run from '../src/site/run.json' with { type: 'json' }
-import { comparison, matchSales } from '../src/trivet/close/evidence.ts'
+import { comparison, matchSales, measures } from '../src/trivet/close/evidence.ts'
 import { choices } from '../src/trivet/model.ts'
 import { submission } from '../src/trivet/period.ts'
 import { reconcile } from '../src/trivet/store.ts'
@@ -18,6 +18,8 @@ test('a visitor sees the figures the workspace shows and reaches local run instr
   // The homepage's example, with a click on the sale that names no campaign.
   const input = submission({...month,evidenceCsv:month.evidenceCsv.replace('A6,D5,P3,,','A6,D5,P3,G6,')})
   const decision = { id:'example', report:reconcile(input) }
+  // The page's decision is recorded days after the month ends, while late sales can still arrive.
+  const early = reconcile(submission({...month,asOf:'2025-05-10'}))
   const workspace = await browser.newPage()
   await workspace.setContent(comparison(decision)+matchSales(decision,8))
   const shown = {}
@@ -41,6 +43,9 @@ test('a visitor sees the figures the workspace shows and reaches local run instr
     const calls = await page.locator('.choice').evaluateAll(lines=>lines.map(el=>[el.firstChild.textContent,el.lastChild.textContent]))
     assert.deepEqual(calls.map(([,text])=>text.split(' · ')[0]),Object.keys(shown))
     for (const [choice] of calls) assert.ok(choices.includes(choice))
+    assert.equal(await page.locator('.advice span').innerText(),early.recommendation)
+    const share = await page.locator('.tie dl div').filter({hasText:'Of known cash'}).locator('dd').innerText()
+    assert.ok(measures(decision.report).includes(`${share} of known net cash`))
     const reason = await page.locator('.tie mark').innerText()
     assert.ok((await workspace.locator('#source').innerText()).includes(reason))
     const line = await page.locator('.tape code').textContent()

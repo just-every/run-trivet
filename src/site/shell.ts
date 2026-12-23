@@ -7,7 +7,7 @@ export function mast(footer = false, guide = false) {
   return `<${tag} class="mast"><div>
     <a class="word" href="/"><img src="/brand/trivet-lockup.svg" alt="">Trivet</a>
     <nav aria-label="${footer ? 'Footer' : 'Site'}">
-      <a href="/docs">Docs</a><a href="/contract">Contract</a><a href="${escape(run.repository)}">Source</a>
+      <a href="/docs">Docs</a><a href="/contract">Roadmap</a><a href="${escape(run.repository)}">Source</a>
       ${guide ? '<a class="start" href="/run">Run Trivet →</a>' : ''}
     </nav></div></${tag}>`
 }
