@@ -16,7 +16,7 @@ const disposition = result => result._meta['com.runeditrun/decision'].dispositio
 const receipt = result => result._meta['com.runeditrun/receipt']
 
 test('private person pages and MCP distinguish two ads through the last character and recover a lost launch once',async t=>{
-  const {policy,request,decide,post,owner,unsigned,apply,raw,read,restart,writes,reads} = await desk(t)
+  const {policy,request,decide,post,owner,unsigned,apply,raw,read,today,restart,writes,reads} = await desk(t)
   await policy(false,held)
   const prefix = '<script>alert("sale")</script> & \'offer\'  now\nNext\tline\u202e\\u202e🌷'
   const long = prefix+'x'.repeat(499-Array.from(prefix).length)
@@ -57,7 +57,20 @@ test('private person pages and MCP distinguish two ads through the last characte
     assert.equal(response.status,409)
     assert.equal((await response.json()).code,code)
   }
+  // The held answer names the request in ids alone. With them the owner's Business shows the purchase on their Today.
+  const [notedA,notedB] = [(await apply(first)).business_request,(await apply(second)).business_request]
+  assert.equal(notedB.tool,'native_approval.reference')
+  assert.deepEqual([notedB.arguments.id,notedB.arguments.tool,notedB.arguments.expires_at],[b.id,'trivet.campaign.apply',b.expires_at])
+  assert.doesNotMatch(JSON.stringify(notedB),/Spring|sale/)
+  const waiting = await today(notedB.arguments)
+  assert.deepEqual([waiting.status,waiting.state,waiting.standing,waiting.path,waiting.classes],[200,'pending',false,page,b.classes])
+  assert.match(waiting.ask.title,/Buy, change, pause or stop a paid campaign/)
+  assert.match(waiting.ask.subject,/Create campaign "Spring & summer"/)
+  const shown = [waiting.ask.text,...waiting.ask.lines].join('\n')
+  for (const part of ['Spring <sale>','xxxxB"',tagged,'USD 25.000001 (25000001 micros)','Requested delivery · active']) assert.ok(shown.includes(part),part)
+  assert.equal((await today(notedB.arguments,{owner:'another'})).status,404)
   assert.equal((await decide(a,'reject')).state,'rejected')
+  assert.equal((await today(notedA.arguments)).state,'rejected')
   assert.equal((await decide(a)).state,'rejected')
   const declined = await apply(first)
   assert.equal(declined.code,'approval_rejected')
@@ -70,11 +83,13 @@ test('private person pages and MCP distinguish two ads through the last characte
 
   network.failNext('create')
   assert.equal((await decide(b)).state,'executed')
+  const answered = await today(notedB.arguments)
+  assert.deepEqual([answered.state,answered.ask],['executed',undefined])
   const done = await (await owner(page)).text()
-  assert.match(done,/Approved\. Tool returned a result/)
+  assert.match(done,/Approved\. The action ran/)
   assert.doesNotMatch(done,/Approved and done|data-approval-action="/)
   const activity = await (await owner('/agents')).text()
-  assert.match(activity,/Approved\. Tool returned a result/)
+  assert.match(activity,/Approved\. The action ran/)
   assert.match(activity,/Declined/)
   assert.doesNotMatch(activity,/Waiting for an approver|Result sent to the agent/)
   assert.match(done,/unknown delivery outcome/)
@@ -297,7 +312,7 @@ test('review follows execution, while invalid addresses and a broker refusal giv
   assert.equal(reviews[0].id,result._meta['com.runeditrun/review'].id)
   const dashboard = await (await owner('/agents')).text()
   checkAmounts(dashboard)
-  assert.match(dashboard,/Tool returned a result for review/)
+  assert.match(dashboard,/Ran, for you to review/)
   assert.ok(items(reviews[0]).includes(campaign.creative.body))
   assert.match(items(reviews[0]),/Requested delivery · paused/)
   assert.deepEqual((await (await owner('/agents/api/approvals')).json()).approvals,[])

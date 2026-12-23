@@ -4,6 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { autonomousPolicy, heldPolicy } from '../node_modules/@runeditrun/rer/modules/agent-door/conformance/crypto.mjs'
 import { Response } from './campaign-worker.mjs'
 import { february, march, name, reporting } from './google-reporting.mjs'
+import { splitHeld } from './paired.mjs'
 
 test('sensitive review and approval run through the native door, stale evidence cannot renew',async t=>{
   const {read,policy,owner,checked,rpc,issued,queries,inspect,audit,clean} = await reporting(t)
@@ -148,7 +149,9 @@ function withheld(answer,code) {
   assert.equal(answer.result?.structuredContent,undefined)
   assert.ok(!answer.result?.content?.some(item=>item.type==='resource_link'))
   assert.equal(answer.result?._meta?.['com.runeditrun/receipt'],undefined)
-  assert.doesNotMatch(JSON.stringify(answer),/Garden|7200000|9123456|historyCsv|spendMicros|costMicros|measure|com.runeditrun\/receipt/)
+  const {rest,request = ''} = splitHeld(answer)
+  for (const part of [JSON.stringify(rest),request])
+    assert.doesNotMatch(part,/Garden|7200000|9123456|historyCsv|spendMicros|costMicros|measure|com.runeditrun\/receipt/)
 }
 
 test('collection needs the saved scopes and both live bearers through the last Search',async t=>{

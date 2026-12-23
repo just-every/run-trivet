@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { heldPolicy, autonomousPolicy } from '../node_modules/@runeditrun/rer/modules/agent-door/conformance/crypto.mjs'
 import { campaignWorker } from './campaign-worker.mjs'
-import { proposal } from './paired.mjs'
+import { proposal, splitHeld } from './paired.mjs'
 import { month } from './month.mjs'
 
 const decision = 'com.runeditrun/decision'
@@ -15,7 +15,9 @@ function withheld(response,code) {
   const body = response.error?.data ?? response.result
   assert.equal(body.code ?? body._meta?.[failure]?.code,code)
   assert.equal(body.structuredContent,undefined)
-  assert.doesNotMatch(JSON.stringify(response),privateValues)
+  const {rest,request = ''} = splitHeld(response)
+  assert.doesNotMatch(JSON.stringify(rest),privateValues)
+  assert.doesNotMatch(request,privateValues)
   for (const item of body._meta?.[decision]?.classes ?? []) assert.deepEqual(item.facts,{})
   return body.approval ?? body._meta?.[failure]?.approval
 }
@@ -123,7 +125,8 @@ test('retiring the original bearer closes modern read and write holds across res
   const pending = await write(client)
   for (const reply of [held,pending]) {
     assert.equal(reply.result.resultType,'input_required')
-    assert.doesNotMatch(JSON.stringify(reply),privateValues)
+    const {rest,request} = splitHeld(reply)
+    for (const part of [JSON.stringify(rest),request]) assert.doesNotMatch(part,privateValues)
   }
   const handle = reply => reply.result._meta['com.runeditrun/approval'].id
   assert.equal((await review(owner,handle(held),'approve')).state,'executed')

@@ -7,7 +7,7 @@ import { staticAssetResponse } from './base/static-assets'
 import { deploymentHealth } from './base/deployment-health'
 import { lobbyResponse } from './base/lobby'
 import { setupStateResponse } from './base/setup-state'
-import { expireReplayCalls } from './modules/agent-door/index.ts'
+import { expireReplayCalls, isAgentDoorPath } from './modules/agent-door/index.ts'
 import { agentDoor } from './trivet/agent.ts'
 import { boundedBody } from './trivet/bounded-body.ts'
 import { business, authResponse, operatorAuth, runtimeBindings, type Bindings } from './auth.server'
@@ -42,7 +42,7 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
       const settings = await business(bindings).handle(request)
       if (settings) return rejectedResponse(request,settings)
     }
-    if (path === '/mcp' || path.startsWith('/agents') || path.startsWith('/api/rer/agent') || path.startsWith('/.well-known/oauth-protected-resource')) {
+    if (isAgentDoorPath(path)) {
       const response = await agentDoor(bindings, [], request).handle(request)
       if (response) return rejectedResponse(request,response)
     }

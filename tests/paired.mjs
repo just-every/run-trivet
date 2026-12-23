@@ -10,6 +10,26 @@ export const proposal = {
   revisit:'2027-04-15',
 }
 
+// A held answer also carries what the owner's Business needs to show it on their Today: ids, digests and classes with
+// their measure, and nothing else. Take that part out of a copy, so that a test can check the rest and the part apart.
+export function splitHeld(answer) {
+  const own = 'com.runeditrun/business-request'
+  const rest = structuredClone(answer), meta = rest.result?._meta, error = meta?.['com.runeditrun/error']
+  const request = meta?.[own] ?? error?.business_request
+  if (!request) return {rest}
+  if (meta[own]) delete meta[own]
+  else {
+    const words = JSON.parse(rest.result.content[0].text)
+    assert.deepEqual(words.business_request,request)
+    delete error.business_request
+    delete words.business_request
+    rest.result.content[0].text = JSON.stringify(words)
+  }
+  assert.deepEqual(Object.keys(request.arguments).sort(),['actor','business','classes','decision','effect','expires_at','id','installation',
+    'native_owner','owner','policy','rule','summary_sha256','tool','url'])
+  return {rest,request:JSON.stringify(request).replaceAll('"measure"','""')}
+}
+
 export function paired(request, origin, keys) {
   const {pair,kid,installationId,business,issuer} = keys
   const context = {signer:{privateKey:pair.privateKey,kid,installationId,issuer},person,origin,business,
@@ -90,6 +110,17 @@ export function paired(request, origin, keys) {
     try { words = JSON.parse(response.content[0].text) } catch {}
     return {...words,...refusal}
   }
-  return {bind,policy,renew,deliverSource,rpc,call,credential,wrongBusiness,
+  // The Business reads one waiting request to show it on its owner's Today.
+  async function today({id,decision,actor},claims={}) {
+    const iat = seconds()
+    const pull = await signJws(pair.privateKey,kid,'rer-native-approval-read+jwt',{
+      v:1,iss:issuer,aud:origin,sub:installationId,business,owner:person.sub,manager:actor,approval:id,decision,
+      jti:crypto.randomUUID(),iat,exp:iat+60,...claims,
+    })
+    const response = await post('/api/rer/native-approval-read',{pull},{'rer-business-today':'v1',
+      'rer-native-approval-owner-authority':'v1','rer-native-approval-policy-change':'v1'})
+    return {status:response.status,...await response.json()}
+  }
+  return {bind,policy,renew,today,deliverSource,rpc,call,credential,wrongBusiness,
     freshConsent() { context.consent=crypto.randomUUID() }}
 }

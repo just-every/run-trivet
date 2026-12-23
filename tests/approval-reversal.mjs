@@ -51,7 +51,7 @@ test('0.1.19 holds, usage and an unknown receipt survive upgrade, reversal and r
     assert.deepEqual(await get(proposal.id),approved)
     assert.deepEqual(await get(hold.id),hold)
     assert.match(await page(hold.id),server ? /moving money \(2,501 USD/ : /Policy amount USD\s25\.01 \(2,501 minor units\)/)
-    assert.match(await page(proposal.id),server ? /Approved and done/ : /Approved\. Tool returned a result/)
+    assert.match(await page(proposal.id),server ? /Approved and done/ : /Approved\. The action ran/)
     await pause(false)
     assert.equal((await read({createKey:buy.idempotency_key})).campaign.id,id)
     const current = await read({id})
