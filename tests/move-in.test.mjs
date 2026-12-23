@@ -353,8 +353,8 @@ test('a Meta Ads Manager export goes in as downloaded, and a row that fits no mo
     return found[0].split('\n\n').slice(1)
   }
   const [was,will] = sided(await page({...args,...later,update:true,idempotency_key:'late-page'}),'New version of 2032-02. The older version stays readable.')
-  assert.match(was,/^Before\n[^]*\b1 won\nReceived less refunds: [^\n]*\(580000000 micros\)/)
-  assert.match(will,/^After\n[^]*\b1 won\nReceived less refunds: [^\n]*\(1450000000 micros\)/)
+  assert.match(was,/^Before\n[^]*\b1 won\nReceived less refunds: USD 580\.00\b/)
+  assert.match(will,/^After\n[^]*\b1 won\nReceived less refunds: USD 1450\.00\b/)
   const update = await write({...later,update:true,idempotency_key:'late'})
   assert.deepEqual([update.saved,update.updated,update.months.map(row => [row.status,row.supersedes]),await month('2032-02')],
     [0,1,[['updated',february],['already_saved',undefined]],[[update.months[0].id,usd(1450)]]],JSON.stringify(update))
@@ -416,7 +416,7 @@ test('a Meta Ads Manager export goes in as downloaded, and a row that fits no mo
   const other3 = Object.fromEntries(Object.entries(args).map(([key,value]) => [key,typeof value === 'string' ? value.replaceAll('1048837261940277','3048837261940277') : value]))
   assert.equal((await worker.call('decisions:write','history.import',{...other3,historyCsv:other3.historyCsv.split('\n').filter(line => !line.includes('2032-03')).join('\n'),idempotency_key:'one-month'})).saved,1)
   const march = await page({...other3,idempotency_key:'march-page'})
-  assert.deepEqual(march.slice(0,5),['Save 1 past month: 2032-03','Account spend: USD 320.00 (320000000 micros)','Spend in the campaign rows: USD 320.00 (320000000 micros)',
+  assert.deepEqual(march.slice(0,5),['Save 1 past month: 2032-03','Account spend: USD 320.00','Spend in the campaign rows: USD 320.00',
     'No usable sales records','Not saved, because a comparison is already there: 2032-02'])
   assert.equal((await page({...args,idempotency_key:'nothing-page'}))[0],'Nothing to save. Trivet already has a comparison of every month in these files.')
   // A cell padded with thousands of spaces is read as fast as any other.
@@ -467,7 +467,7 @@ test('an import waits for approval, stops with Pause and says what is wrong with
   assert.ok(approval.summary.items.includes(String.raw`Notes: "Counted twice\u202e"`),JSON.stringify(approval.summary))
   // The yes covers the sales as well, with the same totals as the preview.
   assert.ok(approval.summary.items.some(item => item.endsWith(`Counted: ${totals.qualified} qualified and ${totals.won} won`)),JSON.stringify(approval.summary))
-  assert.ok(approval.summary.items.some(item => item.startsWith('Received less refunds: ') && item.endsWith(`(${totals.receivedMicros} micros)`)),JSON.stringify(approval.summary))
+  assert.ok(approval.summary.items.some(item => item === `Received less refunds: USD ${(totals.receivedMicros/1e6).toFixed(2)}`),JSON.stringify(approval.summary))
   assert.equal(await rows(),0)
   // A budget revision is a whole new draft. The page says which money outside Trivet and which limit it replaces or drops.
   await worker.policy()
@@ -475,7 +475,7 @@ test('an import waits for approval, stops with Pause and says what is wrong with
   const draft = {month:'2032-04',newSpendMicros:usd(100),currency:'USD',rationale:'One test.',outside}
   const {id} = await worker.call('budgets:write','budget.save',{proposal:draft,idempotency_key:'draft'})
   await worker.policy(false,heldPolicy())
-  const {outside:_,...without} = draft, money = 'the money recorded outside Trivet: USD 5000.00 (5000000000 micros) spent, USD 700.00 (700000000 micros) promised', limit = 'the company limit for the month of USD 9000.00 (9000000000 micros)'
+  const {outside:_,...without} = draft, money = 'the money recorded outside Trivet: USD 5000.00 spent, USD 700.00 promised', limit = 'the company limit for the month of USD 9000.00'
   for (const [key,proposal,told] of [['same',draft,[]],['lower',{...draft,outside:{...outside,spentMicros:usd(1),promisedMicros:0}},['Replaces '+money]],
     ['euro',{...draft,currency:'EUR'},['Replaces '+money,'Changes '+limit]],['gone',without,['Removes '+money,'Removes '+limit]]]) {
     const {approval:{id:request}} = await worker.call('budgets:write','budget.save',{proposal,previousId:id,idempotency_key:key})

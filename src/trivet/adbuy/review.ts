@@ -12,7 +12,12 @@ export type Intent =
 
 export const statuses = {pause: 'paused', resume: 'active', stop: 'stopped'} as const
 
-export const money = (micros: number, currency: string) => `${currency} ${historyCost(micros, currency)} (${micros} ${micros === 1 ? 'micro' : 'micros'})`
+/** Micros the currency's own smallest unit cannot say, zero for an amount a person can pay exactly. */
+const beyondMinor = (micros: number, currency: string) => micros % 10 ** (6 - currencyDigits(currency))
+/** Always the exact amount. Micros are named only where it is finer than the currency, because a long run of digits beside
+ * the amount misleads whoever decides and does not stay on the record of a decided request. */
+export const money = (micros: number, currency: string) =>
+  `${currency} ${historyCost(micros, currency)}${beyondMinor(micros, currency) ? ` (${micros} ${micros === 1 ? 'micro' : 'micros'})` : ''}`
 const list = (values?: string[]) => values ? '[' + values.map(quote).join(', ') + ']' : 'not set'
 
 // A previous edition accepted private image URLs. A corrective replacement
@@ -70,7 +75,7 @@ export function summary(i: Intent, today: string, figures: string[] = []) {
   const spec = i.op === 'create' ? i.spec : i.op === 'change' ? i.next : i.row.spec
   const status = i.op === 'create' ? (i.launch ? 'active' : 'paused') : i.op === 'change' ? i.row.status : statuses[i.op]
   const items = [
-    'Check the broker after execution. A completed tool call can still have an unknown delivery outcome.',
+    'The answer of the ad network can get lost. The campaigns page then says that this is not confirmed until the agent has checked it there.',
     `Network ${i.network.name} · Broker host ${quote(i.network.source)} · Campaign tag ${quote(i.op === 'create' ? i.key : i.row.key)}`,
     ...(row ? [`Campaign revision ${row.revision} · Broker ID ${row.networkId ? quote(row.networkId) : 'unconfirmed'}`,
       `Current delivery intent · ${row.status}`, `Pending operation · ${row.pending ?? 'none'}`] : []),
@@ -87,10 +92,12 @@ export function summary(i: Intent, today: string, figures: string[] = []) {
   const digits = currencyDigits(spec.currency)
   const rounded = increase > 0 ? Math.round(increase / 10 ** (6 - digits)) / 10 ** digits : 0
   if (increase > 0) {
-    const units = minorUnits(increase, spec.currency)
-    const policyAmount = (units / 10 ** digits).toFixed(digits)
-    items.push(`Exact ${row ? 'cap increase' : 'commitment'} · ${money(increase, spec.currency)}.${rounded ? ' Amount above is rounded.' : ''}`,
-      `The policy figure of ${units.toLocaleString('en')} ${spec.currency} counts minor units, rounded up to ${spec.currency} ${policyAmount} for the limit.`)
+    const finer = beyondMinor(increase, spec.currency)
+    items.push(`Exact ${row ? 'cap increase' : 'commitment'} · ${money(increase, spec.currency)}.${finer && rounded ? ' Amount above is rounded.' : ''}`)
+    if (finer) {
+      const units = minorUnits(increase, spec.currency)
+      items.push(`Policy counts it as ${spec.currency} ${(units / 10 ** digits).toFixed(digits)}, rounded up (${units.toLocaleString('en')} minor units).`)
+    }
   }
   items.push(...figures)
   if (i.op === 'change') items.push('Fields sent · ' + Object.keys(i.set).sort().join(', '))

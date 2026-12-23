@@ -183,7 +183,7 @@ test('a first campaign is judged and stopped mid-month, with the decision and it
   assert.equal(page.code,'approval_required',JSON.stringify(page))
   const {items} = (await (await owner('/agents/api/approvals/'+page.approval.id)).json()).approval.summary
   assert.deepEqual(items.filter(item => /^(Inquiries|Outside|Not tagged|Contribution)/.test(item)),['Inquiries supplied: 5 through 2027-05-07 (1 funded, 1 lost)',
-    'Outside the window: 1 of them, left out of the outcomes here','Not tagged with this campaign: 2 of them, left out of the outcomes here','Contribution supplied: EUR 70.00 (70000000 micros)'])
+    'Outside the window: 1 of them, left out of the outcomes here','Not tagged with this campaign: 2 of them, left out of the outcomes here','Contribution supplied: EUR 70.00'])
   await policy(true)
   assert.equal((await write('decide',{...keep,idempotency_key:'paused'})).code,'agents_paused')
   const saved = await (await database()).prepare('SELECT * FROM trivet_campaign_decisions').all()
