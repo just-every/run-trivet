@@ -61,10 +61,23 @@ export async function spendWindow(network: AdNetwork, campaigns: Campaign[], fro
   if (Date.parse(window.to) > Date.parse(report.asOf)) reasons.push('window_open')
   if (to > report.finalThrough) reasons.push('provisional')
   if (unconfirmed.length) reasons.push('campaign_unconfirmed')
+  const asked: string[] = []
+  for (let at = Date.parse(window.from); at < Math.min(Date.parse(window.to), Date.parse(report.asOf)); at += 864e5) asked.push(new Date(at).toISOString().slice(0, 10))
+  const notFinal = asked.filter(day => day >= report.finalThrough)
+  // A final day without a row cost nothing. Any later finished day without one is unknown, so name it instead of leaving it out in silence.
+  const notReported = placed.flatMap(c => {
+    const { startDate, endDate } = c.spec
+    const days = notFinal.filter(day => day < report.asOf.slice(0, 10) && day >= c.created.slice(0, 10)
+      && (!startDate || day >= startDate) && (!endDate || day <= endDate) && !observed.has(day + '/' + c.networkId))
+    return days.length ? [{ id: c.id, campaign: c.key, days }] : []
+  })
+  // With no final day and no figure at all in the window, nothing is known. That is null, never a 0.
+  const known = (ids: Iterable<string>) => from < report.finalThrough || [...ids].some(id => perCampaign.has(id))
+  const blank = { spendMicros: null, spend: null, impressions: null, clicks: null, conversions: null }
   const totals = new Map<string, number>()
-  for (const r of rows.values()) totals.set(r.currency, (totals.get(r.currency) ?? 0) + r.spendMicros)
+  for (const r of rows.values()) if (known(r.campaigns)) totals.set(r.currency, (totals.get(r.currency) ?? 0) + r.spendMicros)
   if (![...totals.values()].every(Number.isSafeInteger)) return empty('read_failed', ['spend_out_of_range'])
-  const historyCsv = ['Campaign ID,Campaign,Cost,Clicks,Impressions,Conversions', ...placed.map(c => {
+  const historyCsv = ['Campaign ID,Campaign,Cost,Clicks,Impressions,Conversions', ...placed.filter(c => known([c.id])).map(c => {
     const m = perCampaign.get(c.id) ?? zero()
     return [c.networkId!, c.spec.name, historyCost(m.spendMicros, c.spec.currency), m.clicks, m.impressions, m.conversions].map(v => csvCell(String(v))).join(',')
   })].join('\n')
@@ -72,9 +85,9 @@ export async function spendWindow(network: AdNetwork, campaigns: Campaign[], fro
     window, as_of: report.asOf, status: reasons.length ? 'partial' : 'complete', reasons, definition,
     coverage: {
       counted: { from: window.from, to: new Date(Math.min(Date.parse(window.to), Date.parse(report.asOf))).toISOString() },
-      final_through: report.finalThrough, campaigns: placed.length, unconfirmed,
+      final_through: report.finalThrough, not_final: notFinal, not_reported: notReported, campaigns: placed.length, unconfirmed,
     },
-    rows: [...rows.values()].map(({ campaigns: ids, ...r }) => ({ ...r, spend: decimal(r.spendMicros, r.currency), campaigns: [...ids] })),
+    rows: [...rows.values()].map(({ campaigns: ids, ...r }) => ({ ...r, spend: decimal(r.spendMicros, r.currency), ...(known(ids) ? {} : blank), campaigns: [...ids] })),
     daily: [...daily.values()].sort((a, b) => a.day.localeCompare(b.day) || a.campaign.localeCompare(b.campaign)),
     totals: [...totals].map(([currency, spendMicros]) => ({ currency, spendMicros, spend: decimal(spendMicros, currency) })),
     ...(!paged ? {historyCsv} : {}),

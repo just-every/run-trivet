@@ -44,7 +44,7 @@ test('mid-month, cost and results by paid source, with unattributed and unknown 
   assert.deepEqual(view.unattributed.map(row=>[row.reason,row.source,row.campaign,row.inquiries,row.funded,row.outcomeUnknown]),
     [['no_tag',null,null,1,0,1],['tag_not_matched','newsletter','spring',1,1,0]])
   assert.deepEqual([view.outsideWindow.inquiries,view.outsideWindow.contribution],[1,[{currency:'USD',contributionMicros:usd(95)}]])
-  assert.deepEqual(view.gaps,['results_behind_spend','inquiries_open','outcome_unknown','results_unattributed'])
+  assert.deepEqual(view.gaps,['spend_days_not_reported','results_behind_spend','inquiries_open','outcome_unknown','results_unattributed'])
 
   // Week by week: the first 300 went out before anything came back, and the last week's results are unknown, not zero.
   assert.deepEqual(of('search').weeks.map(week=>[week.from,week.to,week.spendStatus,week.resultsStatus,week.inquiries,week.toDate.money[0].spendMicros]),
@@ -81,6 +81,10 @@ test('mid-month, cost and results by paid source, with unattributed and unknown 
   // Spend after the network's last report is unknown, for each source and in total.
   const ahead = (await read({through:'2027-03-24',inquiries},{from:'2027-03-26',to:'2027-04-01'})).sourceResults
   assert.deepEqual([of('search',ahead).money,ahead.totals.money,ahead.gaps.includes('spend_unknown')],[[],[],true])
+
+  // So is a finished day that is not final and that the network has sent no figure for.
+  const silent = (await read({through:'2027-03-24',inquiries},{from:'2027-03-22',to:'2027-03-23'})).sourceResults
+  assert.deepEqual([of('search',silent)?.money ?? [],silent.totals.money,silent.gaps.includes('spend_unknown')],[[],[],true])
 
   // One campaign alone still recognises the others as paid, with their spend unread. So does a failed spend read.
   const alone = (await read({through:'2027-03-24',inquiries},{...window,id:search.id})).sourceResults

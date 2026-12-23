@@ -18,10 +18,11 @@ export function managedSpend(report: Awaited<ReturnType<typeof spendWindow>>, re
     if (!sources.has(id)) sources.set(id, {source: item.source, campaign: item.campaign, coverage, currencies: [], days: []})
     return sources.get(id)!
   }
-  for (const row of report.rows) at(row, short.has(key(row)) ? 'part' : 'whole').currencies.push(row.currency)
+  for (const row of report.rows) at(row, row.spendMicros === null ? 'none' : short.has(key(row)) ? 'part' : 'whole').currencies.push(row.currency)
   for (const row of report.daily) at(row, 'whole').days.push({day: row.day, currency: row.currency, micros: BigInt(row.spendMicros)})
   for (const item of unread) if (asked.has(item.id)) at(item, 'none')
   return {from, to, sources: [...sources.values()], missingDays: [], untiedDays: [], tied: true,
+    notReported: 'coverage' in report && report.coverage && 'not_reported' in report.coverage ? report.coverage.not_reported.length > 0 : false,
     countedTo: report.as_of && next(report.as_of.slice(0, 10)),
     finalThrough: 'coverage' in report && report.coverage && 'final_through' in report.coverage ? report.coverage.final_through : from}
 }

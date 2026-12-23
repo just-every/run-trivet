@@ -72,6 +72,11 @@
       "verifyStandIn": "verification-only-mail-key"
     },
     {
+      "binding": "RER_AGENT_INSTALLER_KEYS",
+      "environment": "RER_AGENT_INSTALLER_KEYS",
+      "optional": true
+    },
+    {
       "binding": "TRIVET_AD_NETWORK",
       "environment": "TRIVET_AD_NETWORK",
       "optional": true,

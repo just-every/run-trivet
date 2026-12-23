@@ -41,6 +41,8 @@ async function campaign(ctx: ToolContext, value: unknown) {
   return row
 }
 
+const mendRejected = 'The network rejected this ad and does not run it. network_state.review gives its reason. To mend it, use trivet.campaign.apply with op change, this id, the current revision and '
+  + 'set.creative (the whole creative) or whatever else the reason names, then read the id until network_state.status leaves in_review. If it still says rejected right after the change, use op pause and then op resume to send the changed ad again. The cap stays as it is. Use op stop to give it up.'
 const checkRevision = 'Call trivet.campaign.read with id alone. Reconcile earlier changes before proposing a new one at the current revision.'
 
 async function intent(env: Bindings, args: Record<string, unknown>, ctx: ToolContext): Promise<Intent> {
@@ -189,8 +191,12 @@ async function apply(i: Intent, ctx: ToolContext, admitted: string) {
     const matched = reduction && row.observed?.pendingChange && confirms(row.observed.pendingChange, current)
     if (!base || current.status === 'stopped' || (base.pending && !matched))
       throw new ToolRefusal('campaign_unconfirmed','Read back and reconcile campaign state before another change or resume.')
-    if (current.status !== row.status && !(row.status === 'active' && current.status === 'in_review'))
-      throw new ToolRefusal('campaign_unconfirmed', 'Reconcile broker delivery status before changing or resuming this campaign.')
+    // A rejected ad is mended by changing it. Resuming it as it stands asks for the same answer again.
+    if (i.op === 'resume' && current.status === 'rejected')
+      throw new ToolRefusal('campaign_unconfirmed', 'The ad network rejected this ad, so it cannot be resumed as it is.', {next: mendRejected})
+    if (current.status !== row.status && current.status !== 'rejected' && !(row.status === 'active' && current.status === 'in_review'))
+      throw new ToolRefusal('campaign_unconfirmed', `The network says this campaign is ${current.status}, but ${row.status} was asked for. Settle that before changing or resuming it.`,
+        {next: 'Use op pause to settle it, or stop to end it. Read the id again, then change or resume.'})
     if (i.op !== 'change') {
       if (current.capMicros > base.spec.capMicros)
         throw new ToolRefusal('campaign_unconfirmed','Reconcile the higher network cap before resuming.')
@@ -296,7 +302,8 @@ async function reconcile(network: AdNetwork, row: Campaign, ctx: ToolContext, ad
     if (!saved) return failed('campaign_changed','The campaign moved during readback. Read it again.',await campaign(ctx,row.id))
     return {read: saved.pending ? 'partial' : 'complete', ...(saved.pending ? {reasons:['campaign_unconfirmed']} : {}),
       brokerConfiguration: brokerConfiguration(found, saved),
-      resolved: intent.pending ? null : latest.pending, campaign: view(saved)}
+      resolved: intent.pending ? null : latest.pending, campaign: view(saved),
+      ...(found.status === 'rejected' && !saved.pending ? {next: mendRejected} : {})}
   } catch (error) {
     if (!(error instanceof NetworkFailure)) throw error
     if (error.details.needs) return {...failed('network_refused', error.message), needs: error.details.needs, next: tokenRefused.next}
@@ -400,7 +407,7 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
   const apply_ = defineTool({
     name: 'trivet.campaign.apply', title: 'Buy, change, pause or stop a paid campaign',
     description: 'Create a campaign at the connected ad network with budget, hard lifetime cap, audience and creative (op create; launch true requests active delivery), '
-      + 'change it (op change with id, revision and set), or pause, resume or stop it (op with id). Money in millionths. New money (create, or a higher capMicros) '
+      + 'change it (op change with id, revision and set, also to mend an ad the network rejected; startDate cannot change), or pause, resume or stop it (op with id). Money in millionths. New money (create, or a higher capMicros) '
       + 'is classed money. Company policy governs every action, including standard pause and stop. Needs an idempotency_key. Use public HTTPS URLs only. '
       + 'Inspect the normalized ad on the approval page. After an uncertain create, keep the original key and arguments. Read by createKey alone, then by local id alone twice. Never buy again to recover a reply. docs/campaigns.md.',
     scope: 'campaigns:write', readOnly: false, classes: ['money', 'external', 'live', 'standard'], clauses,
@@ -457,8 +464,10 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
       + 'Its outlook carries the recent daily pace of the campaigns running now to the end of the month. says tells through which day the money lasts and how much the month ends over or under, basedOn the days it rests on. It is an estimate and stops nothing. Promise new money from leftMicros only: what the outlook leaves over can still be spent under the caps. null in either is unknown, except that lastsThrough null in an estimate with a limit means the money covers no day. '
       + 'The Google currentMonth read returns the same for the whole account as monthBudget. If the draft names other money, it answers twice, because only you know whether that money went through this account. notCounted lists other drafts whose money is left out. '
       + 'id alone: compare brokerConfiguration and its differences, version and as_of with saved campaign intent. Configuration cannot prove placement or settlement. Check read, pending, uncertainty, network_state, drift and effectiveCapMicros. Only rely on confirmed headroomMicros. '
+      + 'status is what was asked for. Only network_state.status says what the network does: in_review and rejected ads do not run. ended true means the last day was over at network_state.as_of, whatever either status says. '
       + 'from and to (UTC dates, to exclusive): spend, impressions, clicks and conversions by utm source and campaign, by day, with as_of, coverage and '
       + 'status complete, partial (reasons), no_source or read_failed. A 0 under complete is a real zero. '
+      + 'coverage.not_final lists days whose figures can still change. coverage.not_reported lists, per campaign, finished days the network has sent no figure for yet: that cost is unknown, not zero, and is missing from totals and from network_state.spentMicros. '
       + 'Before new money, add results (one row per inquiry from your own records) to from and to, account and currentMonth, or account, month and daily=true. '
       + 'sourceResults then sets what each paid source has cost beside its inquiries, funded and refunded jobs and contribution, by week and to date, any day of the month. '
       + 'Read gaps and unattributed first. null is unknown. Nothing is saved as a record.',

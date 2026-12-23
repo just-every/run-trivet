@@ -161,6 +161,15 @@ test('an agent buys, changes, reads back and stops paid campaigns under the owne
   const open = await read({from:'2027-03-01',to:'2027-03-06'})
   assert.deepEqual([open.status,open.reasons,open.coverage.counted.to],['partial',['window_open','provisional'],'2027-03-04T08:00:00.000Z'])
   assert.equal(open.totals[0].spendMicros,50000000)
+  // The network has sent nothing for 3 March yet. The read names that day, and alone it has no cost instead of a cost of 0.
+  assert.deepEqual([closed.coverage.not_final,closed.coverage.not_reported],[[],[]])
+  assert.deepEqual(open.coverage.not_final,['2027-03-03','2027-03-04'])
+  assert.deepEqual(open.coverage.not_reported.map(item=>[item.id,item.campaign,item.days]).sort(),
+    [[a.id,'spring-search',['2027-03-03']],[b.id,'spring-social',['2027-03-03']]].sort())
+  const late = await read({from:'2027-03-03',to:'2027-03-04'})
+  assert.deepEqual([late.status,late.reasons,late.totals,late.rows.map(r=>[r.spendMicros,r.spend,r.clicks])],
+    ['partial',['provisional'],[],[[null,null,null],[null,null,null]]])
+  assert.doesNotMatch(late.historyCsv,/Spring/)
   assert.deepEqual((await read({from:'2026-01-01',to:'2026-01-02'})).reasons,['no_campaign_in_window'])
   network.failNext('spend')
   const failed = await read({from:'2027-03-01',to:'2027-03-03'})
@@ -187,6 +196,33 @@ test('an agent buys, changes, reads back and stops paid campaigns under the owne
   assert.deepEqual([lost.state,lost.campaign.pending],['unknown','resume'])
   const reconciled = await read({id:a.id})
   assert.deepEqual([reconciled.resolved,reconciled.campaign.pending,reconciled.campaign.network_state.status],['resume',null,'active'])
+
+  await t.test('an ad the network rejected is mended by changing its words, under the same cap',async()=>{
+    const {id,networkId} = (await apply({op:'create',launch:true,campaign:{...campaign,key:'mended'}})).campaign
+    const count = network.count()
+    network.revise(networkId,{status:'rejected',review:'The headline makes a claim we cannot check.'})
+    const rejected = await read({id})
+    assert.deepEqual([rejected.read,rejected.campaign.status,rejected.campaign.network_state.status,rejected.campaign.network_state.review],
+      ['complete','active','rejected','The headline makes a claim we cannot check.'])
+    assert.match(rejected.next,/op change.*set\.creative/)
+    const again = await apply({op:'resume',id})
+    assert.deepEqual([again.code,again.next],['campaign_unconfirmed',rejected.next])
+    const creative = {...campaign.creative,headline:'Boiler service near you'}
+    const mended = await apply({op:'change',id,revision:1,set:{creative}})
+    assert.deepEqual([mended.state,mended.campaign.revision,mended.campaign.capMicros,mended.campaign.network_state.status,network.campaign(networkId).creative.headline],
+      ['applied',2,campaign.capMicros,'in_review',creative.headline])
+    network.revise(networkId,{status:'active'})
+    const running = await read({id})
+    assert.deepEqual([running.next,running.campaign.network_state.status,running.campaign.drift,network.count()],[undefined,'active',[],count])
+    // Any other disagreement still has to be settled first, and the refusal says how.
+    network.revise(networkId,{status:'paused'})
+    const unsettled = await apply({op:'change',id,revision:2,set:{name:'Mended'}})
+    assert.equal(unsettled.code,'campaign_unconfirmed')
+    assert.match(unsettled.next,/op pause/)
+    assert.equal((await apply({op:'pause',id})).state,'applied')
+    assert.equal((await apply({op:'change',id,revision:3,set:{name:'Mended'}})).state,'applied')
+    assert.equal((await apply({op:'stop',id})).campaign.status,'stopped')
+  })
 
   await t.test('a lost cap reduction frees budget only on matching readback, once across restart',async()=>{
     const buy = async (key,capMicros) => (await apply({op:'create',launch:true,campaign:{...campaign,key,capMicros,dailyBudgetMicros:50000000}})).campaign

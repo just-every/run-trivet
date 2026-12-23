@@ -241,7 +241,7 @@ export function view(c: Campaign, failure?: string) {
     id: c.id, network: c.network, networkId: c.networkId, source: c.source, campaign: c.key,
     name: c.spec.name, currency: c.spec.currency, status: c.status, revision: c.revision, pending: c.pending,
     dailyBudgetMicros: c.spec.dailyBudgetMicros, capMicros: c.spec.capMicros,
-    startDate: c.spec.startDate, endDate: c.spec.endDate, audience: c.spec.audience, creative: c.spec.creative,
+    startDate: c.spec.startDate, endDate: c.spec.endDate, ended: pastEnd(c), audience: c.spec.audience, creative: c.spec.creative,
     network_state: o && { status: o.status, review: o.review, version: o.version, spentMicros: o.spentMicros,
       dailyBudgetMicros: o.dailyBudgetMicros, capMicros: o.capMicros, as_of: c.observedAt },
     pendingChange: o?.pendingChange ?? null,

@@ -45,6 +45,8 @@ export interface PaidSpend {
   finalThrough: string
   /** Days the provider returned nothing for. */
   missingDays: string[]
+  /** True while the network has sent no figure for some finished day that is not final. */
+  notReported?: boolean
   /** Days whose campaigns do not add up to the account. A campaign absent on one has unknown cost, not zero. */
   untiedDays: string[]
   /** False when the campaigns do not add up to the account's own total for the window. */
@@ -194,6 +196,7 @@ export function sourceResults(spend: PaidSpend, results: Results, knownTags: {so
   const gaps = [
     ...(spendUnknown ? ['spend_unknown'] : []),
     ...(daysMissing ? ['spend_days_missing'] : []),
+    ...(spend.notReported ? ['spend_days_not_reported'] : []),
     ...(countedTo && results.through < later(countedTo < to ? countedTo : to, -1) ? ['results_behind_spend'] : []),
     ...(everything.open ? ['inquiries_open'] : []),
     ...(everything.outcomeUnknown ? ['outcome_unknown'] : []),

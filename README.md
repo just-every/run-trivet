@@ -13,6 +13,10 @@ pnpm exec rer dev
 
 Open the private sign-in link printed by the command on this computer. Keep it out of logs and shared messages. Stop the local installation with `pnpm exec rer dev --stop`. To back up, restore, update or mend an installation, follow the numbered steps in [Operations](OPERATIONS.md).
 
+## Let your agent do it
+
+[Connect your agent](docs/connect-agent.md) to your own installation. It can then [run one small campaign](docs/first-campaign.md): one yes from you for the money, a hard limit, and a plain answer to what it cost and brought.
+
 ## Stop waste on Google Ads
 
 [Check your Google Ads connection](docs/google-connection.md) and follow one campaign from dated evidence through monthly reconciliation and independent status checks. No developer token is needed.

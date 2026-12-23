@@ -79,7 +79,8 @@ async function handle(request) {
   if (method === 'PATCH' && !match[2]) {
     if (body.expectedVersion !== c.version) return refuse(409, 'version_conflict', 'The campaign changed since it was read.')
     requests.set(body.requestId, c.id)
-    return answer('change', { campaign: view(bump(c, body.set)) })
+    // Changing a rejected ad sends it for review again.
+    return answer('change', { campaign: view(bump(c, { ...body.set, ...(c.status === 'rejected' ? { status: 'in_review', review: null } : {}) })) })
   }
   if (method === 'POST' && match[2]) {
     if (c.status === 'stopped') return refuse(409, 'stopped', 'A stopped campaign cannot change.')
