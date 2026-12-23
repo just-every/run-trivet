@@ -205,6 +205,8 @@ async function undo(ctx: ToolContext, id: string) {
 
 export const historyImport = defineTool({
   ...shared,name:'trivet.history.import',scope:'decisions:write',readOnly:false,classes:['sensitive','destructive'],title:'Import past months from another tool',
+  // The owner can turn imports off. Taking one back stays possible.
+  imports:args => typeof args.undo !== 'string',
   description:'Save what trivet.history.preview showed, with the same arguments. Each new closed month becomes its own comparison, marked imported with its source, all of them or none. A month that already has a comparison is left as it is, so the same files change nothing the second time. When a payment or order comes in late, send the newer files with update true: each month that differs and has canUpdate gets a new version, and the old one stays readable. A month someone has decided on is left as it is. Replace that one with trivet.decision.record. Send undo with an importId alone to remove that import. It keeps any month someone has decided on or revised since, and the months an update replaced count again. No ad changes.',
   inputSchema:{type:'object',properties:{...files,update:{type:'boolean',description:'Also bring months up to date that an earlier import saved and nobody has worked on since.'},undo:importId},additionalProperties:false},
   async classify(args,ctx) {

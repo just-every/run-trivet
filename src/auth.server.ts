@@ -9,7 +9,7 @@ import { fontDocumentResponse } from './base/font-response'
 import { createOperatorAuth, createAuthHandler, createSignInHandler, type AuthConfig } from './modules/operator-auth/index.mjs'
 import { businessOpenProof } from './modules/owner-claim/business-open.mjs'
 import type { Trust } from './modules/agent-door/index.ts'
-import { operatorMail } from './mail.server.mjs'
+import { operatorMail, operatorMailHooks } from './mail.server.mjs'
 import branding from './branding.json'
 
 // The edition's declared theme (public/rer-theme.css), as Base frames link it.
@@ -42,6 +42,8 @@ export interface Bindings {
  RER_OWNER_CLAIM_INSTALLATION_ID?: string
  RER_OWNER_CLAIM_APP_ORIGIN?: string
  RER_OWNER_CLAIM_PUBLIC_KEYS?: string
+ /** `off` keeps agents from bringing records in while Trivet is linked to a Business, whatever the owner chose on Agents. */
+ RER_IMPORT_DOOR?: string
  /** Built browser files; hosted deploys run the Worker first (staticAssetResponse). */
  ASSETS?: Fetcher
  RER_DEPLOY_SOURCE?: string
@@ -85,7 +87,7 @@ function clientIp(request: Request) {
  return groups.slice(0, 4).map(group => group.replace(/^0+(?=.)/, '')).join(':') + '::/64'
 }
 function options(env: Bindings, waitUntil?: (work: Promise<unknown>) => void) {
- return { waitUntil, db: env.DB, config: authConfig(env), mailSender: operatorMail(env), mailProofDeployment: env, clientIp }
+ return { waitUntil, db: env.DB, config: authConfig(env), mailSender: operatorMail(env), hooks: operatorMailHooks(env), mailProofDeployment: env, clientIp }
 }
 export function business(env: Bindings) {
  return createBusinessSettings({db:env.DB,trust:env.RER_BUSINESS_TRUST,team:createOperatorAuth(options(env)).businessTeam,

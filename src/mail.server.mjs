@@ -1,5 +1,11 @@
 import { createMailSender } from './modules/mail/index.mjs'
 
+/** Where a tool's own mail stops: the Business relay delivers to the owner of the Business only. */
+export function operatorMailHooks(env) {
+ if (env.MAIL_PROVIDER !== 'rer' || env.RER_DEMO === '1' || env.AUTH_LOCAL === 'true') return {}
+ return { mailReaches: ({ email }) => email.trim().toLowerCase() === env.OWNER_EMAIL?.trim().toLowerCase() }
+}
+
 export function operatorMail(env) {
  if (env.RER_DEMO === '1' || env.AUTH_LOCAL === 'true') {
   return createMailSender({ provider: 'development', mode: 'development' })

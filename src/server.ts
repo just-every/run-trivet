@@ -8,6 +8,7 @@ import { deploymentHealth } from './base/deployment-health'
 import { lobbyResponse } from './base/lobby'
 import { setupStateResponse } from './base/setup-state'
 import { expireReplayCalls, isAgentDoorPath } from './modules/agent-door/index.ts'
+import { expireSignInRows } from './modules/operator-auth/index.mjs'
 import { agentDoor } from './trivet/agent.ts'
 import { boundedBody } from './trivet/bounded-body.ts'
 import { lookAgain } from './trivet/adbuy/lost.ts'
@@ -67,5 +68,7 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     await operatorAuth(runtimeBindings(env)).expireLimits()
     // An ad purchase whose answer was lost can still turn up at the network and cost money.
     await lookAgain(runtimeBindings(env), Date.now())
+    // Sessions and links that ended over 30 days ago. People, open invitations, the owner's key and the audit record stay.
+    await expireSignInRows(env.DB)
   },
 } satisfies ExportedHandler<Bindings>)
