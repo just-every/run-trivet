@@ -12,6 +12,22 @@ Campaign ID,Campaign,Cost,Clicks,Impressions,Conversions
 
 A table downloaded from Google Ads as .csv can stay as it is. Its title lines are skipped, `Impr.` is read as Impressions, other columns are ignored and a total row is never added to spend. A file with a Month or Day column can hold many months: see [Move in from another tool](move-in.md).
 
+## Meta Ads Manager
+
+A campaign table exported as .csv can stay as it is, by month or by day. It needs these columns. Others are ignored.
+
+| Meta's column | Read as |
+| --- | --- |
+| Campaign name, Campaign ID | Campaign, Campaign ID |
+| Amount spent (USD) | Cost, in the currency named in the heading |
+| Link clicks, Impressions | Clicks, Impressions |
+| Results | Conversions. Meta counts a different thing for each kind of campaign, so do not add leads to link clicks. |
+| Reporting starts, Reporting ends | One day, or one whole calendar month. Rows for two weeks or part of a closed month are refused, because they cannot be put in a month safely. |
+
+The account ID can be given with or without `act_`. Meta's help pages name these figures and the time breakdown but publish no sample file or column order, so compare the headings of your own export first.
+
+A campaign ID has up to 18 digits. A spreadsheet that opens the file as numbers keeps 15 and fills up with zeros, and the last digits are then lost. Take IDs from the file that Meta made, never from one that was opened and saved.
+
 ## Sales and payments
 
 Map the company's CRM associations and billing export to these columns. Supply the interaction cohort through the as-of date, including late payments. Dates use YYYY-MM-DD in the declared time zone. The qualification date must show when the versioned rule was met. Never substitute a current stage for a missing historical date.

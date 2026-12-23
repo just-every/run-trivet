@@ -7,7 +7,7 @@ import type { Imported, Report, Submission } from '../model.ts'
 import { submission } from '../period.ts'
 import { fromSource, PlainError, SourceError, type Source } from '../source-error.ts'
 import { reconcile } from '../store.ts'
-import { calendar, googleDate, headings, totalLabel, unknown } from './rows.ts'
+import { calendar, columnNames, googleDate, headings, span, totalLabel, unknown } from './rows.ts'
 
 // Files that cover many months become one ordinary comparison a month, with the rows of that month only.
 // The comparison is kept as the text that will be stored. Two years of them as objects would fill the Worker's memory.
@@ -30,19 +30,22 @@ const monthOf = (value = '') => {
   return calendar(date.slice(0,7)).length && (date.length === 7 || Number.isFinite(day(date))) ? date.slice(0,7) : ''
 }
 
-/** Google's account report. It is the only file here whose totals do not come from the campaign rows. */
-function controls(csv: string, account: string, currency: string) {
-  const table = fromSource('accountCsv',() => parseCsv(csv))
-  const start = headings(table,'month','cost'), names = (table[start] ?? []).map(name => name.trim().toLowerCase())
+const wholeMonths = 'In Meta Ads Manager choose Breakdown, By time, Month or Day, for whole calendar months.'
+
+/** The network's account report. It is the only file here whose totals do not come from the campaign rows. */
+function controls(csv: string, account: string, currency: string, running: string) {
+  const table = fromSource('accountCsv',() => parseCsv(csv)), google = headings(table,'month','cost')
+  const start = google || headings(table,'reporting starts','reporting ends','cost'), {names,currency:inHeading} = columnNames(table[start] ?? [])
   const at = (...labels: string[]) => names.findIndex(name => labels.includes(name))
-  const month = at('month'), cost = at('cost'), customer = at('customer id','account id'), code = at('currency code','currency')
-  if (month < 0 || cost < 0) throw refuse('accountCsv','Supply an account report with Month and Cost columns.')
+  const month = at('month'), starts = at('reporting starts'), ends = at('reporting ends'), cost = at('cost'), customer = at('customer id','account id'), code = at('currency code','currency')
+  if (month < 0 && (starts < 0 || ends < 0) || cost < 0) throw refuse('accountCsv','Supply an account report with Month and Cost columns, or from Meta Ads Manager with Reporting starts, Reporting ends and Amount spent.')
+  if (inHeading && inHeading !== currency) throw refuse('accountCsv','The account report is in another currency.')
   const totals = new Map<string,number>()
   for (const [i,cells] of table.slice(start+1).entries()) {
-    const key = monthOf(cells[month]), amount = micros((cells[cost] ?? '').trim().replaceAll(',',''))
+    const key = monthOf(cells[month]) || span(cells[starts]?.trim() ?? '',cells[ends]?.trim() ?? '',running).slice(0,7), amount = micros((cells[cost] ?? '').trim().replaceAll(',',''))
     const row = start+i+2
     if (!key && (totalLabel(cells[0]) || /^total/i.test(cells[month]?.trim() ?? ''))) continue
-    if (!key || amount === null || amount < 0) throw refuse('accountCsv',`Account report row ${row} has no readable Month and Cost.`)
+    if (!key || amount === null || amount < 0) throw refuse('accountCsv',`Account report row ${row} has no readable Month and Cost.${starts < 0 ? '' : ' '+wholeMonths}`)
     if (customer >= 0 && accountId(cells[customer] ?? '') !== account) throw refuse('accountCsv',`Account report row ${row} is for another account.`)
     if (code >= 0 && cells[code]?.trim().toUpperCase() !== currency) throw refuse('accountCsv',`Account report row ${row} is in another currency.`)
     if (totals.has(key)) throw refuse('accountCsv',`Account report row ${row} repeats a month. Use one row a month.`)
@@ -52,21 +55,22 @@ function controls(csv: string, account: string, currency: string) {
   return totals
 }
 
-function historyMonths(csv: string) {
+function historyMonths(csv: string, running: string) {
   const table = fromSource('historyCsv',() => parseCsv(csv))
   const start = headings(table,'campaign id'), headers = table[start] ?? []
-  const names = headers.map(name => name.trim().toLowerCase())
+  const {names} = columnNames(headers), starts = names.indexOf('reporting starts'), ends = names.indexOf('reporting ends'), reported = starts >= 0 && ends >= 0
   const dates = names.flatMap((name,i) => ['day','date','month'].includes(name) ? [i] : [])
-  if (!dates.length) throw refuse('historyCsv','Supply a Month or Day column so that each row can be put in its month.')
+  if (!dates.length && !reported) throw refuse('historyCsv','Supply a Month or Day column, or Reporting starts and Reporting ends, so that each row can be put in its month.')
   const months = new Map<string,string[][]>(), unread: number[] = [], campaign = names.indexOf('campaign id')
   for (const [i,cells] of table.slice(start+1).entries()) {
-    const found = new Set(dates.map(index => monthOf(cells[index])))
+    const named = dates.map(index => monthOf(cells[index]))
+    const found = new Set(named.some(Boolean) || !reported ? named : [span(cells[starts]?.trim() ?? '',cells[ends]?.trim() ?? '',running).slice(0,7)])
     const [month] = found, id = unknown(cells[campaign]?.trim() ?? '')
     if (found.size === 1 && month) put(months,month,cells)
     // The totals of the whole file belong to no month. The account report is the control. A row with a campaign ID is never one.
     else if (id ? !totalLabel(id) : !/^(total|filtered total)/i.test(cells[0]?.trim() ?? '')) unread.push(start+i+2)
   }
-  if (unread.length) throw refuse('historyCsv',`History rows ${listed(unread)} have no readable Month or Day.`)
+  if (unread.length) throw refuse('historyCsv',`History rows ${listed(unread)} have no readable Month or Day.${reported ? ' '+wholeMonths : ''}`)
   return {headers,months}
 }
 
@@ -142,8 +146,8 @@ export function yearOf(args: Record<string,unknown>) {
   const extracted = text('extracted',120)!, source = text('source',200)!, notes = text('notes',1000,true)
   const size = ['accountCsv','historyCsv','evidenceCsv'].reduce((sum,key) => sum+String(args[key] ?? '').length,0), most = fileLimit.toLocaleString('en-US')
   if (size > fileLimit) throw new PlainError(`The three files hold ${size.toLocaleString('en-US')} characters and one call carries ${most}. Send the campaign report in two parts by month, each with the same account report and sales file. Months without campaign rows are left out and listed.`)
-  const totals = controls(String(args.accountCsv ?? ''),account,currency)
-  const history = historyMonths(String(args.historyCsv ?? '')), evidence = evidenceMonths(String(args.evidenceCsv ?? ''),account,text('asOf',120)!)
+  const running = extracted.slice(0,7), totals = controls(String(args.accountCsv ?? ''),account,currency,running)
+  const history = historyMonths(String(args.historyCsv ?? ''),running), evidence = evidenceMonths(String(args.evidenceCsv ?? ''),account,text('asOf',120)!)
   const months: Month[] = [], left: Left[] = []
   for (const month of [...new Set([...totals.keys(),...history.months.keys(),...evidence.months.keys()])].sort()) {
     const rows = history.months.get(month) ?? [], sales = evidence.months.get(month) ?? [], control = totals.get(month)

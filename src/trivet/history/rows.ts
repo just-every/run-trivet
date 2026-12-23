@@ -4,7 +4,7 @@ import type { Period } from '../model.ts'
 const columns = {
   campaign: ['campaign id'], name: ['campaign', 'campaign name'],
   cost: ['cost'], clicks: ['clicks'], impressions: ['impressions', 'impr.'], conversions: ['conversions', 'conv.'],
-  day: ['day', 'date'], month: ['month'], account: ['customer id', 'account id'],
+  day: ['day', 'date'], month: ['month'], starts: ['reporting starts'], ends: ['reporting ends'], account: ['customer id', 'account id'],
   currency: ['currency code', 'currency'], zone: ['time zone', 'account time zone', 'timezone'],
   extracted: ['extraction date', 'extracted', 'extracted at'],
   group: ['ad group id'], groupName: ['ad group', 'ad group name'],
@@ -72,10 +72,34 @@ export function costNumber(value: bigint): number {
   return number
 }
 
+/** Meta Ads Manager names the same figures in its own way and puts the currency in the heading of the spend. A column that already has our name wins. */
+export function columnNames(headers: string[]): { names: string[]; currency: string } {
+  const plain = headers.map(cell => cell.trim().toLowerCase())
+  let currency = ''
+  const names = plain.map(name => {
+    const spent = /^amount spent(?: \(([a-z]{3})\))?$/.exec(name)
+    const ours = spent ? 'cost' : name === 'link clicks' ? 'clicks' : name === 'results' ? 'conversions' : name
+    if (ours === name || plain.includes(ours)) return name
+    if (spent?.[1]) currency = spent[1].toUpperCase()
+    return ours
+  })
+  return { names, currency }
+}
+
+/** Meta gives each row its first and last day. One day or one whole calendar month has a place here. The month still running can stop anywhere. */
+export function span(starts: string, ends: string, running: string): string {
+  if (!date(starts) || !date(ends) || starts > ends) return ''
+  if (starts === ends) return starts
+  const month = starts.slice(0, 7), days = calendar(month)
+  return ends.startsWith(month) && (month >= running || starts === days[0] && ends === days.at(-1)) ? month : ''
+}
+
 /** A Google Ads download starts with a title and a date range. The headings are the first row that names them. */
 export function headings(table: string[][], ...names: string[]): number {
-  return Math.max(0, table.slice(0, 10).findIndex(cells =>
-    names.every(name => cells.some(cell => cell.trim().toLowerCase() === name))))
+  return Math.max(0, table.slice(0, 10).findIndex(cells => {
+    const found = columnNames(cells).names
+    return names.every(name => found.includes(name))
+  }))
 }
 
 /** Google writes the label of a total row in its first cell, whichever column that is. A campaign can be named "Total ..." too. */
@@ -114,7 +138,7 @@ export function readRows(input: Period, table: string[][], findings: string[]): 
     findings.push('History CSV is empty.')
     return []
   }
-  const normalized = headers.map(cell => cell.trim().toLowerCase())
+  const { names: normalized, currency: headingCurrency } = columnNames(headers)
   const indexes = new Map<keyof typeof columns, number>()
   let invalid = false
   for (const field of Object.keys(columns) as (keyof typeof columns)[]) {
@@ -149,13 +173,16 @@ export function readRows(input: Period, table: string[][], findings: string[]): 
         throw new Error('empty row or column count differs from the header')
       }
       const account = accountId(get('account') || input.account)
-      const currency = (get('currency') || input.currency).toUpperCase()
+      const currency = (get('currency') || headingCurrency || input.currency).toUpperCase()
       const timeZone = get('zone') || input.timeZone
       if (account !== accountId(input.account)) throw new Error('customer differs from the selected account')
       if (currency !== input.currency.toUpperCase()) throw new Error(`currency ${currency} differs from ${input.currency}`)
       if (timeZone !== input.timeZone) throw new Error(`time zone ${timeZone} differs from ${input.timeZone}`)
-      const day = googleDate(get('day')) || null
-      const monthValue = googleDate(get('month'))
+      const named = googleDate(get('day')) || googleDate(get('month'))
+      const reported = named || !indexes.has('starts') ? '' : span(get('starts'), get('ends'), input.extracted.slice(0, 7))
+      if (!named && indexes.has('starts') && !reported) throw new Error('its dates are neither one day nor one whole month')
+      const day = googleDate(get('day')) || (reported.length === 10 ? reported : null)
+      const monthValue = googleDate(get('month')) || (reported.length === 7 ? reported : '')
       if (day && !date(day)) throw new Error(`invalid Day ${day}`)
       if (monthValue && !calendar(monthValue).length && !date(monthValue)) {
         throw new Error(`invalid Month ${monthValue}`)
