@@ -119,6 +119,12 @@ test('paired planning, private revisions and history keep distinct authority acr
   assert.deepEqual(JSON.parse((await rpc('decisions:read','resources/read',{uri:'trivet://decision/'+reread})).contents[0].text).report.review,call321.review)
   const changed = {...decided,review:{...review,calls:[{campaign:'321',choice:'Retain'},{campaign:'455',choice:'Pause'}]}}
   assert.equal((await call('decisions:write','decision.record',changed)).code,'idempotency_conflict')
+  // The door has forgotten the call and an earlier version worded the report otherwise. The same request still finds its record.
+  await proxy.env.DB.prepare('DELETE FROM agent_door_calls').run()
+  await proxy.env.DB.prepare("UPDATE trivet_decisions SET snapshot=json_set(snapshot,'$.reasons[0]','Earlier words.') WHERE id=?").bind(reread).run()
+  assert.equal((await call('decisions:write','decision.record',changed)).code,'idempotency_conflict')
+  const again = await call('decisions:write','decision.record',decided)
+  assert.deepEqual([again.id,again.report?.reasons[0]],[reread,'Earlier words.'])
   const partial = JSON.parse((await rpc('decisions:write','tools/call',{name:'trivet.decision.record',
     arguments:{...decided,review:{...review,calls:review.calls.slice(1)},idempotency_key:crypto.randomUUID()}})).content[0].text)
   assert.equal(partial.code,'invalid_arguments')

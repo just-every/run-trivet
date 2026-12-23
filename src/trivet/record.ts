@@ -60,6 +60,10 @@ export async function save(db: D1Database, input: Submission, report: Report,
     .first<{actor_id:string;snapshot:string;sources:string}>()
   if (!saved && parent) throw new RevisionConflict()
   if (!saved && actor.kind === 'agent') throw new RecordPaused()
-  if (!saved || saved.actor_id !== actorId || saved.sources !== sources || saved.snapshot !== snapshot) throw new RecordConflict()
-  return {id,report:JSON.parse(saved.snapshot) as Report}
+  if (!saved || saved.actor_id !== actorId || saved.sources !== sources) throw new RecordConflict()
+  // The files, the review and what it replaces are the whole request. The rest is derived, and a later version can word it differently.
+  const kept: Report = JSON.parse(saved.snapshot)
+  const asked = ({review,revisit}: Report, replaces?: string|null) => JSON.stringify([review,revisit,replaces ?? null])
+  if (asked(kept,kept.revision?.supersedes) !== asked(report,parent)) throw new RecordConflict()
+  return {id,report:kept}
 }
