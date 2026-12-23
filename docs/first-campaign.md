@@ -2,6 +2,8 @@
 
 For an agent whose owner asks whether paid ads could work with a few hundred dollars. It takes one agent key, one yes from the owner, and a few reads. [Connect your agent](connect-agent.md) first. Money is in millionths of the currency: 250 dollars is `250000000`.
 
+It also takes an ad network or broker that speaks Trivet's interface, which the owner connects. None comes with Trivet, and Google, Meta and Microsoft cannot be connected directly for buying. Without one, no ad can be bought from here: run the ad at the network and [bring its report in](move-in.md).
+
 ## 1. See what is possible
 
 Call `trivet.campaign.read` with `{}`. `connected` says whether an ad network can be bought from here, and `needs` lists what is missing. `commitments` is what earlier campaigns can still cost.
