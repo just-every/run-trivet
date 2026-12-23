@@ -3,6 +3,9 @@ import { cohortDates, decisionReasons } from './decision/reasons.ts'
 import { coverage } from './decision/coverage.ts'
 import { comparisonCsv } from './decision/export.ts'
 
+// A name comes from the ad account. Quoted, it cannot read as part of Trivet's own advice.
+const named = ({ name, campaign }: Comparison) => JSON.stringify(name || campaign)
+
 export function compare(period: Period, history: History, evidence: Evidence): Report {
   const data = coverage(period.currency, history, evidence)
   const campaigns = history.campaigns.map((spend): Comparison => {
@@ -32,11 +35,11 @@ export function compare(period: Period, history: History, evidence: Evidence): R
     : !data.completeCash ? 'Add no spend. Resolve the disputed receipt evidence.'
     : history.variance !== 0 ? 'Add no spend. Resolve the difference in campaign costs.'
     : dates.immature ? 'Add no spend. Let the sales window close.'
-    : candidate ? 'Add no spend. Review ' + (candidate.name || candidate.campaign) + ' for a future test.'
+    : candidate ? 'Add no spend. Review ' + named(candidate) + ' for a future test.'
     : 'Add no spend. Check the evidence before another test.'
   const reasons = decisionReasons(period, history, evidence, campaigns, data, dates, unmatchedSpend)
   if (candidate && !dates.immature && !history.variance && !history.incompleteSpend) {
-    reasons.unshift((candidate.name || candidate.campaign) + ' returned ' + candidate.returnOnSpend!.toFixed(2) +
+    reasons.unshift(named(candidate) + ' returned ' + candidate.returnOnSpend!.toFixed(2) +
       '× spend in matched net receipts. Check margin and unresolved sales before treating this as profitable.')
   }
   return structuredClone({
