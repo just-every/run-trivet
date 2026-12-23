@@ -73,10 +73,12 @@ export const allCampaigns = async (db: D1Database) =>
 /**
  * The most the campaigns bought here can cost in total, per currency. One that can still spend counts its whole
  * cap, the highest of the saved, requested and network figures. One the network has ended counts what it had
- * spent when last read, which a late charge can still raise.
+ * spent when last read, which a late charge can still raise. A purchase the network never answered counts as open,
+ * and is also named on its own, because it may not exist.
  */
 export interface Commitment {
   currency: string; openCampaigns: number; openCapMicros: number
+  unconfirmedPurchases: number; unconfirmedCapMicros: number
   closedCampaigns: number; closedSpentMicros: number; closedReadSince: string | null
   committedMicros: number
 }
@@ -84,7 +86,7 @@ export function commitments(campaigns: Campaign[]) {
   const totals = new Map<string, Commitment>()
   for (const c of campaigns) {
     const {currency} = c.spec, o = c.observed
-    if (!totals.has(currency)) totals.set(currency, {currency, openCampaigns: 0, openCapMicros: 0,
+    if (!totals.has(currency)) totals.set(currency, {currency, openCampaigns: 0, openCapMicros: 0, unconfirmedPurchases: 0, unconfirmedCapMicros: 0,
       closedCampaigns: 0, closedSpentMicros: 0, closedReadSince: null, committedMicros: 0})
     const total = totals.get(currency)!
     if (o && (isStopped(c) || isSettled(c) && pastEnd(c))) {
@@ -94,6 +96,10 @@ export function commitments(campaigns: Campaign[]) {
     } else {
       total.openCampaigns++
       total.openCapMicros += highestCap(c)
+      if (!o) {
+        total.unconfirmedPurchases++
+        total.unconfirmedCapMicros += highestCap(c)
+      }
     }
     total.committedMicros = total.openCapMicros + total.closedSpentMicros
   }

@@ -88,7 +88,9 @@ test('private person pages and MCP distinguish two ads through the last characte
   const done = await (await owner(page)).text()
   assert.match(done,/Approved\. The action ran/)
   assert.doesNotMatch(done,/Approved and done|data-approval-action="/)
-  assert.match(await (await owner('/app?campaigns')).text(),/The network did not confirm the purchase, so it may or may not have been bought/)
+  const lost = await (await owner('/app?campaigns')).text()
+  assert.match(lost,/The network did not confirm the purchase, so it may or may not have been bought/)
+  assert.match(lost,/is the full cap of 1 campaign that can still run\. \$25\.\d+ of it is for 1 purchase the network has not confirmed, which may never have been made\./)
   const activity = await (await owner('/agents')).text()
   assert.match(activity,/Approved\. The action ran/)
   assert.match(activity,/Declined/)
@@ -122,7 +124,7 @@ test('private person pages and MCP distinguish two ads through the last characte
 })
 
 test('a whole amount is named once in plain figures and stays on the page of the decided purchase',async t=>{
-  const {policy,request,decide,owner} = await desk(t)
+  const {policy,request,decide,owner,read} = await desk(t)
   await policy(false,held)
   const row = await request({...create('plain'),launch:true,campaign:{...campaign,dailyBudgetMicros:25000000,capMicros:400000000}})
   const page = async()=>(await owner('/agents/approvals/'+row.id)).text()
