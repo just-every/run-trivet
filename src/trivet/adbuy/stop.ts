@@ -156,7 +156,7 @@ export async function stopAgain(env: Bindings, now: number) {
  * which need not be the page where people sign in, so the way without a sign-in is named too. */
 export function atTheNetwork(row: Campaign) {
   return `Sign in on the website of the ad company that this ad was bought from. Trivet reaches that company at ${row.source}. Look in its list of ads or campaigns for ${quote(row.spec.name)} and stop it there. ${
-    row.networkId ? `Its number at that company is ${row.networkId}.` : `Trivet has no number for the ad from that company. The number of the order is ${row.id}.`} If you cannot sign in there, call or write to that company, give them the number and tell them to stop the ad.`
+    row.networkId ? `Its number at that company is ${row.networkId}.` : `Trivet has no number for the ad from that company. The number of the order is ${row.id}.`} If you cannot sign in there, call or write to that company, give them the number and tell them to stop the ad. If you do not know which company it is, ask whoever connected Trivet to it.`
 }
 
 /** Whether this installation can send those mails. */

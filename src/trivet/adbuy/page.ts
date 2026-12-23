@@ -82,7 +82,8 @@ function section(c: Campaign, decisions: CampaignDecision[], tags: CampaignTag[]
   const unsettled = (op: string) => !c.networkId && op === 'create' ? '' : ` · A ${escape(op)} is not confirmed yet`
   return `<section class="campaign" id="${escape(c.id)}">
     <h2>${escape(c.spec.name)}</h2>
-    <p><strong>${!o ? 'Not confirmed by the network' : o.status === 'active' && pastEnd(c) ? 'Ended '+escape(o.endDate) : o.status === 'in_review' && !o.review ? 'The network is still checking the ad, so it does not run yet' : delivery[o.status]}</strong>${pending.map(unsettled).join('')}${o?.uncertainty ? ' · The last network answer conflicts with an earlier one' : ''}
+    <p>${escape(c.spec.creative.headline)}<br>${escape(c.spec.creative.body)}</p>
+    <p><strong>${!o ? 'Not confirmed by the network' : c.pending === 'stop' && o.status !== 'stopped' ? 'May still be running' : o.status === 'active' && pastEnd(c) ? 'Ended '+escape(o.endDate) : o.status === 'in_review' && !o.review ? 'The network is still checking the ad, so it does not run yet' : delivery[o.status]}</strong>${pending.map(unsettled).join('')}${o?.uncertainty ? ' · The last network answer conflicts with an earlier one' : ''}
       · ${o ? `${cap(o.spentMicros)} spent of a ${cap(c.spec.capMicros)} cap${asked === undefined ? '' : ` · A ${cap(asked)} cap was requested`}${
         o.capMicros === c.spec.capMicros ? '' : ` · The network has a ${cap(o.capMicros)} cap`} · Last read ${when(c.observedAt!)}`
         : `Cap ${cap(c.spec.capMicros)} · Spend unknown`}</p>
@@ -119,7 +120,7 @@ export function campaignsView(campaigns: Campaign[], decisions: CampaignDecision
   return `<h1 class="draft-title">Campaigns</h1>
     ${note ? `<p role="status"><strong>${escape(note)}</strong></p>` : ''}
     ${turnedUp.map(c => `<p role="status"><strong>A purchase closed as lost has turned up: <a href="/app?campaigns=${escape(c.id)}#${escape(c.id)}">${escape(c.spec.name)}</a>.</strong> It may be running and costing money. Its cap of ${money(c.spec.capMicros,c.spec.currency)} counts again.</p>`).join('')}
-    <p class="overline">Saved figures, with amounts rounded to two decimals. Each decision keeps the ones it was made on.</p>
+    <p class="overline">Figures as Trivet last read them, rounded to two decimals. A decision shows the figures from the day it was made.</p>
     ${commitments.map(commitment).join('')}${outside}
     ${proposal ? `<p><a href="/app?budget=${escape(proposal.id)}">Latest budget proposal and the reasons for it</a> · ${escape(proposal.month)} · ${escape(proposedAmount(proposal))}</p>` : ''}
     ${campaigns.map(c => section(c,decisions.filter(row => row.campaign === c.id),tags,now,stops.find(stop => stop.campaign === c.id))).join('')}

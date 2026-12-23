@@ -72,7 +72,8 @@ test('an owner stops an ad, and Trivet says stopped only when the network does',
   stop = 'before'
   await press(c.id)
   assert.match(await page('/app?stop='+c.id),/This ad may still be running .*To be sure now: Sign in on the website of the ad company .* at broker\.invalid\. .*third.* and stop it there\. Its number at that company is cmp-\d+\. If you cannot sign in there, call or write/)
-  assert.match(await page('/app'),/third may still be running\. A stop was asked for, and the network has not confirmed it\. See what to do now/)
+  assert.match(await page('/app'),/third may still be running\. A stop was asked for, and the network has not confirmed it\. See what to do now .*2 other ads can run and cost money now/)
+  assert.match(await page('/app?campaigns='+c.id),/ third third Find a garden centre\. May still be running /)
   assert.match(await page('/agents'),/third: stop asked for, not confirmed yet/)
   assert.doesNotMatch(await page('/app?campaigns='+c.id),/third Stopped/)
   const sent = stops.filter(([id]) => id === c.networkId)
@@ -147,7 +148,7 @@ test('an owner stops an ad, and Trivet says stopped only when the network does',
   // Amounts are rounded for people, and one that is too small for that is not shown as zero.
   network.deliver(other.networkId,day(0),{spendMicros:1234})
   await read({id:other.id})
-  assert.match(await page('/app?campaigns='+other.id),/other Running · less than \$0\.01 spent of a \$100\.00 cap/)
+  assert.match(await page('/app?campaigns='+other.id),/other other Find a garden centre\. Running · less than \$0\.01 spent of a \$100\.00 cap/)
   await press(other.id,admin)
   assert.match(await page('/app?stop='+other.id),/This ad is stopped .*Asked for by Colleague \(admin\)/)
 })

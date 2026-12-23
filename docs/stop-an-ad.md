@@ -4,7 +4,7 @@ You can stop any ad that was bought through Trivet, without your agent. It also 
 
 ## Stop it
 
-1. Open **Campaigns** and press **Stop this ad** on the ad. The page Trivet opens with says when ads can run and leads there. **Agents** lists the ads that can run under the pause button, and a mail about an ad that turned up links straight to its stop.
+1. Open **Campaigns**, find the ad by its name or its words, and press **Stop this ad** there. The page Trivet opens with says when ads can run and leads there. **Agents** lists the ads that can run under the pause button, and a mail about an ad that turned up links straight to its stop.
 2. Check the page. It names the ad, what it had spent by the last read and when that was, and how much can still be charged.
 3. Press **Stop this ad now**.
 
