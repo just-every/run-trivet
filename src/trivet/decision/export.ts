@@ -73,17 +73,18 @@ export function comparisonCsv({ id, actor, recorded, report }: Decision): string
   }
   for (const campaign of report.campaigns) {
     const outcome = data.attributed.get(campaign.campaign)
-    const native = !outcome || outcome.currency === period.currency
+    const native = outcome?.currency === period.currency
     const sourceRows = evidenceRows.get(campaign.campaign)?.join(' ')
     rows.push({
       record_type: 'campaign', campaign_id: campaign.campaign, campaign_name: campaign.name,
       currency: period.currency, spend_micros: campaign.cost, clicks: campaign.clicks,
       impressions: campaign.impressions, google_conversions: campaign.conversions,
-      matched_qualified: campaign.qualified, matched_won: campaign.won,
+      // Blank when no sales record names the campaign. That is not a count of zero.
+      matched_qualified: outcome ? campaign.qualified : null, matched_won: outcome ? campaign.won : null,
       matched_booked_micros: native ? campaign.booked : null,
       matched_net_micros: native ? campaign.net : null,
       cost_per_qualified_micros: campaign.costPerQualified,
-      matched_return_on_spend: campaign.returnOnSpend,
+      matched_return_on_spend: outcome ? campaign.returnOnSpend : null,
       history_rows: campaign.rows.join(' '), evidence_rows: sourceRows,
       spend_grain: campaign.grain, missing_spend_days: campaign.missingDays.join(' '),
     })

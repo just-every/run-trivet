@@ -85,6 +85,8 @@ test('exports the saved snapshot with formula-safe text and native amounts', () 
   assert.ok(saved.includes('"decision","actor","\'@reviewer"'))
   assert.ok(saved.includes('"campaign",,,"102","\' \uFEFF=1+1, ""Search""\r\nform fills","USD"'))
   assert.ok(saved.includes('"decision","extracted","2026-05-01"'))
+  // No sales record names campaign 102, so its sales cells are blank. Nobody counted zero.
+  assert.match(saved, /form fills","USD",\d+,\d*,\d*,\d*,,,,,,,,,,,,,/)
   assert.ok(saved.includes('"decision","qualification","Sales accepted v2"'))
   assert.ok(saved.includes('"decision","cohort_status","immature"'))
   assert.match(saved, /"value_coverage",,,,,"EUR",,,,,,,,,0,0,,0,-20000000,/)
