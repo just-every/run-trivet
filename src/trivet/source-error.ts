@@ -3,7 +3,9 @@ export class PlainError extends Error { plain = true }
 
 /** The most one comparison and its two exports may take in the store. */
 export const mostStored = 1_800_000
-export const tooLarge = () => new PlainError('The comparison is too large. Limit both exports to the selected account and month.')
+/** One month has more than one comparison can hold. Whoever sent many months at once is told which. */
+export class TooLarge extends PlainError {}
+export const tooLarge = () => new TooLarge('The comparison is too large. Limit both exports to the selected account and month.')
 
 export type Source = 'historyCsv'|'evidenceCsv'|'accountCsv'
 

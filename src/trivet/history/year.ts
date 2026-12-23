@@ -5,7 +5,7 @@ import { scoping, undatedNote } from '../evidence/scope.ts'
 import { day, micros, sourceReader } from '../evidence/source.ts'
 import type { Imported, Report, Submission } from '../model.ts'
 import { submission } from '../period.ts'
-import { fromSource, PlainError, SourceError, type Source } from '../source-error.ts'
+import { fromSource, PlainError, SourceError, TooLarge, type Source } from '../source-error.ts'
 import { reconcile } from '../store.ts'
 import { calendar, columnNames, googleDate, headings, span, totalLabel, unknown } from './rows.ts'
 
@@ -14,11 +14,13 @@ import { calendar, columnNames, googleDate, headings, span, totalLabel, unknown 
 export type Month = {month: string; input: () => Submission; line: ReturnType<typeof lineOf>; campaigns: string[]; records: number; /** The rows of the sales file that are stored with it. */ sheet: Uint32Array} & ReturnType<typeof rowsOf>
 export type Left = {month: string; reason: 'month_not_over'|'no_campaign_rows'; controlMicros: number|null; historyRows: number; evidenceRows: number}
 export const mostMonths = 24
-/** What one call can carry in all three files. Measured on the built Worker: 24 months in 3.7 million characters import inside a
- * 70 MB heap and 5.9 million need 110 MB, of the 128 MB a Worker has for everything. */
+/** What one call can carry in all three files. Measured on the built Worker: 24 months in 3.9 million characters import inside a
+ * 64 MB heap, half of the 128 MB a Worker has for everything. */
 export const fileLimit = 4_000_000
-/** Rows with next to nothing in them cost more than their characters. 350,000 of them fit in that heap and 550,000 do not. */
+/** Rows with next to nothing in them cost more than their characters. 399,000 of them import inside that heap. */
 const mostRows = 400_000
+/** A payment without the inquiry it belongs to counts in no month, so a customer's rows stay together. */
+const inTwo = 'Send the months in two calls. Each takes the same account report, the campaign rows of its months and every sales row of the customers who wrote in those months, also their later payments. A customer who wrote in both parts goes into both.'
 const refuse = (source: Source, message: string) => new SourceError(source,message,true)
 
 const listed = (rows: number[]) => rows.slice(0,20).join(', ')+(rows.length > 20 ? ` and ${rows.length-20} more` : '')
@@ -90,7 +92,7 @@ function historyMonths(csv: string, running: string) {
  * Only numbers are kept for each row, and its cells are read again where they are needed. */
 function evidenceMonths(csv: string, account: string, asOf: string) {
   const file = fromSource('evidenceCsv',() => csvFile(csv)), count = Math.max(0,file.length-1)
-  if (file.length > mostRows) throw refuse('evidenceCsv',`The sales file holds ${file.length.toLocaleString('en-US')} rows and one call carries ${mostRows.toLocaleString('en-US')}. Leave out rows that hold no inquiry, sale or money.`)
+  if (file.length > mostRows) throw refuse('evidenceCsv',`The sales file holds ${file.length.toLocaleString('en-US')} rows and one call carries ${mostRows.toLocaleString('en-US')}. First leave out rows that hold no inquiry, sale or money. If that is not enough: ${inTwo}`)
   const head = file.length ? file.row(0) : [], {finding,read} = sourceReader(head)
   if (finding) throw new SourceError('evidenceCsv',finding)
   const source = (i: number) => {
@@ -202,11 +204,12 @@ export function yearOf(args: Record<string,unknown>) {
   }
   const account = accountId(text('account',120)!), currency = text('currency',120)!.toUpperCase()
   const extracted = text('extracted',120)!, source = text('source',200)!, notes = text('notes',1000,true)
-  const size = ['accountCsv','historyCsv','evidenceCsv'].reduce((sum,key) => sum+String(args[key] ?? '').length,0), most = fileLimit.toLocaleString('en-US')
-  if (size > fileLimit) throw new PlainError(`The three files hold ${size.toLocaleString('en-US')} characters and one call carries ${most}. Send the campaign report in two parts by month, each with the same account report and sales file. Months without campaign rows are left out and listed.`)
+  const [first,second,third] = ['accountCsv','historyCsv','evidenceCsv'].map(key => String(args[key] ?? '').length), size = first+second+third
+  if (size > fileLimit) throw new PlainError(`The three files hold ${size.toLocaleString('en-US')} characters and one call carries ${fileLimit.toLocaleString('en-US')}. ${third > second ? inTwo
+    : 'Send the campaign report in two parts by month, each with the same account report and sales file. Months without campaign rows are left out and listed.'}`)
   const running = extracted.slice(0,7), totals = controls(String(args.accountCsv ?? ''),account,currency,running)
   const history = historyMonths(String(args.historyCsv ?? ''),running), evidence = evidenceMonths(String(args.evidenceCsv ?? ''),account,text('asOf',120)!)
-  const months: Month[] = [], left: Left[] = []
+  const months: Month[] = [], left: Left[] = [], large: [string,string][] = []
   for (const month of [...new Set([...totals.keys(),...history.months.keys(),...evidence.sizes.keys()])].sort()) {
     const rows = history.months.get(month) ?? [], control = totals.get(month)
     if (month >= extracted.slice(0,7) || !rows.length) {
@@ -220,6 +223,7 @@ export function yearOf(args: Record<string,unknown>) {
     let report: Report
     try { report = reconcile(input()) }
     catch (error) {
+      if (error instanceof TooLarge) { large.push([month,`${month} with ${rows.length.toLocaleString('en-US')} campaign rows and ${sales.length.toLocaleString('en-US')} sales rows`]); continue }
       if (error instanceof PlainError) throw new PlainError(`${month}: ${error.message}`)
       if (!(error instanceof SourceError)) throw error
       throw refuse(error.source,`${month}: ${error.plain ? error.message : 'the rows could not be reconciled.'}`)
@@ -229,6 +233,7 @@ export function yearOf(args: Record<string,unknown>) {
     months.push({month,input,line,campaigns:report.campaigns.map(c => c.campaign),records:report.evidence.matches.length,
       sheet:Uint32Array.from(sales),...rowsOf(report,sales)})
   }
+  if (large.length) throw new PlainError(`Too large for one comparison, and a month cannot be split: ${large.map(([,text]) => text).join(', ')}. Nothing was saved. Take out of the files the columns Trivet does not read and the rows that hold no spend, inquiry, sale or money.${months.length ? ` To bring in the other months first, take the campaign rows of ${large.map(([month]) => month).join(', ')} out of the campaign report.` : ''}`)
   if (!months.length) throw new PlainError('No closed month in these files has campaign rows.')
   const imported: Omit<Imported,'id'> = {source,...(notes ? {notes} : {}),
     undated:{rows:evidence.undated.rows.length,received:evidence.undated.received}}
