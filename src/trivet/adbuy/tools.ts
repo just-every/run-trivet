@@ -348,6 +348,10 @@ async function reconcile(network: AdNetwork, row: Campaign, ctx: ToolContext, ad
   } catch (error) {
     if (!(error instanceof NetworkFailure)) throw error
     if (error.details.needs) return {...failed('network_refused', error.message), needs: error.details.needs, next: tokenRefused.next}
+    if (error.details.named) {
+      await noteFound(ctx.db, row.id, new Date(ctx.now()).toISOString())
+      return failed('network_unavailable', 'The broker names a campaign for this purchase, but its answer cannot be used. The cap counts in full. Ask the broker which campaign it made. Do not repeat the purchase.', await campaign(ctx, row.id))
+    }
     return failed('network_' + error.kind, error.kind === 'refused' ? 'The broker refused the read.' : error.message)
   }
 }

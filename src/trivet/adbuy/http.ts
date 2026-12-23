@@ -124,8 +124,14 @@ export function httpNetwork(base: URL, token: string): AdNetwork {
     create: (requestId, spec, status) => one('POST', '/campaigns', { requestId, status, spec }),
     async find(requestId) {
       const answer = await call('GET', '/campaigns?requestId=' + encodeURIComponent(requestId))
-      const list = answer && Array.isArray(answer.campaigns) && answer.campaigns.length <= 1 ? answer.campaigns : malformed()
-      return list.length ? inspection(list[0], base, token) : null
+      const list: unknown[] = answer && Array.isArray(answer.campaigns) ? answer.campaigns : malformed()
+      if (!list.length) return null
+      try { return list.length === 1 ? inspection(list[0], base, token) : malformed() }
+      catch (error) {
+        if (!(error instanceof NetworkFailure)) throw error
+        const named = list.some(item => typeof (item as Row | null)?.id === 'string' && (item as Row).id !== '')
+        throw new NetworkFailure(error.kind, error.message, {...error.details, named})
+      }
     },
     read: (id, purpose) => one('GET', '/campaigns/' + encodeURIComponent(id), undefined, purpose),
     update: (id, requestId, expectedVersion, set) => one('PATCH', '/campaigns/' + encodeURIComponent(id), { requestId, expectedVersion, set }),

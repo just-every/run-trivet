@@ -123,3 +123,44 @@ test('a lost purchase is closed after a day, looked for on, and counts again at 
   assert.equal((await (await database()).prepare('SELECT count(*) AS n FROM trivet_lost_purchases WHERE told_at IS NULL').first()).n,0)
   assert.equal(writes.filter(path => path === '/campaigns').length,3)
 })
+
+test('a closed purchase counts again when the network names it in an answer that cannot be used',async t => {
+  const clock = movedClock(t), answers = new Map(), mails = []
+  const {call,policy,owner,restart,hour} = await campaignWorker(t,async request => {
+    const url = new URL(request.url)
+    if (url.origin === 'https://api.resend.com') { mails.push(await request.json()); return Response.json({id:'mail-'+mails.length}) }
+    const answer = await network.fetch(request), body = await answer.json(), change = answers.get(url.searchParams.get('requestId'))
+    return Response.json(change ? {campaigns:change(body.campaigns)} : body,{status:answer.status})
+  },clock.instant,true,{settings:{MAIL_PROVIDER:'resend',MAIL_FROM:'Trivet <trivet@example.invalid>',MAIL_API_KEY:'synthetic'}})
+  const apply = args => call('campaigns:write','campaign.apply',args), read = args => call('campaigns:read','campaign.read',args)
+  const odd = {
+    two:([found]) => [found,{...found,id:'cmp-another'}],
+    budget:([found]) => [{...found,dailyBudgetMicros:usd(11)}],
+    note:([found]) => [{...found,review:'x'.repeat(5000)}],
+    nothing:() => [null],
+  }, ids = {}
+  for (const key of Object.keys(odd)) {
+    network.failNext('create')
+    const {campaign:{id}} = await apply({op:'create',launch:true,idempotency_key:key,campaign:{...campaign,key,name:key,dailyBudgetMicros:usd(1),capMicros:usd(10),startDate:day(0),endDate:day(40)}})
+    answers.set(ids[key] = id,() => [])
+    await read({id})
+  }
+  clock.move(25*36e5); await restart(); await policy()
+  const close = key => apply({op:'close',id:ids[key],idempotency_key:'close-'+key})
+  // The look before a close hears it too, for an agent and for the owner.
+  answers.set(ids.note,odd.note)
+  assert.equal((await close('note')).state,'found')
+  assert.equal((await owner('/app?close='+ids.note,{method:'POST'})).status,409)
+  for (const key of ['two','budget','nothing']) assert.equal((await close(key)).state,'closed')
+  const money = async () => { const {commitments:[row]} = await read({}); return [row.openCapMicros,row.closedAsLost?.capMicros ?? 0] }
+  assert.deepEqual(await money(),[usd(10),usd(30)])
+
+  answers.set(ids.two,odd.two)
+  const answer = await read({id:ids.two})
+  assert.deepEqual([answer.read,Boolean(answer.campaign.foundAgain)],['read_failed',true])
+  answers.set(ids.budget,odd.budget); answers.set(ids.nothing,odd.nothing)
+  await hour()
+  // An answer that names no campaign says nothing.
+  assert.deepEqual(await money(),[usd(30),usd(10)])
+  assert.equal(mails.length,2)
+})

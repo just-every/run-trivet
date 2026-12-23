@@ -28,14 +28,20 @@ export async function noteEmpty(db: D1Database, id: string, at: string) {
     SELECT id,?,?,1 FROM trivet_campaigns WHERE id=? AND network_id IS NULL AND pending='create'
     ON CONFLICT(campaign) DO UPDATE SET last_empty=max(last_empty,excluded.last_empty),lookups=lookups+1`).bind(at,at,id).run()
 }
-/** The network knows the purchase, even if its answer conflicts with what was asked for. From here on it counts. */
+/** The network knows the purchase, even if its answer conflicts with what was asked for or cannot be used. From here on it counts. */
 export async function noteFound(db: D1Database, id: string, at: string) {
   await db.prepare('UPDATE trivet_lost_purchases SET found_at=coalesce(found_at,?) WHERE campaign=?').bind(at,id).run()
 }
 
 /** One lookup by the purchase's own request ID, which is saved. It never sends the purchase again. */
 export async function lookFor(db: D1Database, network: AdNetwork, row: Campaign, at: string) {
-  const found = await network.find(row.id)
+  let found
+  try { found = await network.find(row.id) }
+  catch (error) {
+    if (!(error instanceof NetworkFailure && error.details.named)) throw error
+    await noteFound(db,row.id,at)
+    return true
+  }
   if (!found) { await noteEmpty(db,row.id,at); return false }
   await noteFound(db,row.id,at)
   const latest = await loadCampaign(db,row.id)

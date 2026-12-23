@@ -95,7 +95,8 @@ export const tokenRefused = {
  */
 export class NetworkFailure extends Error {
   constructor(readonly kind: 'refused' | 'unavailable' | 'not_connected', message: string,
-    readonly details: { code?: string; field?: string; needs?: string[] } = {}) {
+    /** `named`: a lookup by request ID did name a campaign, in an answer Trivet cannot use. */
+    readonly details: { code?: string; field?: string; needs?: string[]; named?: boolean } = {}) {
     super(message)
   }
 }
