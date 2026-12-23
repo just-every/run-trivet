@@ -20,7 +20,7 @@ export const fileLimit = 4_000_000
 const refuse = (source: Source, message: string) => new SourceError(source,message,true)
 
 const listed = (rows: number[]) => rows.slice(0,20).join(', ')+(rows.length > 20 ? ` and ${rows.length-20} more` : '')
-const put = <T>(months: Map<string,T[]>, month: string, row: T) => {
+const put = <K,T>(months: Map<K,T[]>, month: K, row: T) => {
   const rows = months.get(month)
   if (rows) rows.push(row)
   else months.set(month,[row])
@@ -93,12 +93,13 @@ function evidenceMonths(csv: string, account: string, asOf: string) {
   }
   // A shared click does not date an inquiry. The month's own reading decides which rows have no date, so both agree.
   const undatable = new Set(scope(rows,{account,asOf,month:asOf.slice(0,7)}).filter(({notes}) => notes.has(undatedNote)).map(({source}) => source))
-  const months = new Map<string,number[]>(), undated: typeof rows = []
+  // Linked rows can name thousands of months. Each month points at their one list instead of copying it.
+  const linked = new Map<number,number[]>(), months = new Map<string,number[][]>(), undated: typeof rows = []
   for (const [i,row] of rows.entries()) {
-    const found = dated.get(root(i))!
-    if (!found.size || undatable.has(row)) undated.push(row)
-    else for (const month of found) put(months,month,row.row)
+    if (!dated.get(root(i))!.size || undatable.has(row)) undated.push(row)
+    else put(linked,root(i),row.row)
   }
+  for (const [i,list] of linked) for (const month of dated.get(i)!) put(months,month,list)
   // A receipt repeated for several contacts is one payment. If its amounts disagree, nobody knows which is right.
   const received = new Map<string,Map<string,number|null>>()
   for (const row of undated) if (row.receipt || row.amount) {
@@ -146,12 +147,13 @@ export function yearOf(args: Record<string,unknown>) {
   const history = historyMonths(String(args.historyCsv ?? '')), evidence = evidenceMonths(String(args.evidenceCsv ?? ''),account,text('asOf',120)!)
   const months: Month[] = [], left: Left[] = []
   for (const month of [...new Set([...totals.keys(),...history.months.keys(),...evidence.months.keys()])].sort()) {
-    const rows = history.months.get(month) ?? [], sales = evidence.months.get(month) ?? [], control = totals.get(month)
+    const rows = history.months.get(month) ?? [], linked = evidence.months.get(month) ?? [], control = totals.get(month)
     if (month >= extracted.slice(0,7) || !rows.length) {
       left.push({month,reason:month >= extracted.slice(0,7) ? 'month_not_over' : 'no_campaign_rows',
-        controlMicros:control ?? null,historyRows:rows.length,evidenceRows:sales.length})
+        controlMicros:control ?? null,historyRows:rows.length,evidenceRows:linked.reduce((sum,list) => sum+list.length,0)})
       continue
     }
+    const sales = linked.flat().sort((a,b) => a-b)
     if (control === undefined) throw refuse('accountCsv',`The account report has no total for ${month}, which has campaign rows.`)
     const input = submission({...args,account,month,controlMicros:control,historyCsv:writeRows([history.headers,...rows]),
       evidenceCsv:writeRows([evidence.grid[0],...sales.map(row => evidence.grid[row-1])])})
