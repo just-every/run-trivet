@@ -55,7 +55,7 @@ export function restarts(i: Intent, today: string, observed: Pick<CampaignSpec, 
 
 /** Bind only normalized intent and public routing identifiers. Never include
  * the request envelope, broker configuration, responses or review notes. */
-export function summary(i: Intent, today: string) {
+export function summary(i: Intent, today: string, figures: string[] = []) {
   const row = i.op === 'create' ? undefined : i.row
   const spec = i.op === 'create' ? i.spec : i.op === 'change' ? i.next : i.row.spec
   const status = i.op === 'create' ? (i.launch ? 'active' : 'paused') : i.op === 'change' ? i.row.status : statuses[i.op]
@@ -82,6 +82,7 @@ export function summary(i: Intent, today: string) {
     items.push(`Exact ${row ? 'cap increase' : 'commitment'} · ${money(increase, spec.currency)}.${rounded ? ' Amount above is rounded.' : ''}`,
       `The policy figure of ${units.toLocaleString('en')} ${spec.currency} counts minor units, rounded up to ${spec.currency} ${policyAmount} for the limit.`)
   }
+  items.push(...figures)
   if (i.op === 'change') items.push('Fields sent · ' + Object.keys(i.set).sort().join(', '))
   const cap = i.op === 'resume' && pendingReduction(i.row)
   if (cap) items.push('Resume only at the lower broker cap. Reserve the full commitment until readback.')

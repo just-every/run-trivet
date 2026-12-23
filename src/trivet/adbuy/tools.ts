@@ -11,6 +11,7 @@ import { NetworkFailure, tokenRefused, type AdNetwork, type CampaignSpec, type D
 import { adNetwork } from './providers.ts'
 import { audienceSchema, creativeSchema, campaignSchema, changeSchema, changed, FieldError, minorUnits, newCampaign, publicUrl } from './spec.ts'
 import { pendingReduction, quote, restarts, statuses, summary, money, type Intent } from './review.ts'
+import { figures } from './asked.ts'
 import { spendWindow } from './spend.ts'
 import { managedSpend, googleSpend } from './paid-spend.ts'
 import { parseResults, resultsOnly, resultsSchema, sourceResults } from './results.ts'
@@ -466,7 +467,7 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
       const admitted = await campaignAuthority(ctx)
       if (!admitted) throw new ToolRefusal('authority_changed', 'Campaign authority is no longer current.')
       reviewed.set(args, {proposal, admitted})
-      return summary(proposal, today(ctx))
+      return summary(proposal, today(ctx), await figures(proposal, ctx))
     },
     async run(args, ctx) {
       permit(ctx.person)

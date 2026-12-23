@@ -1,0 +1,54 @@
+// What the approval page says about the month's money, and that these figures do not end a request that waits.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import network from './ad-network.mjs'
+import { campaign, desk, held } from './campaign-review.mjs'
+
+const usd = amount => amount*1e6
+const day = n => new Date(Date.now()+n*864e5).toISOString().slice(0,10)
+const month = day(0).slice(0,7)
+const ad = (key,cap,extra = {}) => ({op:'create',launch:true,idempotency_key:key,campaign:{...campaign,key,name:key,dailyBudgetMicros:usd(1),
+  capMicros:usd(cap),startDate:day(0),endDate:day(20),...extra}})
+const lines = row => row.summary.items.filter(line => line.startsWith('When asked · ')).map(line => line.slice('When asked · '.length))
+
+test('a purchase shows the limit of the month, what is committed and what a yes would leave',async t => {
+  const {policy,request,decide,call,owner,apply,today} = await desk(t)
+  await policy(false,held)
+  const first = await request(ad('first',100))
+  const [asked,...unknown] = lines(first)
+  assert.match(asked,/^\d{4}-\d\d-\d\d \d\d:\d\d UTC\. These figures stay as they were then\.$/)
+  assert.deepEqual(unknown,[`Limit for ${month} · not recorded`,'Already spent or promised outside Trivet · not recorded',
+    'Left after a yes · not known without a recorded limit'])
+
+  const outside = {source:'Flyers',through:day(0),spentMicros:usd(100),promisedMicros:usd(50)}
+  const draft = async (key,extra) => assert.equal((await call('budgets:write','budget.save',{idempotency_key:key,
+    proposal:{month,newSpendMicros:0,currency:'USD',rationale:'The month.',outside:{...outside,...extra}}})).code,undefined)
+  await draft('no-limit',{})
+  assert.deepEqual(lines(await request(ad('told',100))).slice(1),[`Limit for ${month} · not recorded`,
+    `Already spent or promised outside Trivet · USD 100.00 (100000000 micros) spent and USD 50.00 (50000000 micros) promised, as told through ${day(0)}`,
+    'Already committed to ads bought here · USD 0.00 (0 micros)','Left after a yes · not known without a recorded limit'])
+  await draft('limit',{limitMicros:usd(400)})
+  const second = await request(ad('second',200)), third = await request(ad('third',120))
+  assert.deepEqual(lines(second).slice(1),[`Limit for ${month} · USD 400.00 (400000000 micros)`,
+    `Already spent or promised outside Trivet · USD 100.00 (100000000 micros) spent and USD 50.00 (50000000 micros) promised, as told through ${day(0)}`,
+    'Already committed to ads bought here · USD 0.00 (0 micros)',
+    'Left after a yes · USD 50.00 (50000000 micros), counting all of the new USD 200.00 (200000000 micros). Other requests that wait are not counted.'])
+  assert.deepEqual(lines(await request(ad('euros',10,{currency:'EUR'})))[1],`Limit for ${month} · not recorded`)
+  assert.ok((await (await owner('/agents/approvals/'+second.id)).text()).includes(`Limit for ${month} · USD 400.00`))
+
+  // The first yes changes what is left. The others were asked before it, still wait, and run on their own yes.
+  assert.equal((await decide(second)).state,'executed')
+  const noted = (await apply(ad('third',120))).business_request.arguments
+  assert.equal((await today(noted)).state,'pending')
+  assert.equal((await decide(third)).state,'executed')
+  assert.equal((await decide(first)).state,'executed')
+
+  // A new request sees all of it, and says that the month would be over.
+  const over = lines(await request(ad('over',10)))
+  assert.equal(over[3],'Already committed to ads bought here · USD 420.00 (420000000 micros)')
+  assert.match(over[4],/^Left after a yes · minus USD 180\.00 \(180000000 micros\)/)
+  // A higher cap is new money too.
+  const {campaigns} = await call('campaigns:read','campaign.read',{}), bought = campaigns.find(row => row.campaign === 'third')
+  const raise = await request({op:'change',id:bought.id,revision:bought.revision,set:{capMicros:usd(150)},idempotency_key:'raise'})
+  assert.match(lines(raise).find(line => line.startsWith('Left')),/^Left after a yes · minus USD 200\.00 .*new USD 30\.00/)
+})
