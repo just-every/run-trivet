@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import network from './ad-network.mjs'
-import { campaign, desk, held } from './campaign-review.mjs'
+import { campaign, desk, held, movedClock } from './campaign-review.mjs'
 
 const usd = amount => amount*1e6
 const day = n => new Date(Date.now()+n*864e5).toISOString().slice(0,10)
@@ -51,6 +51,35 @@ test('a purchase shows the limit of the month, what is committed and what a yes 
   const {campaigns} = await call('campaigns:read','campaign.read',{}), bought = campaigns.find(row => row.campaign === 'third')
   const raise = await request({op:'change',id:bought.id,revision:bought.revision,set:{capMicros:usd(150)},idempotency_key:'raise'})
   assert.match(lines(raise).find(line => line.startsWith('Left')),/^Left after a yes · minus USD 200\.00 .*new USD 30\.00/)
+})
+
+test('a higher cap for an ended campaign that runs on counts the cap its end had freed',async t => {
+  const clock = movedClock(t), start = new Date()
+  clock.move(Date.UTC(start.getUTCFullYear(),start.getUTCMonth()+1,5,12)-start)
+  const {policy,request,call,read,restart,signIn} = await desk(t,undefined,clock.instant)
+  await policy()
+  const buy = async key => (await call('campaigns:write','campaign.apply',ad(key,100,{endDate:day(1)}))).campaign
+  const ended = await buy('ended'), unread = await buy('unread')
+  network.deliver(ended.networkId,day(0),{spendMicros:usd(10)})
+  const outside = () => ({source:'Flyers',through:day(0),spentMicros:0,promisedMicros:0,limitMicros:usd(500)})
+  const next = async (days,key) => {
+    clock.move(clock.instant()+days*864e5)
+    await restart(); await signIn(); await policy()
+    await call('budgets:write','budget.save',{idempotency_key:key,proposal:{month:day(0).slice(0,7),newSpendMicros:0,currency:'USD',rationale:'The month.',outside:outside()}})
+  }
+  const left = async (id,key,set) => {
+    await policy(false,held)
+    return lines(await request({op:'change',id,revision:1,set:{capMicros:usd(120),...set},idempotency_key:key})).at(-1)
+  }
+  await next(3,'this-month')
+  await read({id:ended.id})
+  // The other one was not read since it ended, so its whole cap still counts.
+  assert.equal(await left(ended.id,'on',{endDate:day(5)}),'Left after a yes · at least USD 280.00 (280000000 micros), counting all of the new USD 20.00 (20000000 micros)'
+    + ' and USD 90.00 (90000000 micros) that its end had freed. Other requests that wait are not counted.')
+  assert.match(await left(ended.id,'only-higher',{}),/at least USD 370\.00 .*new USD 20\.00 \(20000000 micros\)\. Other/)
+  // In a later month it counts nothing until it runs on.
+  await next(30,'next-month')
+  assert.match(await left(unread.id,'later',{endDate:day(5)}),/^Left after a yes · USD 380\.00 .*new USD 20\.00 .*and USD 100\.00 .*had freed/)
 })
 
 test('an extension shows the last read spend with its time, and a later read does not end the request',async t => {

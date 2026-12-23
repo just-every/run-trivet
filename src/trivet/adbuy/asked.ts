@@ -1,8 +1,8 @@
 import type { ToolContext } from '../../modules/agent-door/index.ts'
-import { monthLeft } from '../budget/month-left.ts'
+import { dates, monthLeft } from '../budget/month-left.ts'
 import type { CampaignSpec } from './network.ts'
 import { money, type Intent } from './review.ts'
-import { allCampaigns, type Campaign } from './store.ts'
+import { allCampaigns, pastEnd, type Campaign } from './store.ts'
 
 const mark = 'When asked · '
 
@@ -24,7 +24,7 @@ async function whenAsked(ctx: ToolContext, lines: () => Promise<string[]>) {
 const minute = (iso: string) => iso.slice(0,16).replace('T',' ')+' UTC'
 
 /** The month's money for a purchase or a higher cap, from saved records alone. What nobody recorded is said to be not recorded. */
-async function monthLines(ctx: ToolContext, {currency, startDate}: CampaignSpec, newMicros: number) {
+async function monthLines(ctx: ToolContext, {currency, startDate}: CampaignSpec, newMicros: number, freed = 0) {
   // An advert that starts in a later month takes from the money of that month.
   const from = Math.max(ctx.now(),startDate ? Date.parse(startDate) : 0), month = new Date(from).toISOString().slice(0,7)
   const plain = (micros: number) => (micros < 0 ? 'minus ' : '')+money(Math.abs(micros),currency)
@@ -39,7 +39,8 @@ async function monthLines(ctx: ToolContext, {currency, startDate}: CampaignSpec,
     ...(left ? [`Already committed to ads bought here · ${left.committedHereMicros === null
       ? 'not known by month, because some began before it' : plain(left.committedHereMicros)}`] : []),
     ...(left?.closedAsLost ? [`Not counted · ${left.closedAsLost.length} ${left.closedAsLost.length === 1 ? 'purchase' : 'purchases'} closed as lost. The cap counts again if one turns up.`] : []),
-    `Left after a yes · ${known && before !== null ? `${exact ? '' : 'at least '}${plain(before-newMicros)}, counting all of the new ${plain(newMicros)}. Other requests that wait are not counted.`
+    `Left after a yes · ${known && before !== null ? `${exact ? '' : 'at least '}${plain(before-newMicros-freed)}, counting all of the new ${plain(newMicros)}${
+      freed ? ` and ${plain(freed)} that its end had freed` : ''}. Other requests that wait are not counted.`
       : 'not known without a recorded limit'}`,
   ]
 }
@@ -53,6 +54,10 @@ export async function figures(i: Intent, ctx: ToolContext) {
   if (i.op !== 'change') return []
   const {row,next} = i, increase = next.capMicros-row.spec.capMicros
   const longer = row.spec.endDate !== null && (next.endDate === null || next.endDate > row.spec.endDate)
+  // An ended campaign counts only what it had spent, or nothing in a later month. Running on puts the rest of its cap back.
+  const today = new Date(ctx.now()).toISOString().slice(0,10), {until} = dates(row)
+  const over = !row.pending && pastEnd(row) || until !== null && until < today.slice(0,8)+'01'
+  const freed = over && longer && (next.endDate === null || next.endDate >= today) ? Math.max(0,row.spec.capMicros-(row.observed?.spentMicros ?? 0)) : 0
   return longer || increase > 0 ? whenAsked(ctx,async () => [lastSpend(row),
-    ...(increase > 0 ? await monthLines(ctx,{...next,startDate:null},increase) : [])]) : []
+    ...(increase > 0 ? await monthLines(ctx,{...next,startDate:null},increase,freed) : [])]) : []
 }

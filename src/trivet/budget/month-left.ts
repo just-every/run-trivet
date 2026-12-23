@@ -10,7 +10,7 @@ const add = (into: Map<string,number>, day: string, micros: number) => into.set(
 const total = (days: Map<string,number>, counts: (day: string) => boolean) => [...days].reduce((sum,[day,micros]) => counts(day) ? sum+micros : sum,0)
 
 /** The widest first and last day of the saved, requested and network settings. Nothing is spent before it was bought here. */
-function dates(c: Campaign) {
+export function dates(c: Campaign) {
   const settings = [c.spec,c.observed,c.observed?.pendingChange?.set].flatMap(set => set ? [set] : []), created = c.created.slice(0,10)
   const starts = settings.flatMap(set => set.startDate === undefined ? [] : [set.startDate ?? created]).sort()
   const ends = settings.flatMap(set => set.endDate === undefined ? [] : [set.endDate])
