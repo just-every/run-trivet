@@ -19,15 +19,16 @@ test('0.1.34 records and requests survive the update, the way back and the retur
   const server = process.env.TRIVET_PARENT_34
   assert.ok(server,'Set TRIVET_PARENT_34 to the built dist/server of 0.1.34')
   const migrations = spec.migrations.slice(0,31), [added,...more] = spec.migrations.slice(31)
-  assert.deepEqual([migrations.at(-1).name,added.name,more],['0031_campaign_decisions.sql','0032_agent_standing_approvals.sql',[]])
+  assert.deepEqual([migrations.at(-1).name,added.name,more.map(m => m.name)],
+    ['0031_campaign_decisions.sql','0032_agent_standing_approvals.sql',['0033_orders.sql','0034_business_open.sql']])
   let bought = 0
-  const {call,policy,owner,database,restart} = await campaignWorker(t,async request => {
+  const {call,policy,owner,database,restart,signIn} = await campaignWorker(t,async request => {
     if (request.method === 'POST' && new URL(request.url).pathname === '/campaigns') bought++
     const answer = await network.fetch(request)
     return new Response(await answer.text(),{status:answer.status})
   },undefined,true,{}, {server,migrations})
   const ok = async (...args) => { const answer = await call(...args); assert.equal(answer.code,undefined,JSON.stringify(answer)); return answer }
-  const addTable = async () => { const db = await database(); await db.batch(splitSqlStatements(added.sql).map(s => db.prepare(s))) }
+  const addTables = async (...list) => { const db = await database(); for (const {sql} of list) await db.batch(splitSqlStatements(sql).map(s => db.prepare(s))) }
   const approve = async id => {
     const path = '/agents/api/approvals/'+id, {approval:{revision,summary_sha256}} = await (await owner(path)).json()
     const answer = await (await owner(path+'/approve',{method:'POST',body:JSON.stringify({revision,summary_sha256})})).json()
@@ -68,9 +69,10 @@ test('0.1.34 records and requests survive the update, the way back and the retur
   const old = await holds('old')
   assert.equal(bought,1)
 
-  // The update.
-  await addTable()
+  // The update. The owner opens Trivet from the Business once more before a yes.
+  await addTables(added,...more)
   await restart()
+  await signIn()
   // The page of a purchase and of a monthly decision says more or in another order, so these two close and buy or save nothing.
   assert.deepEqual(await answers(old),answered)
   assert.equal(bought,1)
@@ -110,7 +112,7 @@ test('0.1.34 records and requests survive the update, the way back and the retur
   assert.equal((await ok('decisions:write','person.delete',{...ann,idempotency_key:'forget-ann-again'})).left.none,true)
 
   // The return. The file of the migration makes the table again. What nobody answered meanwhile is good again and runs once.
-  await addTable()
+  await addTables(added)
   await restart()
   assert.deepEqual(await answers(kept),{buy:'executed',budget:'executed',record:'executed',forget:'executed'})
   assert.equal(bought,2)
