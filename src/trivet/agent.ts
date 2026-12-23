@@ -73,7 +73,7 @@ function monthly(record: boolean) {
     },
     summary(args,ctx) {
       const {input} = analyze(args,ctx)
-      return {target:{name:'Google Ads '+input.account},items:[input.month, input.currency,'Historical comparison only',...(predecessor(args) ? ['Supersedes '+predecessor(args)] : [])]}
+      return {target:{name:'Ad account '+input.account},items:[input.month, input.currency,'Historical comparison only',...(predecessor(args) ? ['Supersedes '+predecessor(args)] : [])]}
     },
     async run(args,ctx) {
       const {input,report:compared} = analyze(args,ctx)

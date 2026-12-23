@@ -180,11 +180,11 @@ export const historyImport = defineTool({
   async summary(args,ctx) {
     if (typeof args.undo === 'string') {
       const months = await importMonths(ctx.db,args.undo), gone = months.filter(row => row.removable)
-      return {target:{name:months.length ? 'Google Ads '+months[0].account : 'Imported months'},items:[`Remove ${gone.length} imported months`,...gone.length < months.length ? [`Keep ${months.length-gone.length} that people have worked on`] : []]}
+      return {target:{name:months.length ? 'Ad account '+months[0].account : 'Imported months'},items:[`Remove ${gone.length} imported months`,...gone.length < months.length ? [`Keep ${months.length-gone.length} that people have worked on`] : []]}
     }
     const year = read(args,ctx), {months} = year
     const newer = args.update === true ? [...await held(ctx.db,year)].flatMap(([month,{canUpdate}]) => canUpdate ? [month] : []) : []
-    return {target:{name:'Google Ads '+year.account},items:[`${months.length} past months, ${months[0].month} to ${months.at(-1)!.month}`,
+    return {target:{name:'Ad account '+year.account},items:[`${months.length} past months, ${months[0].month} to ${months.at(-1)!.month}`,
       ...(newer.length ? ['New version of '+newer.join(', ')] : []),usd(months.reduce((sum,{line}) => sum+line.spendMicros,0),year.currency)+' of past spend','From '+year.imported.source,'Past figures only. No ads change.']}
   },
   async run(args,ctx) {

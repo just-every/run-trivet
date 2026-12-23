@@ -64,7 +64,7 @@ export function decisionReasons(
       reasons.push(`Campaign ${campaign.campaign} has ${campaign.missingDays.length} missing spend dates. Recovering them may change its cost and return.`)
     }
     if ((campaign.conversions ?? 0) > 0 && campaign.qualified === 0) {
-      reasons.push(`Campaign ${campaign.campaign} reports Google conversions and has no matched qualified leads. Verify downstream outcomes before another test.`)
+      reasons.push(`Campaign ${campaign.campaign} reports conversions at the ad network and has no matched qualified leads. Verify downstream outcomes before another test.`)
     }
   }
   return reasons

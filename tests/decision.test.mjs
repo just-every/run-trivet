@@ -70,7 +70,7 @@ test('compares a controlled month with immature and unresolved outcomes', () => 
   assert.match(reasons, /Net receipt coverage in USD micros: 800000000 matched, 200000000 unresolved/)
   assert.match(reasons, /Net receipt coverage in EUR micros: 0 matched, -20000000 unresolved/)
   assert.match(reasons, /variance of 50000000/)
-  assert.match(reasons, /102 reports Google conversions and has no matched qualified leads/)
+  assert.match(reasons, /102 reports conversions at the ad network and has no matched qualified leads/)
   assert.match(reasons, /Immature cohort until 2026-05-30/)
 })
 
