@@ -5,7 +5,7 @@ body{--teal:var(--trivet-ground);--line:#e3d7cf;--muted:#674b40;margin:0;backgro
 header{background:var(--teal);padding:22px 14px;color:white}
 header nav{position:sticky;top:22px}
 header a{display:flex;align-items:center;gap:13px;color:inherit;font-weight:620;font-size:17px;text-decoration:none;padding:12px 14px;border-radius:9px}
-.brand{font:850 36px/1 var(--rer-font-heading);letter-spacing:-.035em;color:white}
+.brand{font:850 clamp(32px,2.6vw,36px)/1 var(--rer-font-heading);letter-spacing:-.035em;color:white}
 .brand img{width:auto;height:1cap}
 .sections{margin:32px 0}
 .sections a:hover,.sections a[aria-current]{background:#267376}
@@ -102,6 +102,7 @@ aside a span{font-size:14px;font-weight:450;color:var(--muted)}
 .stop-facts dd{margin:2px 0 0;overflow-wrap:anywhere}
 button.stop{background:#a3281c;min-height:52px;padding-inline:28px}
 button.stop:hover{background:#7f1d14}
+.secondary+small{display:block;margin-top:6px}
 .campaign{margin-top:30px;padding-top:22px;border-top:1px solid var(--line)}
 .campaign h3{margin:16px 0 4px}
 .campaign .rationale{font-size:16px;margin:4px 0 12px}
