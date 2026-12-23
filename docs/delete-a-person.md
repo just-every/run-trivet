@@ -36,3 +36,9 @@ A backup made earlier still holds the person. After you restore one with the ste
 2. Call `trivet.person.find` with `{}`. It looks for everyone deleted so far. Require `found: false`. `found: null` means it knows of no deletion and looked for nobody, because step 1 is missing.
 
 Do the second step after importing an old export as well. Delete backups you no longer need.
+
+## What the next import and the export do
+
+`trivet.history.preview` and `trivet.history.import` name the rows of your sheet that are about somebody deleted earlier, in `deletedPeople.rows`. Take them out before you import. With `update: true` nothing is saved while such a row is in the sheet, and the answer is `person_deleted`.
+
+`trivet.history.export` leaves deleted people out of its files, also when an older backup has brought them back. `leftOutDeleted` then says that they are back, so do both steps above.

@@ -3,6 +3,7 @@ import { defineTool, prepareBearerWrite, ToolRefusal, type JsonSchemaObject, typ
 import { retire } from '../../modules/agent-door/retired-refs.ts'
 import { quote } from '../adbuy/review.ts'
 import { facts, invalid, permit } from '../authority.ts'
+import { deletedRows } from '../people.ts'
 import type { Imported, Report, Submission } from '../model.ts'
 import { fileLimit, lineOf, mostMonths, yearOf, type Month } from './year.ts'
 
@@ -82,6 +83,11 @@ async function held(db: D1Database, year: Year) {
   return found
 }
 
+/** Rows of the sheet about somebody who was deleted here. Whoever imports them has to know, because it brings the person back. */
+const deletedNotice = (rows: number[]) => `Sales row${rows.length > 1 ? 's' : ''} ${rows.slice(0,20).join(', ')}${rows.length > 20 ? ` and ${rows.length-20} more` : ''}`
+  +` ${rows.length > 1 ? 'are' : 'is'} about somebody deleted earlier`
+const deletedPeople = (rows: number[]) => rows.length ? {deletedPeople:{rows,next:deletedNotice(rows)+'. An import brings them back. Take these rows out of the sheet first.'}} : {}
+
 function answer(year: Year, held: Map<string,Held>) {
   const months = year.months.map(row => {
     const {status,saved,...more} = held.get(row.month)!
@@ -102,7 +108,10 @@ export const historyPreview = defineTool({
   description:'Check up to 24 closed months of Google Ads or Meta Ads Manager files and sales at once, without saving. Returns one line a month to set beside the old tool’s totals, the rows it could not use by their row number in your file, and what it left out: months that are not over, and inquiries nobody dated, which count in no month. reportedConversions is the network’s own count. Google can count one web form twice, so say it in notes. Meta’s Results can be leads for one campaign and link clicks for another, so they are null for a month with several campaigns. trivet.decision.list shows them per campaign after the import. status is new, already_saved or differs. For differs, was holds the saved figures, and canUpdate says whether trivet.history.import with update can bring the month up to date, for example after a late payment. Then send the same arguments to trivet.history.import. Guide: docs/move-in.md.',
   inputSchema:schema,
   classify(args,ctx) { return measure(read(args,ctx)) },
-  async run(args,ctx) { const year = read(args,ctx); return {result:answer(year,await held(ctx.db,year))} },
+  async run(args,ctx) {
+    const year = read(args,ctx)
+    return {result:{...answer(year,await held(ctx.db,year)),...deletedPeople(await deletedRows(ctx.db,String(args.evidenceCsv)))}}
+  },
 })
 
 const running = `NOT EXISTS(SELECT 1 FROM agent_door_state WHERE id=1 AND (local_paused=1 OR json_extract(envelope,'$.paused')=1))
@@ -148,8 +157,9 @@ async function save(ctx: ToolContext, year: Year, rows: Month[], replaced: Map<s
 // Taking back an update leaves the version it replaced.
 const mine = `json_extract(snapshot,'$.imported.id')=? AND ${untouched}`
 async function importMonths(db: D1Database, id: string) {
-  const {results} = await db.prepare(`SELECT DISTINCT month,account,${mine} AS removable,json_extract(snapshot,'$.revision.supersedes') IS NOT NULL AS earlier FROM trivet_decisions
-    WHERE json_extract(snapshot,'$.imported.id')=? ORDER BY month`).bind(id,id).all<{month: string; account: string; removable: number; earlier: number}>()
+  const {results} = await db.prepare(`SELECT month,account,max(removable) AS removable,max(removable AND supersedes IS NOT NULL) AS earlier
+    FROM (SELECT month,account,${mine} AS removable,json_extract(snapshot,'$.revision.supersedes') AS supersedes FROM trivet_decisions
+      WHERE json_extract(snapshot,'$.imported.id')=?) GROUP BY month,account ORDER BY month`).bind(id,id).all<{month: string; account: string; removable: number; earlier: number}>()
   return results
 }
 async function undo(ctx: ToolContext, id: string) {
@@ -186,7 +196,7 @@ export const historyImport = defineTool({
         ...gone.some(row => row.earlier) ? ['The version before counts again'+named(gone.filter(row => row.earlier))] : [],
         ...gone.length < months.length ? [`Keep ${months.length-gone.length} that people have worked on${named(months.filter(row => !row.removable))}`] : []]}
     }
-    const year = read(args,ctx), {months,imported} = year, {input} = months[0]
+    const year = read(args,ctx), {months,imported} = year, {input} = months[0], back = await deletedRows(ctx.db,String(args.evidenceCsv))
     // Whoever says yes sees each month that gets a new version, with the figures before and after.
     const told = ({spendMicros,qualified,won,received}: Was) => [usd(spendMicros,year.currency)+' spent',qualified+' qualified',won+' won',
       ...received.map(({currency,micros}) => usd(micros,currency)+' received')].join(', ')
@@ -195,20 +205,22 @@ export const historyImport = defineTool({
     return {target:{name:'Ad account '+year.account},items:[`${months.length} past months in these files: ${months.map(row => row.month).join(', ')}`,
       usd(months.reduce((sum,{line}) => sum+line.spendMicros,0),year.currency)+' of past spend','From '+quote(imported.source),
       ...(imported.notes ? ['Notes: '+quote(imported.notes)] : []),`Ads files of ${input.extracted}, sales records of ${input.asOf}, ${quote(input.timeZone)}`,
-      `Qualified within ${input.windowDays} days: ${quote(input.qualification)}`,...newer,
+      `Qualified within ${input.windowDays} days: ${quote(input.qualification)}`,...newer,...(back.length ? [deletedNotice(back)+' and '+(back.length > 1 ? 'bring' : 'brings')+' them back'] : []),
       newer.length ? 'Any other month that already has a comparison stays as it is.' : 'A month that already has a comparison stays as it is.','Past figures only. No ads change.']}
   },
   async run(args,ctx) {
     permit(ctx.person)
     if (typeof args.undo === 'string') return {result:await undo(ctx,args.undo)}
     if (!ctx.idempotencyKey) throw new ToolRefusal('idempotency_key_required','Importing past months needs an idempotency_key.')
-    const year = read(args,ctx), found = await held(ctx.db,year)
+    const year = read(args,ctx), found = await held(ctx.db,year), back = await deletedRows(ctx.db,String(args.evidenceCsv))
+    // The same sheet comes again every week. An update must not undo a deletion on the way.
+    if (args.update === true && back.length) throw new ToolRefusal('person_deleted',deletedNotice(back)+'. Nothing was saved, because an update would bring them back. Take these rows out of the sheet and send the files again.',{field:'evidenceCsv'})
     const replaced = new Map(args.update === true ? [...found].flatMap(([month,{canUpdate,saved}]) => canUpdate ? [[month,saved!.id] as const] : []) : [])
     const fresh = year.months.filter(row => found.get(row.month)!.status === 'new' || replaced.has(row.month))
     const written = fresh.length ? await save(ctx,year,fresh,replaced) : new Map<string,Held>()
     for (const [month,id] of replaced) Object.assign(written.get(month)!,{supersedes:id,was:found.get(month)!.was})
     return {result:{...(fresh.length ? {importId:[...written.values()][0].saved!.imported} : {}),saved:fresh.length-replaced.size,...(args.update === true ? {updated:replaced.size} : {}),
-      ...answer(year,new Map([...found,...written])),url:ctx.origin+'/app'},
+      ...answer(year,new Map([...found,...written])),...deletedPeople(back),url:ctx.origin+'/app'},
       resources:[...written.values()].map(({saved}) => ({uri:'trivet://decision/'+saved!.id,name:'Imported month'}))}
   },
 })

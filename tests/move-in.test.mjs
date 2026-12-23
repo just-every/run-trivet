@@ -264,11 +264,26 @@ test('a company moves a year of agency-run ads in, loses nothing, and works from
     ...['row '+paid[0].slice(0,2),paid[0].slice(2)+' row'].map((data,i) => db.prepare("INSERT INTO rer_portability_segments VALUES('restore',0,?,?)").bind(i,data))])
   const returned = await ok('decisions:read','person.find',{})
   assert.deepEqual([await july(),returned.found,returned.restoreCopy,await leftover()],[full,true,true,2])
+  // The files that go out never hold the deleted customer, even while an old copy has brought them back.
+  const taken = await ok('decisions:read','history.export',{from:'2031-07',to:'2031-07'})
+  assert.ok(!JSON.stringify(taken).includes(paid[0]))
+  assert.ok(taken.files[0].import.evidenceCsv.split('\n').length > 2)
+  assert.equal(taken.leftOutDeleted.comparisons,1)
   assert.equal((await ok('decisions:write','person.delete',{deletions:gone.deletions,idempotency_key:'delete-again'})).left.none,true)
   assert.deepEqual([await july(),(await ok('decisions:read','person.find',{})).found],[without,false])
   assert.equal(await leftover(),0)
+  assert.equal((await ok('decisions:read','history.export',{from:'2031-07',to:'2031-07'})).leftOutDeleted,undefined)
   note('TOTAL',count)
   assert.deepEqual([count.refused,violations],[0,[]])
+  // The weekly sheet still names them. Preview says in which row, and an update saves nothing until the row is out.
+  const theirRows = sheet.flatMap((row,i) => row[0] === paid[0] ? [i+1] : [])
+  const warned = await ok('decisions:read','history.preview',request)
+  assert.deepEqual(warned.deletedPeople.rows,theirRows)
+  const refused = await say('decisions:write','history.import',{...request,update:true,idempotency_key:'brings-back'})
+  assert.equal(refused.code,'person_deleted',JSON.stringify(refused))
+  assert.match(refused.message,/about somebody deleted earlier\. Nothing was saved/)
+  assert.ok(!JSON.stringify([warned.deletedPeople,refused]).includes(paid[0]))
+  assert.deepEqual([await july(),(await ok('decisions:read','person.find',{})).found],[without,false])
 })
 
 test('two years by day go in with one call, and files that are too large are refused with what to send instead',async t => {
