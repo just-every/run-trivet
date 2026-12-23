@@ -10,6 +10,7 @@ import { queueCursor, type Queue } from './queue.ts'
 import { reviewQueue, type reviewView } from './reviews.ts'
 import type { ApprovalDisplaySummary, ClassAndFacts, Person, PolicyState, Runtime } from './types.ts'
 import { action, escape, openFromBusiness, shell, time, zone } from './page-frame.ts'
+import { visibleJson } from './visible-text.ts'
 import { installerGrants } from './installer-grants.ts'
 import { isOwnKeyAgent, OWN_KEYS_PAGE } from './own-keys.ts'
 import { ownKeysPage } from './own-keys-page.ts'
@@ -19,12 +20,13 @@ import { alongside, overtaken } from './waiting.ts'
 import { kindTool, offersStanding, stillAsks, type yesEffect } from './standing.ts'
 import { standingDoor, type standingView } from './standing-wire.ts'
 import { asksForOpen } from './person-proof.ts'
+import { importSection } from './import-switch.ts'
 
 type Approval = ReturnType<typeof approvalView> & Partial<Awaited<ReturnType<typeof yesEffect>>> & { ran_at?: string }
 type Standing = Awaited<ReturnType<typeof standingView>>
 type Review = ReturnType<typeof reviewView>
 interface Count { class: string; decision: string; count: number }
-const pretty = (value: unknown) => escape(JSON.stringify(value, null, 2))
+const pretty = (value: unknown) => escape(visibleJson(JSON.stringify(value, null, 2) ?? ''))
 const segment = (value: string) => escape(encodeURIComponent(value))
 const attribution = (item: Approval | Review) => {
   const by = item.prepared_by
@@ -233,6 +235,7 @@ async function dashboard(rt: Runtime, request: Request, person: Person): Promise
   content += queueSection('approvals', approvalFeed(rt, approvalPage.items), cursors, approvalPage.next)
     + queueSection('reviews', reviewFeed(rt, reviewPage.items, proven), cursors, reviewPage.next) || '<section aria-label="Waiting for you"><p>Nothing is waiting for you.</p></section>'
   if (offersStanding(rt)) content += standingList((await (await standingDoor(rt, new Request(request.url), person)).json() as { standing: Standing[] }).standing)
+  if (role === 'owner') content += await importSection(rt)
   if (recent) content += activity(rt, recent)
   if (counts) content += countTable(counts.results, weekStart)
   if (role === 'owner' && rt.options.installer) content += grantList((await installerGrants(rt)).filter(grant => !isOwnKeyAgent(grant.agent.id)))
@@ -335,7 +338,8 @@ async function approvalPage(rt: Runtime, request: Request, person: Person, id: s
 export async function agentPage(rt: Runtime, request: Request, person: Person | null): Promise<Response> {
   if (request.method !== 'GET' && request.method !== 'HEAD') return shell(rt, 'Agents', '<h1>Method not allowed</h1>', 405)
   const path = new URL(request.url).pathname
-  if (!person || !person.active) return shell(rt, 'Agents', `<h1>Agents</h1><p>Sign in to see agent work.</p><a class="button" href="/signin?returnTo=${segment(path)}">Sign in</a>`)
+  // The same words for every approval link: signed out, nobody learns whether a request exists or how it ended.
+  if (!person || !person.active) return shell(rt, 'Agents', `<h1>Agents</h1><p>${path.startsWith('/agents/approvals/') ? 'This link opens a request that an agent sent for approval. Sign in to read it and decide.' : 'Sign in to see agent work.'}</p><a class="button" href="/signin?returnTo=${segment(path)}">Sign in</a>`)
   const read = request.method === 'HEAD' ? new Request(request.url, { method: 'GET', headers: request.headers }) : request
   let response: Response
   if (path === '/agents' || path === '/agents/') response = await dashboard(rt, read, person)

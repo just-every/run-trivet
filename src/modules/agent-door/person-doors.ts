@@ -1,10 +1,12 @@
 import { pendingRetirement } from './retired-refs.ts'
 import type { Runtime } from './types.ts'
+import { BodyTooLarge, REQUEST_BYTES, boundedText } from './body.ts'
 import { error, json } from './errors.ts'
 import { businessRole } from './people.ts'
 import { ownerHead } from './policy-head.ts'
 import { localPolicy, policyState, publicState } from './policy-store.ts'
 import { approvalDoor } from './approvals.ts'
+import { importsDoor } from './import-switch.ts'
 import { reviewDoor } from './reviews.ts'
 import { standingDoor } from './standing-wire.ts'
 import { auditPage } from './audit.ts'
@@ -29,7 +31,7 @@ export async function personDoor(rt: Runtime, request: Request): Promise<Respons
     if (role !== 'owner') return error('forbidden', 403)
     if (request.method !== 'POST') return error('method_not_allowed', 405)
     let body: { paused?: unknown }
-    try { body = await request.json() } catch { return error('invalid_arguments') }
+    try { body = JSON.parse(await boundedText(request, REQUEST_BYTES)) } catch (cause) { return cause instanceof BodyTooLarge ? cause.response : error('invalid_arguments') }
     if (typeof body?.paused !== 'boolean') return error('invalid_arguments')
     // Pausing only takes away. Letting agents go on is a decision.
     const refused = body.paused ? null : await unproven(rt, request)
@@ -38,6 +40,7 @@ export async function personDoor(rt: Runtime, request: Request): Promise<Respons
     const state = await policyState(rt)
     return json({ paused: { business: state.paused, local: state.localPaused } })
   }
+  if (path.startsWith('/agents/api/imports/')) return role === 'owner' ? importsDoor(rt, request, path.slice(20)) : error('forbidden', 403)
   if (path === '/agents/api/audit') return role && request.method === 'GET' ? json(await auditPage(rt, new URL(request.url))) : error('forbidden', 403)
   if (path === OWN_KEYS_API) return ownKeyDoor(rt, request, person)
   if (path === '/agents/api/agents') {

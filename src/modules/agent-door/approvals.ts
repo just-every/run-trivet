@@ -8,11 +8,13 @@ import type { Evidence } from './audit.ts'
 import { recoverAudit } from './audit.ts'
 import type { ClassAndFacts, CallResult, Person, PolicyState, Principal, Runtime, ToolContext, ApprovalDisplaySummary } from './types.ts'
 import { appendEvents } from './events.ts'
+import { BodyTooLarge, REQUEST_BYTES, boundedText } from './body.ts'
 import { error, json } from './errors.ts'
 import { matchingRefs, preparedBy, businessRole } from './people.ts'
 import { queueResponse, queueWindow } from './queue.ts'
 import { executeApproval } from './approval-execution.ts'
 import { dropFinishedPayloads, payloadDropped } from './held-payload.ts'
+import { closeLapsed, closeReplaced } from './lapsed-requests.ts'
 import { policyRefusal, policyState } from './policy-store.ts'
 import { addressees } from './page-words.ts'
 import { savedTool } from './resource-tool.ts'
@@ -25,7 +27,7 @@ export interface SavedApproval {
   nativeCommitted?: number
   decision_id: string; revision: number | null; tool: string; /** Gone once the call can no longer run (held-payload.ts). */ args?: Record<string, unknown>; digest: string; key: string | null; claimKey?: string | null
   classes: ClassAndFacts[]; principal: Principal; approvers: string[]; expires_at: string; door: ToolContext['door']; evidence: Evidence
-  result: CallResult; expected_revision?: string | number; summary: ApprovalDisplaySummary; summary_sha256: string
+  result: CallResult; expected_revision?: string | number; /** A digest of each record the request rests on, by the tool's name for it (request-reads.ts). Gone with `args`. */ reads?: Record<string, string>; summary: ApprovalDisplaySummary; summary_sha256: string
   declined?: Declined
   /** Set while it waits again after a yes that carried nothing out. */
   returned?: Returned
@@ -44,6 +46,7 @@ export async function openApproval(rt: Runtime, saved: SavedApproval, state: Pol
   const binding = saved.businessAuthority
   const erased = await rt.options.db.prepare("SELECT json_extract(row,'$.tombstone') AS tombstone FROM agent_door_audit WHERE id=?").bind(saved.decision_id).first<{ tombstone: string | null }>()
   if (erased?.tombstone) return erasedResult(JSON.parse(erased.tombstone))
+  await closeReplaced(rt, saved)
   await dropFinishedPayloads(rt)
   const id = crypto.randomUUID(), requestState = crypto.randomUUID()
   const approval = { id, url: `${rt.options.origin}/agents/approvals/${id}`, expires_at: saved.expires_at }
@@ -82,11 +85,22 @@ export async function approvalReplay(rt: Runtime, result: CallResult): Promise<C
     ...(saved.declined?.reason ? { fields: { reason: saved.declined.reason } } : {}) }
   if (row.state === 'expired' || rt.now() >= Date.parse(saved.expires_at)) {
     await dropFinishedPayloads(rt)
-    return { ...result, outcome: 'refused', code: 'approval_expired' }
+    return { ...result, outcome: 'refused', code: 'approval_expired', ...outOfTime(rt, saved, result.approval.url) }
   }
+  const lapsed = await closeLapsed(rt, row)
+  if (lapsed) return lapsed
   if (!saved.returned) return result
   const { name: _name, ...returned } = saved.returned
   return { ...result, approval: { ...result.approval, returned } }
+}
+/** Why a request that ran out of time did nothing, where a person can see it and how to ask anew. A request closed
+ * before its deadline ended for another reason, and a seed's own words for the code stand. */
+function outOfTime(rt: Runtime, saved: SavedApproval, url: string): Pick<CallResult, 'message' | 'fields'> {
+  if (rt.now() < Date.parse(saved.expires_at)) return {}
+  const fields = { url, expires_at: saved.expires_at }
+  if (rt.options.answers && Object.hasOwn(rt.options.answers, 'approval_expired')) return { fields }
+  return { message: `This request lapsed: the approval it needed did not come by ${saved.expires_at}. Nothing ran.`,
+    fields: { ...fields, next: `If it is still wanted, ${saved.key === null ? 'make the same call without requestState' : 'read the current record and make the same call with a new idempotency_key'}: that asks for approval again. Tell the person you work for that the earlier request at ${url} lapsed.` } }
 }
 /** Results the tool named by a web address a person can open. Record URIs are for agents. */
 function resultLinks(rt: Runtime, result: string | null): Array<{ url: string; name: string }> {
@@ -105,6 +119,7 @@ export function approvalView(rt: Runtime, row: ApprovalRecord) {
     tool: saved.tool, classes: saved.classes, approvers: saved.approvers, approvals: JSON.parse(row.approvals), expires_at: saved.expires_at,
     ...(row.state === 'executed' && result?.did ? { did: result.did } : {}),
     ...(result?.outcome === 'refused' && result.message ? { message: result.message } : {}), ...(result?.fields?.started === false ? { started: false } : {}),
+    ...(row.state === 'refused' && Array.isArray(result?.fields?.changed) ? { changed: result.fields.changed as string[] } : {}),
     ...(saved.returned && approvalState(row.state, saved.expires_at, rt.now()) === 'pending' ? { returned: saved.returned } : {}),
     ...(saved.declined ? { declined: saved.declined } : {}), ...(row.state === 'executed' ? { links: resultLinks(rt, row.result) } : {}),
     ...(saved.standing ? { standing: { surface: saved.standing.surface, words: kindWords(rt, saved.standing.surface) } } : {}), ...(stands ? { standing_approval: stands } : {}),
@@ -136,7 +151,7 @@ export async function approvalDoor(rt: Runtime, request: Request, person: Person
   }
   if (request.method !== 'POST' || !['approve', 'reject'].includes(action ?? '')) return error('method_not_allowed', 405)
   let body: { revision?: unknown; summary_sha256?: unknown; reason?: unknown; yes?: unknown }
-  try { body = await request.json() } catch { return error('invalid_arguments') }
+  try { body = JSON.parse(await boundedText(request, REQUEST_BYTES)) } catch (cause) { return cause instanceof BodyTooLarge ? cause.response : error('invalid_arguments') }
   // Without `yes`, as before it existed, an approval covers this one request.
   const yes = action === 'approve' ? body.yes ?? 'once' : 'once'
   if (!isYes(yes)) return error('invalid_arguments', 400, { field: 'yes', accepts: ['once', 'standing'] })

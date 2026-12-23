@@ -99,7 +99,7 @@ export async function runTool(rt: Runtime, tool: ToolDefinition, args: Record<st
     const did = execution && oneSentence(value.did)
     return { result: { ...result, outcome: 'done', result: value.result, resources: value.resources, untrusted: tool.untrusted, ...(did ? { did } : {}) }, effects, undo: value.undo, confirmRead }
   } catch (cause) {
-    if (cause instanceof ToolRefusal && !execution?.committed) { await removeUsage(rt, usageId); return { result: { ...result, outcome: 'refused', code: cause.code, fields: cause.details, message: cause.message }, effects: [] } }
+    if (cause instanceof ToolRefusal && !execution?.committed) { await removeUsage(rt, usageId); return { result: { ...result, outcome: 'refused', code: cause.code, fields: cause.details, message: cause.message, untrusted: cause.untrusted ?? tool.untrusted }, effects: [] } }
     throw cause
   }
 }
@@ -130,6 +130,6 @@ export async function summary(tool: ToolDefinition, args: Record<string, unknown
     recipients: { type: 'array', items: { type: 'string' } }, amount: { type: 'object', required: ['value','currency'], additionalProperties: false, properties: { value: { type: 'number' }, currency: { type: 'string' } } },
     text: { type: 'string' }, payee: { type: 'string' }, role: { type: 'string' }, items: { type: 'array', items: { type: 'string' } },
   } }
-  if (!validateSchema(schema, value)) throw new Error('summary_invalid')
+  if (!validateSchema(schema, value)) throw refused('summary_invalid')
   return { ...value, ...attribution }
 }

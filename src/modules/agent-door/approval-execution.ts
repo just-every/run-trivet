@@ -7,7 +7,7 @@ import type { Person, Runtime } from './types.ts'
 import { audit, newAudit, nextDay, recordDecision, outcomeRow } from './audit.ts'
 import { classify, context, livePrincipal, runTool, sameFacts, selfEscalation, summary, revoked, type Effect } from './execution.ts'
 import { appendEvents } from './events.ts'
-import { matchesRef, matchingRefs, preparedBy } from './people.ts'
+import { matchingRefs, preparedBy } from './people.ts'
 import { acquireDecision, releaseDecision, startExecution } from './counting.ts'
 import { companyDecision, holdDecision } from './company-policy.ts'
 import { againFrom, ToolRefusal } from './errors.ts'
@@ -15,10 +15,11 @@ import { refused } from './answers.ts'
 import { canonical } from './policy/document.ts'
 import { policyRefusal, policyState, setupUrl } from './policy-store.ts'
 import { savedTool } from './resource-tool.ts'
+import { shownChanges, sinceAsked } from './request-reads.ts'
 import { nativeTarget } from './target.ts'
 import { narrowPrincipal, savedPrincipal } from './principal.ts'
 import { fixedRead, readResult } from './fixed-read.ts'
-import { activeStanding, callKind, dropGrant, EFFECT_CHANGED, giveBack, grantStatements, heldDigest, kindOf, NOT_USED_UP, ownerId, weigh, type Returned, type Yes } from './standing.ts'
+import { activeStanding, callKind, dropGrant, EFFECT_CHANGED, giveBack, grantStatements, heldDigest, kindOf, NOT_USED_UP, ownerId, weigh, yesCounts, type Returned, type Yes } from './standing.ts'
 
 /** Everyone who approved, still active and still entitled to the approval they gave. */
 async function currentApprovers(rt: Runtime, approvals: ApprovalMark[], sponsor: string) {
@@ -69,10 +70,10 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
       const target = await nativeTarget(tool, args, ctx)
       if (saved.tool !== 'resources/read') row.resource = target
       const authority = typeof tool.authority === 'function' ? await tool.authority(args, ctx) : null
-      const currentRevision = tool.revision && saved.expected_revision !== undefined ? await tool.revision(args, ctx) : undefined
+      let since = await sinceAsked(tool, saved, args, ctx)
       if (tool.widens === false && authority?.widens) result = { ...result, outcome: 'refused', code: 'narrowing_contract_violation' }
       else if (selfEscalation(authority, principal)) result = { ...result, outcome: 'refused', code: 'self_escalation' }
-      else if (tool.revision && saved.expected_revision !== undefined && currentRevision !== saved.expected_revision) result = { ...result, outcome: 'refused', code: 'revision_conflict', fields: { current_revision: currentRevision } }
+      else if (since.lapsed) result = { ...result, outcome: 'refused', code: 'revision_conflict', fields: since.lapsed }
       else {
         let classes = await classify(tool, args, ctx)
         row.classes = classes
@@ -98,14 +99,12 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
           const authority = typeof tool.authority === 'function' ? await tool.authority(args, ctx) : null
           if (tool.widens === false && authority?.widens) throw refused('narrowing_contract_violation')
           if (selfEscalation(authority, principal)) throw refused('self_escalation')
-          if (tool.revision && saved.expected_revision !== undefined) {
-            const current = await tool.revision(args, ctx)
-            if (current !== saved.expected_revision) throw refused('revision_conflict', { current_revision: current })
-          }
+          since = await sinceAsked(tool, saved, args, ctx)
+          if (since.lapsed) throw refused('revision_conflict', since.lapsed)
           classes = await classify(tool, args, ctx)
           row.classes = classes
         }
-        const { sums, policy, company, decision, spent, stands } = await weigh(rt, saved, state, principal, classes, target, ctx)
+        const weighed = await weigh(rt, saved, state, principal, classes, target, ctx), { sums, policy, company, decision, spent, stands } = weighed
         const first = saved.standing, yes = approvals.at(-1)?.yes, owner = first ? await ownerId(rt, people[0]!) : null
         const fresh = stands ? holdDecision(decision) : decision
         evidence = { ...(stands ? { firstSend: first!.surface } : {}), document: state.document!, usage: sums, classes, result: fresh.result, rules: fresh.classes, ...(company ? { company_policy: company } : {}) }
@@ -118,13 +117,14 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
         // answers as it did when it was asked, before anybody had approved.
         const surface = first && await callKind(tool, args, context(rt, principal, saved.door, []), classes)
         const kind = first && surface === first.surface && owner ? await kindOf(tool, args, classes, surface, owner) : undefined
-        if (first && !kind || !sameFacts(saved.classes, classes) || await heldDigest(shown, kind) !== saved.summary_sha256) throw refused('approval_evidence_changed')
+        if (first && !kind || !sameFacts(saved.classes, classes) || await heldDigest(shown, kind) !== saved.summary_sha256) throw refused('approval_evidence_changed', shownChanges(saved, shown, classes))
         if (yes === 'standing' && (!stands || tool.standing!.once)) throw refused(EFFECT_CHANGED)
         if (company?.decision === 'deny') throw refused('company_policy_denied', { rule: company.rule, revision: company.revision })
-        if (fresh.result === 'blocked') throw refused('policy_blocked', { class: fresh.deciding!.class, rule: fresh.deciding!.rule, revision: state.revision, setup_url: setupUrl(rt, state), ...(spent ? { again_from: nextDay(rt) } : {}) })
+        const blocked = (again: boolean) => refused('policy_blocked', { class: fresh.deciding!.class, rule: fresh.deciding!.rule, revision: state.revision, setup_url: setupUrl(rt, state), ...(again ? { again_from: nextDay(rt) } : {}) })
+        if (fresh.result === 'blocked') throw blocked(spent)
         if (fresh.result === 'unset') throw refused('policy_unset', { unanswered: fresh.unset, setup_url: setupUrl(rt, state) })
-        for (const ref of fresh.approvers ?? [])
-          if (!(await Promise.all(people.map(person => matchesRef(rt, person, principal!.person.id, ref)))).some(Boolean)) throw refused('approval_evidence_changed')
+        const counts = await yesCounts(rt, { ...weighed, decision: fresh }, people, principal.person.id)
+        if (counts !== 'now') throw counts === 'tomorrow' ? blocked(true) : refused('approval_evidence_changed')
         if (tool.fixedRead || saved.evidence.fixedRead) {
           evidence.fixedRead = await fixedRead(tool, args, ctx, target)
           if (evidence.fixedRead !== saved.evidence.fixedRead) throw refused('approval_evidence_changed')
@@ -140,13 +140,13 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
         started = true
         given = first ? { yes, ...(yes === 'standing' ? { standing_approval: (await activeStanding(rt, state, first.surface))?.id } : {}) } : {}
         const admitted = principal
-        execution.runner = { id: row.id, audit: JSON.stringify(row), marks: JSON.stringify(approvals), async recheck() {
+        execution.runner = { id: row.id, audit: JSON.stringify(row), marks: JSON.stringify(approvals), revision: since.revision, async recheck() {
           const current = await narrowPrincipal(rt, admitted)
           const lost = lostScopes(saved, tool, current.scopes)
           if (lost) throw refused('insufficient_scope', { scope: lost })
           await currentApprovers(rt, approvals, admitted.person.id)
           await captureFence(rt, saved.tool, args, ctx)
-          if (!tool.revision || await tool.revision(args, ctx) !== saved.expected_revision ||
+          if (!tool.revision || (await sinceAsked(tool, saved, args, ctx)).lapsed ||
               canonical(await nativeTarget(tool, args, ctx)) !== canonical(target) ||
               !sameFacts(classes, await classify(tool, args, ctx))) throw refused('approval_evidence_changed')
           const native = await companyDecision(rt, saved.tool, args, classes, target, policy, ctx)
