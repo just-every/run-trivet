@@ -12,6 +12,8 @@ import { expireSignInRows } from './modules/operator-auth/index.mjs'
 import { agentDoor } from './trivet/agent.ts'
 import { boundedBody } from './trivet/bounded-body.ts'
 import { lookAgain } from './trivet/adbuy/lost.ts'
+import { withAdNotes } from './trivet/adbuy/door-notes.ts'
+import { stopAgain } from './trivet/adbuy/stop.ts'
 import { ordersDoor, ordersPath } from './trivet/results/orders.ts'
 import { dropAbandoned } from './trivet/staged.ts'
 import { business, authResponse, operatorAuth, runtimeBindings, type Bindings } from './auth.server'
@@ -48,7 +50,7 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     }
     if (isAgentDoorPath(path)) {
       const response = await agentDoor(bindings, [], request).handle(request)
-      if (response) return rejectedResponse(request,response)
+      if (response) return rejectedResponse(request,await withAdNotes(request,bindings,response))
     }
     // Payment tools carry their own signature, so this door comes before sign-in.
     if (path === ordersPath) return rejectedResponse(request,await ordersDoor(request,bindings))
@@ -64,6 +66,8 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
   },
   // Without this, files in a call nobody decided stay stored until the next agent call.
   async scheduled(_controller, env) {
+    // First of all the ads a person told Trivet to stop and the network has not confirmed. Those can still cost money.
+    await stopAgain(runtimeBindings(env), Date.now())
     await expireReplayCalls({ options: { db: env.DB }, now: Date.now })
     // An import or a deletion that stopped halfway leaves customer rows it never saved.
     await dropAbandoned(env.DB, Date.now())

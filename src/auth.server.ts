@@ -134,10 +134,11 @@ async function handleAuthResponse(request: Request, original: Bindings, waitUnti
  }
  if (url.pathname === '/app') {
   const session = await operatorAuth(env).getSession(request)
-  if (!session) return new Response(null, { status: 303, headers: { ...privateHeaders, location: '/signin' } })
-  if (!['owner','admin'].includes(session.operator.role)) return new Response('Forbidden',{status:403,headers:privateHeaders})
+  // A link in a mail still opens its ad after the sign-in.
+  if (!session) return new Response(null, { status: 303, headers: { ...privateHeaders, location: '/signin'+(url.search ? '?returnTo='+encodeURIComponent('/app'+url.search) : '') } })
+  if (!['owner','admin'].includes(session.operator.role)) return new Response(url.searchParams.has('stop') ? 'Only an owner or admin of Trivet can stop an ad. Ask one of them now. Nothing was changed.' : 'Forbidden',{status:403,headers:privateHeaders})
   const brand = await business(env).publicBrand()
-  return workspace(request,env,{id:session.operator.id,name:session.operator.displayName},brand.displayName ?? branding.name,session.operator.role === 'owner')
+  return workspace(request,env,{id:session.operator.id,name:session.operator.displayName},brand.displayName ?? branding.name,session.operator.role === 'owner',waitUntil)
  }
  return null
 }

@@ -5,6 +5,7 @@
       { "slug": "connect-agent", "title": "Connect your agent", "file": "connect-agent.md", "about": "Optional. For an AI agent you already run. Trivet has none of its own." },
       { "slug": "first-budget", "title": "Your first budget", "file": "first-budget.md", "about": "Needs an agent, which writes the draft. You read it." },
       { "slug": "first-campaign", "title": "One small campaign from start to finish", "file": "first-campaign.md", "about": "Needs an agent and an ad broker that speaks Trivet's interface. None comes with Trivet." },
+      { "slug": "stop-an-ad", "title": "Stop an ad yourself", "file": "stop-an-ad.md", "about": "One press, without an agent. For ads that were bought through Trivet." },
       { "slug": "move-in", "title": "Move in from another tool", "file": "move-in.md", "about": "An agent brings in up to two years at once. By hand it is one month at a time." }
     ] },
     { "title": "Month-end close", "pages": [

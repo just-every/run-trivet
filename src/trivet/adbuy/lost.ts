@@ -108,11 +108,11 @@ async function tellOwner(env: Bindings, at: string) {
     const says = [`The purchase ${quote(row.spec.name)} was closed as lost on ${row.search!.closed!.slice(0,10)}. The ad network now knows it, so it may be running and costing money.`,
       `Its full cap of ${money(row.spec.capMicros,row.spec.currency)} counts again. Nothing was bought a second time. If you do not want it, ${
         row.networkId ? 'stop it' : 'stop it at the network itself. Its answer does not match the purchase, so Trivet cannot stop it'}.`]
-    const link = `${env.AUTH_ORIGIN}/app?campaigns=${row.id}`
+    const link = `${env.AUTH_ORIGIN}/app?campaigns=${row.id}`, stop = row.networkId && `${env.AUTH_ORIGIN}/app?stop=${row.id}`
     let result
     try {
       result = await sender.send({deliveryId:'trivet-found-'+row.id,from:env.MAIL_FROM,to:[owner.email],subject:'An ad purchase that was closed as lost has turned up',
-        text:[...says,link].join('\n\n'),html:says.map(line => `<p>${escape(line)}</p>`).join('')+`<p><a href="${escape(link)}">Open the campaign</a></p>`,
+        text:[...says,...(stop ? ['Stop it: '+stop] : []),'Open the campaign: '+link].join('\n\n'),html:says.map(line => `<p>${escape(line)}</p>`).join('')+`${stop ? `<p><a href="${escape(stop)}">Stop this ad</a></p>` : ''}<p><a href="${escape(link)}">Open the campaign</a></p>`,
         headers:{'Auto-Submitted':'auto-generated'}})
     } catch { return }
     // The next hour tries again under the same delivery ID, for a week.
