@@ -18,6 +18,7 @@ test('a visitor can compare campaign outcomes and reach local run instructions f
   for (const width of [1440,390]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto(site.url)
+    assert.equal(await page.locator('footer a[href="https://justevery.com/"]').innerText(),'Part of JustEvery')
     const receipts = page.locator('.receipt')
     assert.equal(await receipts.count(),campaigns.length)
     for (const campaign of campaigns) {

@@ -5,7 +5,7 @@ import run from './run.json'
 export function mast(footer = false, guide = false) {
   const tag = footer ? 'footer' : 'header'
   return `<${tag} class="mast"><div>
-    <a class="word" href="/"><img src="/brand/trivet-lockup.svg" alt="">Trivet</a>
+    <a class="word" href="/"><img src="/brand/trivet-lockup.svg" alt="">Trivet</a>${footer ? '\n    <p class="part"><a href="https://justevery.com/">Part of JustEvery</a></p>' : ''}
     <nav aria-label="${footer ? 'Footer' : 'Site'}">
       <a href="/docs">Docs</a><a href="/contract">Contract</a><a href="${escape(run.repository)}">Source</a>
       ${guide ? '<a class="start" href="/run">Run Trivet →</a>' : ''}
