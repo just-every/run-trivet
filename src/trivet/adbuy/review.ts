@@ -12,6 +12,14 @@ export type Intent =
 
 export const statuses = {pause: 'paused', resume: 'active', stop: 'stopped'} as const
 
+/** What a yes does to the ads, for an owner who knows no ad terms. */
+const outcome = (i: Exclude<Intent, {op: 'close'}>) => i.op === 'create' ? i.launch ? 'the campaign is bought and its ads run once the network accepts them' : 'the campaign is bought paused, so no ads run yet'
+  : i.op === 'change' ? `the campaign stays ${i.row.status}`
+  : {pause: 'its ads pause', resume: 'its ads run again', stop: 'its ads stop for good'}[i.op]
+
+const names: Record<string, string> = {name: 'name', dailyBudgetMicros: 'daily budget', capMicros: 'lifetime cap', startDate: 'start date', endDate: 'end date',
+  audience: 'audience', creative: 'ad words, image and address'}
+
 /** Micros the currency's own smallest unit cannot say, zero for an amount a person can pay exactly. */
 const beyondMinor = (micros: number, currency: string) => micros % 10 ** (6 - currencyDigits(currency))
 /** Always the exact amount. Micros are named only where it is finer than the currency, because a long run of digits beside
@@ -64,7 +72,7 @@ export function restarts(i: Intent, today: string, observed: Pick<CampaignSpec, 
 export function summary(i: Intent, today: string, figures: string[] = []) {
   // Only the first empty lookup is named. The later ones move by the hour and would end a request that waits.
   if (i.op === 'close') return {target: {name: `Close purchase ${quote(i.row.spec.name)} as lost`, id: i.row.id}, items: [
-    `Network ${i.network.name} · Broker host ${quote(i.network.source)} · Campaign tag ${quote(i.row.key)}`,
+    `Broker host ${quote(i.network.source)} (${i.network.name}) · Campaign tag ${quote(i.row.key)}`,
     `Asked for at ${i.row.created.slice(0, 16).replace('T', ' ')} UTC. The answer was lost.`,
     ...(i.row.search ? [`Lookups since ${i.row.search.first.slice(0, 16).replace('T', ' ')} UTC found nothing at the network.`] : []),
     `Hard lifetime cap · ${money(i.row.spec.capMicros, i.row.spec.currency)}. It no longer counts as committed, so more is left for other ads.`,
@@ -73,13 +81,12 @@ export function summary(i: Intent, today: string, figures: string[] = []) {
   ]}
   const row = i.op === 'create' ? undefined : i.row
   const spec = i.op === 'create' ? i.spec : i.op === 'change' ? i.next : i.row.spec
-  const status = i.op === 'create' ? (i.launch ? 'active' : 'paused') : i.op === 'change' ? i.row.status : statuses[i.op]
   const items = [
     'The answer of the ad network can get lost. The campaigns page then says that this is not confirmed until the agent has checked it there.',
-    `Network ${i.network.name} · Broker host ${quote(i.network.source)} · Campaign tag ${quote(i.op === 'create' ? i.key : i.row.key)}`,
+    `Broker host ${quote(i.network.source)} (${i.network.name}) · Campaign tag ${quote(i.op === 'create' ? i.key : i.row.key)}`,
     ...(row ? [`Campaign revision ${row.revision} · Broker ID ${row.networkId ? quote(row.networkId) : 'unconfirmed'}`,
-      `Current delivery intent · ${row.status}`, `Pending operation · ${row.pending ?? 'none'}`] : []),
-    `Requested delivery · ${status}${i.op === 'change' ? ' (unchanged)' : ''}`,
+      `Now · ${row.status}${row.pending ? `, and a ${row.pending} is not confirmed yet` : ''}`] : []),
+    `After a yes · ${outcome(i)}`,
   ]
   const target = {name: `${i.op[0].toUpperCase() + i.op.slice(1)} campaign ${quote(spec.name)}`, ...(row ? {id: row.id} : {})}
   if (i.op === 'pause' || i.op === 'stop') return {target, items}
@@ -100,7 +107,7 @@ export function summary(i: Intent, today: string, figures: string[] = []) {
     }
   }
   items.push(...figures)
-  if (i.op === 'change') items.push('Fields sent · ' + Object.keys(i.set).sort().join(', '))
+  if (i.op === 'change') items.push('Changes · ' + Object.keys(i.set).sort().map(field => names[field] ?? field).join(', '))
   const cap = i.op === 'resume' && pendingReduction(i.row)
   if (cap) items.push('Resume only at the lower broker cap. Reserve the full commitment until readback.')
   const before = row && fields(row.spec)
