@@ -10,6 +10,12 @@ Trivet cannot tell you what a click will cost or how many visitors will sign up.
 
 ## 2. Ask for one yes
 
+Before you ask, open the ad's address with its tags (`utm_source`, `utm_medium=paid`, `utm_campaign`). The page has to exist, and a test through its form has to arrive in the company's list with both tags. Tell the owner also what the request cannot show:
+
+- `locations` takes whole countries. A local company can only name its town in the words of the ad and in `keywords`, so the ad can be shown, and paid for, outside its area.
+- The ad network bills the company's own account there. The cap is for what the ads cost. Ask the owner whether tax or a broker's fee comes on top.
+- Trivet has no stop button for the owner. You stop the ad when asked, and the owner can stop it on the network's own page. Give them that address before the first yes.
+
 Send the whole ad with `launch: true`, so that the owner's one yes covers buying it and starting it. With `launch: false` the campaign is made paused and has to be started later with `op: "resume"`. The first rules of a new installation let an agent do that without asking the owner again.
 
 ~~~json
@@ -24,6 +30,8 @@ Send the whole ad with `launch: true`, so that the owner's one yes covers buying
 - `startDate` cannot be changed later. A yes can take days, so leave room.
 - `approval_required` is the normal answer. Give the owner its link, the limit, the dates and the words of the ad. Nothing has been bought yet.
 - After the yes, send the same call with the same key. It returns the campaign and its `id`, and buys nothing twice.
+- `state: "unknown"` means that the network did not answer in time. Read the `id` until it is settled, and do not buy again. Only when the network itself confirms that the order never arrived and will not be carried out later is a new request with a new `idempotency_key` and a new `key` right. It needs its own yes. The lost one stays listed as unconfirmed and `commitments` and `outsideTrivet` go on counting its cap, so say so with every figure for what is left.
+- Any change to a campaign, a lower cap too, ends a request that still waits for that campaign. Send the request again with the new `revision`, and tell the owner which page counts.
 
 ## 3. See that it really runs
 
