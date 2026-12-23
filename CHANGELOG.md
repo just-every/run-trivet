@@ -1,5 +1,21 @@
 # Changes
 
+## 0.1.40 · 2026-12-23
+
+An owner or an administrator can now stop an ad alone, with one press and without an agent. **Campaigns** shows what each ad says and has **Stop this ad** beside every ad that can still run. The page Trivet opens with says which ads can run and cost money now, and leads there. **Agents** lists them under the pause button, because pausing agents does not stop an ad.
+
+Trivet says "stopped" only when the ad network says so. Until then the page says that the ad may still be running, what it can still cost, how to find it at the ad company and what to tell that company. Trivet sends the stop again every hour, also while agents are paused, and writes to whoever pressed if mail is set up. If the network later takes its answer back, the page says so and Trivet stops the ad again.
+
+An agent cannot undo such a stop. It cannot change or resume the ad, and it cannot buy a copy of it on its own. A copy has the same campaign tag, the same name, or the same words for the same page. Whoever stopped the ad can allow a copy, and so can the owner.
+
+A request to buy or extend an ad whose last day is over now ends by itself, and the owner gets a mail if mail is set up. An agent can take back its own request while it waits. Amounts on Campaigns are rounded to two decimals, and an amount that is not known is still shown as not known.
+
+The stop was tried with a simulated ad network, not yet with a real one. It reaches ads that were bought through Trivet's present network connection. Ads you bought at Google, Meta, Microsoft or another network directly are not listed here, so stop those there. The hourly tries need a running Trivet.
+
+There is no migration, no new setting and no new scope.
+
+From 0.1.39 there is nothing to decide first. Waiting requests stay good, with two exceptions. A request to buy or extend an ad ends once the last day of the ad is over. A request to buy an ad that a person stops while it waits has to be asked again. Refresh `tools/list`, because `trivet.campaign.apply` has the new op `take_back` with the field `request`. Other calls work as before. From an older version, read Trivet 0.1.38 in OPERATIONS.md and the ones before it first, and apply every missing migration through 0036 before the new Worker. For undo, first make sure that every stop is confirmed, then deploy signed 0.1.39 on the same stores and bindings: 0.1.39 does not send an open stop again. Trivet 0.1.40 in OPERATIONS.md has the steps.
+
 ## 0.1.39 · 2026-12-23
 
 The tool itself works as it did in 0.1.38. What is new is the public page, the guides and the README, which now promise only what Trivet does.

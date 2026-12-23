@@ -126,6 +126,31 @@ Trivet has one job of its own, at minute 23 of every hour. Since 0.1.40 it first
 
 Read the ones after the version you have, up to the one you take. A release that is not listed needs nothing but the steps above.
 
+### Trivet 0.1.40
+
+An owner or administrator can [stop an ad](docs/stop-an-ad.md) without an agent. No migration, setting, binding or scope, and rer stays at 0.2.282. The store stays at 0036. A person's stop is saved with the decisions of the campaign.
+
+From 0.1.39 there is nothing to decide first. Keys, people, sessions and Pause go on as before. Refresh `tools/list`: `trivet.campaign.apply` has the new op `take_back` with the field `request`. Other calls work as before.
+
+Waiting requests stay good, with two exceptions. [The hourly job](#the-hourly-job) ends requests to buy or extend an ad whose last day is over, with `last_day_passed`. If a person stops an ad while a purchase that looks like it waits, that purchase has to be asked again.
+
+[The hourly job](#the-hourly-job) now also sends a stop that the network has not confirmed. Check after the update that it runs.
+
+Tell the owner that the stop was tried with a simulated ad network only, and that ads bought directly at a network are not listed in Trivet.
+
+From an older version, follow [Trivet 0.1.38](#trivet-0138) and the ones before it, which add migrations and close some requests. The steps of [Update](#update) add every missing table before the new version serves.
+
+Undo: confirm open stops first. 0.1.39 has the same tables, but it does not send an open stop again.
+
+1. Read `trivet.campaign.read` and look for `stoppedByPerson` with `confirmed: false`. For each one, press **Try again now** on the page of the ad, or stop the ad at the network.
+2. If one stays open and you have to go back, tell the owner which ad may still be running. In 0.1.39 an agent can stop it with `trivet.campaign.apply` and op `stop`.
+3. Tell your agents which ads a person stopped. 0.1.39 lets an agent buy a copy of such an ad if company policy allows it.
+4. Follow [Go back](#go-back) without its step 4. Hosted, `rer deploy --put-back` works.
+
+An open stop stays saved. When you come back to 0.1.40, the hourly job goes on with it.
+
+For the [rehearsal](tests/release-39-return.mjs), keep the built `dist/server` of 0.1.39 outside the checkout, build this version and run `TRIVET_PARENT_39=/path/to/server node --experimental-strip-types --test tests/release-39-return.mjs`.
+
 ### Trivet 0.1.39
 
 The tool works as in 0.1.38. Only the public site, the guides and the README changed. No migration, setting, binding or scope, and rer stays at 0.2.282. The store stays at 0036.
