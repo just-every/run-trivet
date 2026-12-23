@@ -181,16 +181,16 @@ export function readRows(input: Period, table: string[][], findings: string[], g
       const currency = (get('currency') || headingCurrency || input.currency).toUpperCase()
       const timeZone = get('zone') || input.timeZone
       if (account !== accountId(input.account)) throw new Elsewhere('customer differs from the selected account')
-      if (currency !== input.currency.toUpperCase()) throw new Error(`currency ${currency} differs from ${input.currency}`)
-      if (timeZone !== input.timeZone) throw new Error(`time zone ${timeZone} differs from ${input.timeZone}`)
+      if (currency !== input.currency.toUpperCase()) throw new Error(`currency ${idText(currency)} differs from ${input.currency}`)
+      if (timeZone !== input.timeZone) throw new Error(`time zone ${idText(timeZone)} differs from ${idText(input.timeZone)}`)
       const named = googleDate(get('day')) || googleDate(get('month'))
       const reported = named || !indexes.has('starts') ? '' : span(get('starts'), get('ends'), input.extracted.slice(0, 7))
       if (!named && indexes.has('starts') && !reported) throw new Error('its dates are neither one day nor one whole month')
       const day = googleDate(get('day')) || (reported.length === 10 ? reported : null)
       const monthValue = googleDate(get('month')) || (reported.length === 7 ? reported : '')
-      if (day && !date(day)) throw new Error(`invalid Day ${day}`)
+      if (day && !date(day)) throw new Error(`invalid Day ${idText(day)}`)
       if (monthValue && !calendar(monthValue).length && !date(monthValue)) {
-        throw new Error(`invalid Month ${monthValue}`)
+        throw new Error(`invalid Month ${idText(monthValue)}`)
       }
       if (!day && !monthValue && (indexes.has('day') || indexes.has('month'))) {
         if (total) {

@@ -114,7 +114,7 @@ export function reconcileHistory(input: Submission, table: string[][]): HistoryS
         continue
       }
     }
-    findings.push(`Row ${row.row} supplies ${row.total} without a comparable imported control for ${row.day ?? row.month}.`)
+    findings.push(`Row ${row.row} supplies ${idText(row.total)} without a comparable imported control for ${row.day ?? row.month}.`)
   }
   // Only sum selected daily observations. A mixed-grain source cannot give an account breakdown.
   const days = campaigns.length && campaigns.every(c => c.grain === 'daily')
