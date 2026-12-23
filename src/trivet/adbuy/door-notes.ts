@@ -1,8 +1,11 @@
 import { operatorAuth, type Bindings } from '../../auth.server'
 import { escape } from '../close/format.ts'
 import { endedLately, endPassed, startPassed } from './dates.ts'
+import { adNetwork } from './providers.ts'
+import { newCampaign } from './spec.ts'
 import { personStops } from './stop.ts'
 import { canRun } from './stop-page.ts'
+import { copyNeeds } from './stopped.ts'
 import { allCampaigns } from './store.ts'
 
 // What the pages of the agent door say about ads. Those pages come from Base, so the lines are put into the finished page.
@@ -24,6 +27,20 @@ async function endedRequests(env: Bindings) {
     ended.map(row => `<li>${escape(row.message)} <a href="/agents/approvals/${escape(row.id)}">Open the request</a></li>`).join('')}</ul></section>` : ''
 }
 
+/** The lines of an ad request that say what a yes does. Values in them are escaped, so they hold no tag. */
+const ofAYes = /<li>(?:After a yes · |A yes after |When asked · Left after a yes · )[^<]*<\/li>/g
+/** What belongs beside the yes while an ad request waits. Null once it closed without one: then nothing on the page may say what a yes does. */
+async function besideTheYes(env: Bindings, id: string) {
+  const row = await env.DB.prepare(`SELECT state,json_extract(saved,'$.args') AS args FROM agent_door_approvals WHERE id=? AND json_extract(saved,'$.tool')='trivet.campaign.apply'`)
+    .bind(id).first<{state: string; args: string | null}>()
+  if (row && ['rejected','refused','expired'].includes(row.state)) return null
+  if (row?.state !== 'pending' || !row.args) return ''
+  const {op,campaign} = JSON.parse(row.args), {source} = adNetwork(env)
+  const start = await startPassed(env.DB,id,Date.now())
+  const copy = op === 'create' && campaign ? await copyNeeds(env.DB,{network:{source},...newCampaign(campaign,source)}) : null
+  return `${copy ? `<div class="notice" data-stopped-copy><p><strong>${escape(copy)}</strong></p></div>` : ''}${start ? `<div class="notice" data-start-passed><p><strong>${escape(start)}</strong></p></div>` : ''}`
+}
+
 const approval = /^\/agents\/(?:api\/)?approvals(?:\/([^/]+))?/
 /** Before the door answers a person, or the Business that shows the request to its owner, end what is over. */
 export async function endBefore(path: string, env: Bindings) {
@@ -36,7 +53,7 @@ export async function withAdNotes(request: Request, env: Bindings, response: Res
   if (request.method !== 'GET' || pathname !== '/agents' && !id || response.status !== 200 || !response.headers.get('content-type')?.startsWith('text/html')) return response
   const session = await operatorAuth(env).getSession(request)
   if (!session || !['owner','admin'].includes(session.operator.role)) return response
-  const start = id ? await startPassed(env.DB,decodeURIComponent(id),Date.now()) : null
-  const lines = id ? start ? `<div class="notice" data-start-passed><p><strong>${escape(start)}</strong></p></div>` : '' : await endedRequests(env)+await runningAds(env)
+  const lines = id ? await besideTheYes(env,decodeURIComponent(id)) : await endedRequests(env)+await runningAds(env)
+  if (lines === null) return new Response((await response.text()).replace(ofAYes,''),response)
   return lines ? new HTMLRewriter().on(id ? 'p.state' : 'div.heading',{element(place) { place.after(lines,{html:true}) }}).transform(response) : response
 }

@@ -1,4 +1,4 @@
-import { amount, escape, ranges } from '../close/format.ts'
+import { escape, ranges, rounded } from '../close/format.ts'
 import { proposedAmount } from '../budget/proposal.ts'
 import type { Revision } from '../budget/drafts.ts'
 import { decisionsKept, type CampaignDecision } from './decisions.ts'
@@ -12,7 +12,7 @@ import { closedAsLost, foundAgain, pastEnd, type Campaign, type CampaignTag, typ
 
 const when = (iso: string) => `<time datetime="${escape(iso)}">${escape(iso.replace('T',' ').slice(0,16))} UTC</time>`
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
-const money = (micros: number, currency: string) => escape(amount(currency)(micros))
+const money = (micros: number, currency: string) => escape(rounded(currency)(micros))
 const delivery: Record<NetworkStatus, string> = {active:'Running',paused:'Paused',stopped:'Stopped',in_review:'Held for review by the network',rejected:'Rejected by the network'}
 const calls = {keep:'Keep',change:'Change',pause:'Pause',stop:'Stop'}
 const unknown = 'Unknown'
@@ -110,7 +110,7 @@ export function campaignsView(campaigns: Campaign[], decisions: CampaignDecision
     ` After what was bought here, ${exact ? '' : 'at least '}<strong>${money(micros,elsewhere!.currency)}</strong> is left, going by spending outside Trivet through ${escape(elsewhere!.through)}.`
   // Saved records cannot split a campaign from an earlier month, so then at most a lowest figure is known.
   const atLeast = elsewhere && 'leftAtLeastMicros' in elsewhere ? elsewhere.leftAtLeastMicros : null
-  const outside = elsewhere ? `<p>This month, as told to Trivet: ${outsideText(elsewhere,elsewhere.currency)}${
+  const outside = elsewhere ? `<p>This month, as told to Trivet: ${outsideText(elsewhere,elsewhere.currency,rounded)}${
     typeof elsewhere.leftMicros === 'number' ? left(elsewhere.leftMicros,true) : typeof atLeast !== 'number' ? ''
       : (atLeast > 0 ? left(atLeast,false) : '')+` A campaign that began before this month makes what is left ${atLeast > 0 ? 'uncertain' : 'unknown'} on this page. Your agent can read it.`
     } <a href="/app?budget=${escape(elsewhere.budgetId)}">Open the draft it comes from</a>${
@@ -119,7 +119,7 @@ export function campaignsView(campaigns: Campaign[], decisions: CampaignDecision
   return `<h1 class="draft-title">Campaigns</h1>
     ${note ? `<p role="status"><strong>${escape(note)}</strong></p>` : ''}
     ${turnedUp.map(c => `<p role="status"><strong>A purchase closed as lost has turned up: <a href="/app?campaigns=${escape(c.id)}#${escape(c.id)}">${escape(c.spec.name)}</a>.</strong> It may be running and costing money. Its cap of ${money(c.spec.capMicros,c.spec.currency)} counts again.</p>`).join('')}
-    <p class="overline">Saved figures. Each decision keeps the ones it was made on.</p>
+    <p class="overline">Saved figures, with amounts rounded to two decimals. Each decision keeps the ones it was made on.</p>
     ${commitments.map(commitment).join('')}${outside}
     ${proposal ? `<p><a href="/app?budget=${escape(proposal.id)}">Latest budget proposal and the reasons for it</a> · ${escape(proposal.month)} · ${escape(proposedAmount(proposal))}</p>` : ''}
     ${campaigns.map(c => section(c,decisions.filter(row => row.campaign === c.id),tags,now,stops.find(stop => stop.campaign === c.id))).join('')}

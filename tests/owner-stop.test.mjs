@@ -71,7 +71,7 @@ test('an owner stops an ad, and Trivet says stopped only when the network does',
   assert.match(await page('/app?stop='+b.id),/This ad is stopped/)
   stop = 'before'
   await press(c.id)
-  assert.match(await page('/app?stop='+c.id),/This ad may still be running .*To be sure now: Open the ad account at broker\.invalid, find .*third.* and stop it there/)
+  assert.match(await page('/app?stop='+c.id),/This ad may still be running .*To be sure now: Sign in on the website of the ad company .* at broker\.invalid\. .*third.* and stop it there\. Its number at that company is cmp-\d+\. If you cannot sign in there, call or write/)
   assert.match(await page('/app'),/third may still be running\. A stop was asked for, and the network has not confirmed it\. See what to do now/)
   assert.match(await page('/agents'),/third: stop asked for, not confirmed yet/)
   assert.doesNotMatch(await page('/app?campaigns='+c.id),/third Stopped/)
@@ -121,7 +121,14 @@ test('an owner stops an ad, and Trivet says stopped only when the network does',
   await policy(false,held)
   const waiting = await apply(create('sixth-again',{name:'sixth'}))
   const path = '/agents/api/approvals/'+waiting.approval.id, {approval:{revision,summary_sha256,summary}} = await (await owner(path)).json()
-  assert.match(summary.items.join('\n'),/The owner stopped the ad "sixth" on .* This request would buy a new copy of it\. A yes from the owner buys the copy/)
+  assert.match(summary.items.join('\n'),/The owner stopped the ad "sixth" on .* This request asks for a new copy of it\. The old one stays stopped/)
+  assert.match(await page('/agents/approvals/'+waiting.approval.id),/The owner stopped this ad on .* Only a yes from the owner buys a new copy\..*After a yes · the campaign is bought/)
+  // A declined one still says what was asked, and no longer what a yes does.
+  const second = await apply(create('sixth-declined',{name:'sixth',startDate:day(1)})), answer = '/agents/api/approvals/'+second.approval.id, asked = (await (await owner(answer)).json()).approval
+  assert.equal((await (await owner(answer+'/reject',{method:'POST',body:JSON.stringify({revision:asked.revision,summary_sha256:asked.summary_sha256})})).json()).approval.state,'rejected')
+  const [declined] = (await page('/agents/approvals/'+second.approval.id)).split(' Turn on JavaScript ')
+  assert.match(declined,/The owner stopped the ad .*This request asks for a new copy of it.*Hard lifetime cap · USD 100\.00/)
+  assert.doesNotMatch(declined,/\ba yes\b/i)
   assert.equal((await (await owner(path+'/approve',{method:'POST',body:JSON.stringify({revision,summary_sha256})})).json()).approval.state,'executed')
 
   // Only an owner or admin, from Trivet's own page. A link in a mail keeps its ad through the sign-in.
@@ -130,4 +137,17 @@ test('an owner stops an ad, and Trivet says stopped only when the network does',
   assert.deepEqual([refused.status,/Only an owner or admin/.test(await refused.text())],[403,true])
   assert.equal((await unsigned('/app?stop='+other.id)).headers.get('location'),'/signin?returnTo='+encodeURIComponent('/app?stop='+other.id))
   assert.equal(network.campaign(other.networkId).status,'active')
+
+  // An admin stops an ad too. A new copy of an ad that the owner stopped stays the owner's to allow.
+  await (await database()).prepare("UPDATE oa_operators SET role='admin' WHERE id='colleague'").run()
+  const admin = await operator('colleague')
+  assert.match(await text(await admin('/app?stop='+b.id)),/Only .+ or the owner can allow a new copy/)
+  await admin(`/app?stop=${b.id}&again`,{method:'POST'})
+  assert.match(await page('/app?stop='+b.id),/Allow agents to buy a new copy/)
+  // Amounts are rounded for people, and one that is too small for that is not shown as zero.
+  network.deliver(other.networkId,day(0),{spendMicros:1234})
+  await read({id:other.id})
+  assert.match(await page('/app?campaigns='+other.id),/other Running · less than \$0\.01 spent of a \$100\.00 cap/)
+  await press(other.id,admin)
+  assert.match(await page('/app?stop='+other.id),/This ad is stopped .*Asked for by Colleague \(admin\)/)
 })

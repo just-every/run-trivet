@@ -29,9 +29,11 @@ export async function refuseStopped(ctx: ToolContext, row: Campaign) {
     {stopped_by: stop.role, next: `Leave Stop in place. ${again(stop)}`})
 }
 
+/** The parts of a purchase that tell whether it is a copy. */
+type Copy = Pick<Extract<Intent, {op: 'create'}>, 'key' | 'spec'> & {network: {source: string}}
 const plain = (text: string) => text.trim().replace(/\s+/g,' ').toLowerCase()
 /** An ad a person stopped that this purchase would start again: the same campaign tag, the same name or the same words for the same page. */
-async function stoppedLike(db: D1Database, i: Extract<Intent, {op: 'create'}>) {
+async function stoppedLike(db: D1Database, i: Copy) {
   for (const stop of await personStops(db)) {
     const row = await loadCampaign(db,stop.campaign)
     if (!row) continue
@@ -42,11 +44,18 @@ async function stoppedLike(db: D1Database, i: Extract<Intent, {op: 'create'}>) {
   return null
 }
 
-/** Whoever is asked for a yes to such a purchase reads that a person stopped the ad. */
+/** Whoever is asked for a yes to such a purchase reads that a person stopped the ad. The line stays on the record of a
+ * declined request, so it does not say what a yes does. */
 export async function stoppedLine(ctx: ToolContext, i: Intent) {
   const like = i.op === 'create' ? await stoppedLike(ctx.db,i) : null
-  return like ? [`The ${like.stop.role} stopped the ad ${quote(like.row.spec.name)} on ${minute(like.stop.at)}. This request would buy a new copy of it. A yes from ${
-    like.stop.role === 'owner' ? 'the owner' : 'the person who stopped it, or from the owner,'} buys the copy. The old one stays stopped.`] : []
+  return like ? [`The ${like.stop.role} stopped the ad ${quote(like.row.spec.name)} on ${minute(like.stop.at)}. This request asks for a new copy of it. The old one stays stopped.`] : []
+}
+
+/** Said beside the yes, and only as long as the request waits: whose yes buys the copy. */
+export async function copyNeeds(db: D1Database, i: Copy) {
+  const like = await stoppedLike(db,i)
+  return like && !like.stop.again ? `The ${like.stop.role} stopped this ad on ${minute(like.stop.at)}. Only a yes from ${
+    like.stop.role === 'owner' ? 'the owner' : 'the person who stopped it, or from the owner,'} buys a new copy.` : null
 }
 
 /** Policy alone does not buy an ad again that a person stopped. */

@@ -41,7 +41,7 @@ export async function workspace(request: Request, env: Bindings, actor: {id:stri
       return new Response(null,{status:303,headers:{...headers,location:'/app?stop='+row.id}})
     }
     const [stop] = await personStops(env.DB,[row.id]), now = Date.now()
-    const page = html(workspacePage(name,stopView(row,stop,now,canTell(env)),'campaigns',(await recent(env.DB)).length > 0))
+    const page = html(workspacePage(name,stopView(row,stop,by,now,canTell(env)),'campaigns',(await recent(env.DB)).length > 0))
     // The first try is still running behind the press.
     if (stop && !stop.last && !stop.confirmed && now-Date.parse(stop.at) < 9e4) page.headers.set('refresh','5')
     return page

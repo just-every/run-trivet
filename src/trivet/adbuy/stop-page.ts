@@ -1,5 +1,5 @@
-import { amount, escape } from '../close/format.ts'
-import { atTheNetwork, confirmedStop, type PersonStop, type StopReason } from './stop.ts'
+import { escape, rounded } from '../close/format.ts'
+import { atTheNetwork, confirmedStop, mayAllow, type PersonStop, type StopReason, type StopRole } from './stop.ts'
 import { closedAsLost, highestCap, pastEnd, type Campaign } from './store.ts'
 
 const when = (iso: string) => `<time datetime="${escape(iso)}">${escape(iso.replace('T',' ').slice(0,16))} UTC</time>`
@@ -36,9 +36,8 @@ const reasons: Record<StopReason, string> = {
 }
 
 /** The page of one ad's stop. It reads saved records. Only a read that said stopped makes it say so. */
-export function stopView(c: Campaign, stop: PersonStop | undefined, now: number, mails: boolean, note = '') {
-  // To the cent: a person decides here, and nobody reconciles from this page.
-  const o = c.observed, money = (micros: number) => escape(amount(c.spec.currency)(Math.round(micros/1e4)*1e4))
+export function stopView(c: Campaign, stop: PersonStop | undefined, by: {id: string; role: StopRole}, now: number, mails: boolean) {
+  const o = c.observed, money = (micros: number) => escape(rounded(c.spec.currency)(micros))
   const cap = highestCap(c), left = cap-(o?.spentMicros ?? 0), stopped = confirmedStop(c)
   const spent = o ? `<strong>${money(o.spentMicros)}</strong> by the last read, ${when(c.observedAt!)}.${stopped ? '' : ' What it spent since is not in it.'}` : '<strong>Unknown.</strong> The network has not confirmed this purchase yet.'
   const fields = [
@@ -49,13 +48,14 @@ export function stopView(c: Campaign, stop: PersonStop | undefined, now: number,
   ].map(([label,value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')
   const facts = `<dl class="stop-facts">${fields}</dl>`
   const press = (text: string) => `<form method="post" action="/app?stop=${escape(c.id)}"><button class="stop">${text}</button></form>`
-  const head = (title: string) => `<p><a href="/app?campaigns=${escape(c.id)}#${escape(c.id)}">Campaigns</a></p><h1 class="draft-title">${title}</h1>${note ? `<p role="status"><strong>${escape(note)}</strong></p>` : ''}`
+  const head = (title: string) => `<p><a href="/app?campaigns=${escape(c.id)}#${escape(c.id)}">Campaigns</a></p><h1 class="draft-title">${title}</h1>`
   if (stopped) return `${head('This ad is stopped')}
     <p role="status"><strong>The network said stopped when Trivet read it ${when(c.observedAt!)}.</strong> ${stop ? `Asked for by ${escape(stop.by)} (${escape(stop.role)}) ${when(stop.at)}. ` : ''}Trivet does not start it again.</p>
     ${facts}
     ${!stop ? '' : stop.again ? `<p>Buying a new copy of it was allowed by ${escape(stop.again.by)} (${escape(stop.again.role)}) ${when(stop.again.at)}. Your company rules still decide about each purchase.</p>`
       : `<p>Your agent sees that a person stopped it. It cannot buy a new copy on its own, which is any ad with the same name, the same campaign tag, or the same words for the same page.</p>
-      <form method="post" action="/app?stop=${escape(c.id)}&amp;again"><button class="secondary">Allow agents to buy a new copy</button> <small>Nothing starts now. Your company rules still decide about each new purchase.</small></form>`}`
+      ${mayAllow(stop,by) ? `<form method="post" action="/app?stop=${escape(c.id)}&amp;again"><button class="secondary">Allow agents to buy a new copy</button> <small>Nothing starts now. Your company rules still decide about each new purchase.</small></form>`
+        : `<p>Only ${escape(stop.by)} or the owner can allow a new copy.</p>`}`}`
   if (!stop) return `${head('Stop this ad?')}
     ${facts}
     ${pastEnd(c) ? `<p>Its last day was ${escape(o!.endDate)}, so it should not be running.</p>` : ''}
@@ -68,7 +68,7 @@ export function stopView(c: Campaign, stop: PersonStop | undefined, now: number,
     <p role="status"><strong>${trying ? 'The stop is on its way. Until the network confirms it, the ad may still be running.' : 'The network has not confirmed the stop.'}</strong> Asked for by ${escape(stop.by)} (${escape(stop.role)}) ${when(stop.at)}.${
       stop.last ? ` The last try ended ${when(stop.last.at)}. ${escape(reasons[stop.last.why])}` : ''}</p>
     ${trying ? '<p>This page looks again by itself.</p>' : `<p><strong>To be sure now:</strong> ${escape(atTheNetwork(c))}</p>
-    <p>Trivet tries again every hour, also while agents are paused${mails ? `, and writes to ${escape(stop.by)} when it is stopped` : ''}. Until then no agent can change this ad.</p>
+    <p>As long as Trivet is running, it tries again every hour, also while agents are paused${mails ? `, and writes to ${escape(stop.by)} when it is stopped` : ''}. Until then no agent can change this ad.</p>
     ${press('Try again now')}`}
     ${facts}`
 }

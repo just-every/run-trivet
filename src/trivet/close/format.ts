@@ -6,7 +6,13 @@ export const amount = (currency:string) => (value:number|bigint, code=currency) 
     style:'currency',currency:code,maximumFractionDigits:6,minimumFractionDigits:2,
   }).format(Number(value)/1e6)
 
-export const fold = (title:string, lines:string[]) => lines.length ?
+/** For a page on which people decide and nobody reconciles: two decimals. An amount too small for them says so, so that it never reads as zero. */
+export const rounded = (currency:string) => (micros:number) => {
+  const money = amount(currency), cents = Math.round(micros/1e4)*1e4
+  return cents || !micros ? money(cents) : micros > 0 ? 'less than '+money(1e4) : 'between '+money(-1e4)+' and '+money(0)
+}
+
+export const fold =(title:string, lines:string[]) => lines.length ?
   `<details><summary>${title} (${lines.length})</summary><ul>${lines.map(line=>`<li>${escape(line)}</li>`).join('')}</ul></details>` : ''
 
 export function ranges(days:string[]) {

@@ -1,4 +1,4 @@
-import { amount, escape } from '../close/format.ts'
+import { amount, escape, rounded } from '../close/format.ts'
 import { unsuperseded } from './drafts.ts'
 import type { Outside } from './proposal.ts'
 
@@ -16,8 +16,8 @@ export async function toldOutside(db: D1Database, month: string, currency?: stri
 }
 
 /** Reported by whoever saved the draft. Trivet did not measure it. */
-export function outsideText(outside: Outside, currency: string) {
-  const money = (micros: number) => escape(amount(currency)(micros))
+export function outsideText(outside: Outside, currency: string, format: typeof amount | typeof rounded = amount) {
+  const money = (micros: number) => escape(format(currency)(micros))
   return `${money(outside.spentMicros)} spent through ${escape(outside.through)} and ${money(outside.promisedMicros)} more promised outside Trivet, from ${escape(outside.source)}.${
     outside.limitMicros === undefined ? '' : ` The limit for the month is ${money(outside.limitMicros)}.`}`
 }

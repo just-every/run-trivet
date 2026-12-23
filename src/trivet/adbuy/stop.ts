@@ -152,9 +152,11 @@ export async function stopAgain(env: Bindings, now: number) {
   if (broken) throw broken.reason
 }
 
-/** What a person can do at the network itself, while Trivet cannot confirm the stop. */
+/** What a person can do at the network itself, while Trivet cannot confirm the stop. Trivet knows only the address it sends to,
+ * which need not be the page where people sign in, so the way without a sign-in is named too. */
 export function atTheNetwork(row: Campaign) {
-  return `Open the ad account at ${row.source}, find ${quote(row.spec.name)} (${row.networkId ? `network ID ${row.networkId}` : `request ID ${row.id}`}) and stop it there.`
+  return `Sign in on the website of the ad company that this ad was bought from. Trivet reaches that company at ${row.source}. Look in its list of ads or campaigns for ${quote(row.spec.name)} and stop it there. ${
+    row.networkId ? `Its number at that company is ${row.networkId}.` : `Trivet has no number for the ad from that company. The number of the order is ${row.id}.`} If you cannot sign in there, call or write to that company, give them the number and tell them to stop the ad.`
 }
 
 /** Whether this installation can send those mails. */
@@ -189,7 +191,11 @@ async function tell(env: Bindings, now: number) {
   }
 }
 
+/** Whoever stopped the ad can allow a new copy, and so can the owner. */
+export const mayAllow = (stop: PersonStop, by: {id: string; role: StopRole}) => by.role === 'owner' || by.id === stop.byId
+
 /** A person's new yes. From then on an agent may buy this ad again under company policy. The stopped one stays stopped. */
-export async function allowAgain(db: D1Database, campaign: string, by: {name: string; role: StopRole}) {
-  await mark(db,campaign,'again',{at:clock(),by:by.name,role:by.role})
+export async function allowAgain(db: D1Database, campaign: string, by: {id: string; name: string; role: StopRole}) {
+  const [stop] = await personStops(db,[campaign])
+  if (stop && mayAllow(stop,by)) await mark(db,campaign,'again',{at:clock(),by:by.name,role:by.role})
 }
