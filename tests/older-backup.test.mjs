@@ -41,6 +41,7 @@ const quiet = {
   rer_dependency_installation:'The name of this installation.',rer_dependency_link:'A connection. Its key is in no backup.',
   trivet_budget_drafts:'Figures.',trivet_campaign_decisions:'What somebody decided. Stop and pause are at the campaign.',
   trivet_decisions:'Figures and what somebody decided.',trivet_orders:'Figures.',
+  trivet_staged:'Comparisons that were never saved. The hourly job removes them.',
 }
 
 test('an older backup is refused beside a newer one that holds an ending it does not know',async t => {
