@@ -59,5 +59,7 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
   // Without this, files in a call nobody decided stay stored until the next agent call.
   async scheduled(_controller, env) {
     await expireReplayCalls({ options: { db: env.DB }, now: Date.now })
+    // Anyone can add a sign-in counter by asking for a link. Past its window it counts nothing.
+    await operatorAuth(runtimeBindings(env)).expireLimits()
   },
 } satisfies ExportedHandler<Bindings>)
