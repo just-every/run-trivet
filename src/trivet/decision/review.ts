@@ -1,7 +1,11 @@
+import { quote } from '../quote.ts'
 import { choices, type Choice, type Comparison, type Report } from '../model.ts'
 
 // A name comes from the ad account. Quoted, it cannot read as part of Trivet's own advice.
-export const named = ({ name, campaign }: Comparison) => JSON.stringify(name || campaign)
+// Between letters or pictures a joiner is spelling, as in Persian names and many emoji, so it stays as typed.
+const joiner = /(?<=[\p{L}\p{M}\p{Extended_Pictographic}\ufe0f])\\u200([cd])(?=[\p{L}\p{M}\p{Extended_Pictographic}])/gu
+export const named = ({ name, campaign }: Comparison) =>
+  quote(name || campaign).replace(joiner, (_, kind) => kind === 'c' ? '\u200c' : '\u200d')
 
 export interface ReviewInput {
   calls: { campaign: string; choice: string }[]

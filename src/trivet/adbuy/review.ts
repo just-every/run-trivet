@@ -1,6 +1,8 @@
 import type { AdNetwork, CampaignSpec } from './network.ts'
 import { currencyDigits, historyCost, minorUnits, publicUrl } from './spec.ts'
 import type { Campaign } from './store.ts'
+import { quote } from '../quote.ts'
+export { quote }
 
 export type Intent =
   | {op: 'create'; network: AdNetwork; key: string; spec: CampaignSpec; launch: boolean}
@@ -8,14 +10,6 @@ export type Intent =
   | {op: 'pause' | 'resume' | 'stop'; network: AdNetwork; row: Campaign}
 
 export const statuses = {pause: 'paused', resume: 'active', stop: 'stopped'} as const
-
-// The person door escapes HTML, but normal HTML collapses whitespace. Quote
-// each value independently and make controls, bidi overrides and extra spaces
-// visible. Literal backslashes are escaped first, so this is reversible.
-export function quote(value: string) {
-  return JSON.stringify(value).replace(/(?<= ) |(?! )[\p{Cc}\p{Cf}\p{Z}]/gu, character =>
-    character.split('').map(unit => '\\u' + unit.charCodeAt(0).toString(16).padStart(4, '0')).join(''))
-}
 
 export const money = (micros: number, currency: string) => `${currency} ${historyCost(micros, currency)} (${micros} ${micros === 1 ? 'micro' : 'micros'})`
 const list = (values?: string[]) => values ? '[' + values.map(quote).join(', ') + ']' : 'not set'

@@ -1,3 +1,5 @@
+import { quote } from './quote.ts'
+
 // One report is a dated snapshot for one ad account. Money uses integer millionths
 // of the named currency, including refunds (negative). Dates are YYYY-MM-DD.
 export interface Period {
@@ -90,7 +92,7 @@ export interface Comparison extends Spend, Outcomes {
 }
 
 /** A campaign ID as text inside a sentence. Google's are digits. Anything else came from a cell, so it is quoted. */
-export const idText = (id: string) => /^[\w-]+$/.test(id) ? id : JSON.stringify(id)
+export const idText = (id: string) => /^[\w-]+$/.test(id) ? id : quote(id)
 
 export const choices = ['Retain','Pause','Bounded experiment','Collect better data'] as const
 export type Choice = typeof choices[number]
