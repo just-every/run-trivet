@@ -17,6 +17,7 @@ import { detailMeasure, revisitDetail, revisitPage } from './decision/revisit.ts
 import { parseCsv } from './csv.ts'
 import { choices } from './model.ts'
 import { historyImport, historyPreview } from './history/tools.ts'
+import { personTools } from './people.ts'
 import { lookBack } from './decision/look-back.ts'
 import { keepOrigin } from './revisions.ts'
 import { applyReview, type ReviewInput } from './decision/review.ts'
@@ -208,7 +209,7 @@ export function agentDoor(env: Bindings, extra: ToolDefinition[] = [], request?:
   const db = env.DB
   const people = operatorAuthPeople({db, session:request => operatorAuth(env).getSession(request)})
   // Only these tools require permit(). The door's events tool checks each event separately.
-  const nativeTools = [snapshot,monthly(false),monthly(true),historyPreview,historyImport,list,planning,transfer,budgetSave,budgetRead,...campaignTools(env,
+  const nativeTools = [snapshot,monthly(false),monthly(true),historyPreview,historyImport,list,...personTools(env.SESSION_SECRET),planning,transfer,budgetSave,budgetRead,...campaignTools(env,
       ctx=>checkGoogleReader(options,request,ctx,'campaigns:read')),
     ...googlePauseTools(env,ctx=>checkGoogleReader(options,request,ctx)),
     googleInventory(env,ctx=>checkGoogleReader(options,request,ctx,'google:inventory'))]

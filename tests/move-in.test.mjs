@@ -228,6 +228,33 @@ test('a company moves a year of agency-run ads in, loses nothing, and works from
   await morning('2032-05-01') // The first day of May. No day of it is over and nobody has set a limit.
   const may = (await current()).monthBudget
   assert.deepEqual([may.month,may.spentMicros,may.limitMicros,may.leftMicros,may.outlook.status],['2032-05',null,null,null,'not_enough_to_say'])
+
+  // A customer asks to be deleted. Then old records come back, as they do when a company restores an older copy.
+  const july = async () => (await ok('decisions:read','decision.list',{from:'2031-07',to:'2031-07'})).months[0].receivedMicros
+  await ok('decisions:write','history.import',{...request,idempotency_key:'old-copy'})
+  const full = await july(), paid = sheet.slice(1).find(row => isoDay(row[1]).startsWith('2031-07') && row[sheet[0].indexOf('Amount received')])
+  const theirs = {person:[paid[0]]}, seenBefore = await ok('decisions:read','person.find',theirs)
+  assert.deepEqual([seenBefore.found,seenBefore.contactIds,seenBefore.comparisons.map(row => row.month)],[true,[paid[0]],['2031-07']])
+  assert.equal((await ok('decisions:read','person.find',{})).found,null)
+  const gone = await ok('decisions:write','person.delete',{...theirs,idempotency_key:'delete-one'}), without = await july()
+  assert.equal(gone.left.none,true)
+  assert.ok(without < full)
+  assert.ok(!JSON.stringify(gone).includes(paid[0]))
+  const copy = await ok('decisions:read','person.find',{})
+  assert.deepEqual([copy.found,copy.deletions],[false,gone.deletions])
+  const reversed = (await worker.database()).prepare('SELECT snapshot FROM trivet_decisions WHERE month=?').bind('2031-07')
+  const importedId = JSON.parse((await reversed.first()).snapshot).imported.id
+  await ok('decisions:write','history.import',{undo:importedId,idempotency_key:'undo-copy'})
+  await ok('decisions:write','history.import',{...request,idempotency_key:'older-copy'})
+  // A restore also leaves the backup it read in the database, cut anywhere.
+  const db = await worker.database(), leftover = () => db.prepare('SELECT count(*) AS n FROM rer_portability_segments').first('n')
+  await db.batch([db.prepare("INSERT INTO rer_portability_jobs(id,kind,actor,phase,metadata) VALUES('restore','import','direct','complete','{}')"),
+    ...['row '+paid[0].slice(0,2),paid[0].slice(2)+' row'].map((data,i) => db.prepare("INSERT INTO rer_portability_segments VALUES('restore',0,?,?)").bind(i,data))])
+  const returned = await ok('decisions:read','person.find',{})
+  assert.deepEqual([await july(),returned.found,returned.restoreCopy,await leftover()],[full,true,true,2])
+  assert.equal((await ok('decisions:write','person.delete',{deletions:gone.deletions,idempotency_key:'delete-again'})).left.none,true)
+  assert.deepEqual([await july(),(await ok('decisions:read','person.find',{})).found],[without,false])
+  assert.equal(await leftover(),0)
   note('TOTAL',count)
   assert.deepEqual([count.refused,violations],[0,[]])
 })

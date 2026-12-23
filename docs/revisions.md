@@ -6,7 +6,7 @@ Use **Saved comparisons** to reopen a dated record. The revision switcher groups
 
 Choose **Revise sources** and update the cutoff and affected rows. Use **Reconcile and save** to create another snapshot. Compare the new version with the original. For a late refund, check both the receipt trace and the change in net receipts.
 
-**More** includes **View source exports** and **Change attribution window**. **Restore a revision** saves another copy of the selected snapshot. **Remove evidence from a new revision only** removes a source row from a new revision only. Earlier snapshots retain the evidence. This does not perform installation-wide deletion.
+**More** includes **View source exports** and **Change attribution window**. **Restore a revision** saves another copy of the selected snapshot. **Remove evidence from a new revision only** removes a source row from a new revision only. Earlier snapshots retain the evidence. To delete a customer everywhere, follow [See or delete a customer's data](delete-a-person.md).
 
 ## Export comparison
 

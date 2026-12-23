@@ -63,8 +63,8 @@ Core · target · **partial**
 2. A missing click mapping, conflicting candidate campaigns, a missing historical stage date and a withheld identifier each get a reason and source. A matching UTM label alone cannot create an individual sale-to-click match. Counts and total known cash reconcile across matched and unresolved records.
 3. Compare older and newer sales cohorts under an explicit date basis, attribution window and as-of date. A late payment or refund revises the relevant cohort with the change visible. A mixed-currency report keeps native amounts separate unless it records an exchange rate, source and date.
 
-**Evidence.** `tests/evidence.test.mjs`
-**Gap.** Evidence removal recomputes a supplied source. Installation-wide erasure and connected import remain open.
+**Evidence.** `tests/evidence.test.mjs` and `tests/move-in.test.mjs`
+**Gap.** An agent deletes a person from every saved comparison, and again after an older copy returns. Connected import remains open.
 
 #### ADS-DECISION-001 — Decide which spend merits another test
 
