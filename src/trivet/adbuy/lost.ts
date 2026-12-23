@@ -103,7 +103,8 @@ async function tellOwner(env: Bindings, at: string) {
     const row = await loadCampaign(env.DB,campaign)
     if (!row) continue
     const says = [`The purchase ${quote(row.spec.name)} was closed as lost on ${row.search!.closed!.slice(0,10)}. The ad network now knows it, so it may be running and costing money.`,
-      `Its full cap of ${money(row.spec.capMicros,row.spec.currency)} counts again. Nothing was bought a second time. If you do not want it, stop it.`]
+      `Its full cap of ${money(row.spec.capMicros,row.spec.currency)} counts again. Nothing was bought a second time. If you do not want it, ${
+        row.networkId ? 'stop it' : 'stop it at the network itself. Its answer does not match the purchase, so Trivet cannot stop it'}.`]
     const link = `${env.AUTH_ORIGIN}/app?campaigns=${row.id}`
     let result
     try {

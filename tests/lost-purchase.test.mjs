@@ -106,6 +106,7 @@ test('a lost purchase is closed after a day, looked for on, and counts again at 
   assert.deepEqual(await money(),[usd(100),usd(60),usd(400)])
   assert.equal(mails.length,1)
   assert.match(JSON.stringify(mails[0]),/has turned up.*"?first/)
+  assert.match(mails[0].text,/If you do not want it, stop it\./)
   const {foundAgain} = await read({})
   assert.deepEqual(foundAgain.map(row => [row.id,row.name]),[[a,'first']])
   assert.match(await page(),/A purchase closed as lost has turned up: first .*may be running and costing money/)
@@ -163,4 +164,8 @@ test('a closed purchase counts again when the network names it in an answer that
   // An answer that names no campaign says nothing.
   assert.deepEqual(await money(),[usd(30),usd(10)])
   assert.equal(mails.length,2)
+  // Trivet has no network ID to stop it by, and says so.
+  assert.equal((await apply({op:'stop',id:ids.two,idempotency_key:'stop-two'})).code,'campaign_unconfirmed')
+  for (const mail of mails) assert.match(mail.text,/stop it at the network itself\. .*Trivet cannot stop it\./)
+  assert.match(await (await owner('/app?campaigns')).text(),/stop it at the network itself\. .*Trivet cannot stop it\./)
 })

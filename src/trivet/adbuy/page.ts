@@ -60,7 +60,7 @@ function decision(row: CampaignDecision, tagged: CampaignTag[]) {
 /** What became of a purchase whose answer was lost, and the press that closes it. */
 function lostText(c: Campaign, now: number) {
   const again = foundAgain(c), {search} = c
-  if (again) return `<p><strong>This purchase turned up.</strong> It was closed as lost ${when(again.closedAt)}, and the network named it ${when(again.foundAt)}. Its cap counts again. If you do not want it, ask your agent to stop it.</p>`
+  if (again) return `<p><strong>This purchase turned up.</strong> It was closed as lost ${when(again.closedAt)}, and the network named it ${when(again.foundAt)}. Its cap counts again. If you do not want it, ${c.networkId ? 'ask your agent to stop it' : 'stop it at the network itself. Its answer does not match the purchase, so Trivet cannot stop it'}.</p>`
   if (closedAsLost(c)) return `<p>Closed as lost by ${escape(search!.by)} ${when(search!.closed!)}. Its cap is not counted and what it cost is unknown. Trivet goes on looking, last ${when(search!.last)}. If it turns up, it counts again and you are told here.</p>`
   if (c.networkId || c.pending !== 'create') return ''
   if (search?.found) return '<p>The network named a campaign for this purchase that does not match it. Ask the broker about it. Its cap counts in full.</p>'

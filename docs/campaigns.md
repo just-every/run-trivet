@@ -234,7 +234,7 @@ Trivet looks once more first. A lookup that fails or gives no usable answer clos
 
 A closed purchase no longer counts in `commitments` or `outsideTrivet`. Both name it under `closedAsLost`. What it cost stays unknown, never zero, also in `trivet.results.read`. It is no stop: nothing is sent to change anything, and the original call is never sent again. A new purchase needs its own key and authority. Policy usage of the day it was asked for stays counted.
 
-Trivet goes on looking every hour. If the purchase turns up, its cap counts again in the same moment. The owner reads it at the top of **Campaigns** for 30 days and gets one mail if mail is set up. The agent reads `foundAgain`, also for 30 days in the list, and must tell the owner at once, because the ad can be running. Use `op: "stop"` if nobody wants it. An answer that names a campaign but does not match the purchase, or that Trivet cannot use, also makes it count again.
+Trivet goes on looking every hour. If the purchase turns up, its cap counts again in the same moment. The owner reads it at the top of **Campaigns** for 30 days and gets one mail if mail is set up. The agent reads `foundAgain`, also for 30 days in the list, and must tell the owner at once, because the ad can be running. Use `op: "stop"` if nobody wants it. An answer that names a campaign but does not match the purchase, or that Trivet cannot use, also makes it count again. Trivet cannot stop such a campaign, so the owner stops it at the network itself.
 
 A purchase of a network connection that was replaced can't be looked for, so it can't be closed. Its cap stays counted. The [played purchase](../tests/lost-purchase.test.mjs) shows each step.
 
