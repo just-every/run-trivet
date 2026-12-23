@@ -55,12 +55,12 @@ async function readDays(network: AdNetwork, rows: Dated[], today: string) {
 /**
  * What is left of this month beside the campaigns bought here. It counts what they were charged this month and what
  * their caps still allow this month. The network interface reports UTC days, so the month is a UTC month too.
- * Without a network the saved records answer as far as they can.
+ * Without a network the saved records answer as far as they can. With a currency the latest draft in it counts.
  */
-export async function monthLeft(db: D1Database, bought: Campaign[], now: number, network?: AdNetwork) {
+export async function monthLeft(db: D1Database, bought: Campaign[], now: number, network?: AdNetwork, inCurrency?: string) {
   const campaigns = bought.filter(c => !closedAsLost(c))
   const today = new Date(now).toISOString().slice(0,10), month = today.slice(0,7), first = month+'-01', end = calendar(month).at(-1)!
-  const drafts = await toldOutside(db,month)
+  const drafts = await toldOutside(db,month,inCurrency)
   if (!drafts) return null
   const {told,...others} = drafts, {limitMicros} = told
   const rows = campaigns.filter(c => c.spec.currency === told.currency).map((c): Dated => {

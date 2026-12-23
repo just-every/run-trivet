@@ -28,7 +28,7 @@ async function monthLines(ctx: ToolContext, {currency, startDate}: CampaignSpec,
   // An advert that starts in a later month takes from the money of that month.
   const from = Math.max(ctx.now(),startDate ? Date.parse(startDate) : 0), month = new Date(from).toISOString().slice(0,7)
   const plain = (micros: number) => (micros < 0 ? 'minus ' : '')+money(Math.abs(micros),currency)
-  const found = await monthLeft(ctx.db,await allCampaigns(ctx.db),from), left = found?.currency === currency ? found : null
+  const left = await monthLeft(ctx.db,await allCampaigns(ctx.db),from,undefined,currency)
   const known = left && left.limitMicros !== undefined
   const exact = typeof left?.leftMicros === 'number'
   const least = left && 'leftAtLeastMicros' in left && typeof left.leftAtLeastMicros === 'number' ? left.leftAtLeastMicros : null

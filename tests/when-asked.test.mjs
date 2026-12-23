@@ -47,6 +47,11 @@ test('a purchase shows the limit of the month, what is committed and what a yes 
   const over = lines(await request(ad('over',10)))
   assert.equal(over[3],'Already committed to ads bought here · USD 420.00 (420000000 micros)')
   assert.match(over[4],/^Left after a yes · minus USD 180\.00 \(180000000 micros\)/)
+  // A later draft in another currency leaves the limit in this one as it is.
+  assert.equal((await call('budgets:write','budget.save',{idempotency_key:'euros-limit',
+    proposal:{month,newSpendMicros:0,currency:'EUR',rationale:'The month.',outside:{...outside,limitMicros:usd(900)}}})).code,undefined)
+  assert.deepEqual(lines(await request(ad('over-again',10))).slice(1),over.slice(1))
+  assert.equal(lines(await request(ad('euros-again',10,{currency:'EUR'})))[1],`Limit for ${month} · EUR 900.00 (900000000 micros)`)
   // A higher cap is new money too.
   const {campaigns} = await call('campaigns:read','campaign.read',{}), bought = campaigns.find(row => row.campaign === 'third')
   const raise = await request({op:'change',id:bought.id,revision:bought.revision,set:{capMicros:usd(150)},idempotency_key:'raise'})
