@@ -71,7 +71,7 @@ async function intent(env: Bindings, args: Record<string, unknown>, ctx: ToolCon
   catch (error) { argument(error, 'set.') }
 }
 
-function classes(i: Intent): ClassAndFacts[] {
+function classes(i: Intent, today: string): ClassAndFacts[] {
   const money = (amount: number, currency: string): ClassAndFacts =>
     ({class: 'money', facts: {measure: minorUnits(amount, currency), currency, counterparty: 'known'}})
   const publicFacing: ClassAndFacts = {class: 'external', facts: {measure: 1, counterparty: 'public'}}
@@ -81,6 +81,9 @@ function classes(i: Intent): ClassAndFacts[] {
   const found: ClassAndFacts[] = []
   if (i.next.capMicros > i.row.spec.capMicros) found.push(money(i.next.capMicros - i.row.spec.capMicros, i.next.currency))
   if (i.set.name !== undefined || i.set.audience || i.set.creative) found.push(publicFacing)
+  // An ended campaign runs again with a later end date, as it would after a resume.
+  if (i.row.status === 'active' && i.row.spec.endDate && i.row.spec.endDate < today && i.set.endDate && i.set.endDate >= today)
+    found.push({class: 'live', facts: {measure: 1, service: i.network.name}})
   return found.length ? found : [{class: 'standard', facts: {measure: 1}}]
 }
 
@@ -429,7 +432,7 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
         if (args.op !== 'create') await campaign(ctx, args.id)
         return [...completed]
       }
-      try { return classes(await intent(env, args, ctx)) }
+      try { return classes(await intent(env, args, ctx), new Date(ctx.now()).toISOString().slice(0, 10)) }
       catch (error) {
         if (ctx.approvers.length && error instanceof ToolRefusal && error.code === 'revision_conflict')
           throw new ToolRefusal('approval_evidence_changed', 'The reviewed campaign changed before approval.')

@@ -238,7 +238,7 @@ For the [synthetic journey](../tests/campaign-review.test.mjs), build v0.1.17 at
 
 ## Change, pause, resume and stop
 
-- `{"op":"change","id","revision","set":{...}}` changes `name`, `dailyBudgetMicros`, `capMicros`, `endDate`, `audience` or `creative`. Send the campaign's current `revision`; a stale one gets `revision_conflict`. A higher cap is new money. Policy evaluates the increase in minor units rounded up. If the broker cap fell independently, reconcile to the lower cap first. A new audience, creative or name is classed `external`. A lower budget is `standard`. A cap below what the campaign has already spent is refused with `cap_below_spend`.
+- `{"op":"change","id","revision","set":{...}}` changes `name`, `dailyBudgetMicros`, `capMicros`, `endDate`, `audience` or `creative`. Send the campaign's current `revision`; a stale one gets `revision_conflict`. A higher cap is new money. Policy evaluates the increase in minor units rounded up. If the broker cap fell independently, reconcile to the lower cap first. A new audience, creative or name is classed `external`. A later end date that starts an ended campaign again is classed `live`, like `resume`. A lower budget is `standard`. A cap below what the campaign has already spent is refused with `cap_below_spend`.
 - An ad the network `rejected` is mended with `change`: read the reason in `network_state.review`, then send the whole new `creative` or whatever else the reason names. It keeps its cap and goes back for review. `resume` is refused while the old ad is rejected.
 - When any other network status disagrees with what was asked for, `change` and `resume` answer `campaign_unconfirmed`. Use `pause` to settle it, read the `id`, then go on.
 - `startDate` cannot be changed.
