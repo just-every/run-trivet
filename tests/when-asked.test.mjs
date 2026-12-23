@@ -156,6 +156,15 @@ test('a request ends when the last day of its ad is over, and a first day that p
 
   // A yes on the last day counts.
   assert.equal((await decide(await wait(ad('edge',20,{startDate:day(0),endDate:day(0)})))).state,'executed')
+
+  // The agent takes back what still waits. An answered request stays as it was answered.
+  await policy(false,long)
+  const back = (id,key) => apply({op:'take_back',request:id,idempotency_key:key})
+  assert.deepEqual([(await back(open.id,'back')).state,(await back(open.id,'back')).state,(await back(b.id,'back-late')).code,(await back('nobody','back-none')).code],
+    ['taken_back','taken_back','request_answered','unknown_request'])
+  const taken = await decide(open)
+  assert.deepEqual([taken.state,taken.code,bought.length],['refused','taken_back',3])
+  assert.match(await page('/agents/approvals/'+open.id),/The agent took this request back before anyone answered it/)
 })
 
 test('an extension shows the last read spend with its time, and a later read does not end the request',async t => {

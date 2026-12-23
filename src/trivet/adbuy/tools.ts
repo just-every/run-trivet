@@ -16,13 +16,14 @@ import { refusePassed } from './dates.ts'
 import { closeFrom, closing, lookFor, notClosable, noteEmpty, noteFound } from './lost.ts'
 import { stopIfAsked } from './stop.ts'
 import { needsNewYes, refuseStopped, stoppedByPerson, stoppedLine } from './stopped.ts'
+import { takeBack, takeBackSummary } from './take-back.ts'
 import { spendWindow } from './spend.ts'
 import { managedSpend, googleSpend } from './paid-spend.ts'
 import { parseResults, resultsOnly, resultsSchema, sourceResults } from './results.ts'
 import { campaignDecisions, decisionChoices, decisionEvidence, latestDecisions, savedDecision, saveDecision, type DecisionChoice } from './decisions.ts'
 import { allCampaigns, beginChange, failChange, deleteCampaign, hash, insertCampaign, listCampaigns, pendingCampaigns, loadCampaign, campaignTags, commitments, markPending, taggedCampaigns, closedAsLost, foundAgain, newer, observationIssue, flagObservation, observe, view, type Campaign, type PendingChange } from './store.ts'
 
-const ops = ['create', 'change', 'pause', 'resume', 'stop', 'close'] as const
+const ops = ['create', 'change', 'pause', 'resume', 'stop', 'close', 'take_back'] as const
 type Op = typeof ops[number]
 const id = {type: 'string', pattern: '^[a-f0-9]{64}$'}
 const date = {type: 'string', format: 'date'}
@@ -57,7 +58,7 @@ const notLost = (row: Campaign, reason: string) => new ToolRefusal('campaign_unc
 
 async function intent(env: Bindings, args: Record<string, unknown>, ctx: ToolContext): Promise<Intent> {
   permit(ctx.person)
-  const op = args.op as Op
+  const op = args.op as Exclude<Op, 'take_back'>
   const network = connected(env)
   if (op === 'create') {
     if (!args.campaign) throw new ToolRefusal('invalid_arguments', 'create needs campaign.', {field: 'campaign'})
@@ -468,16 +469,21 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
     description: 'Create a campaign at the connected ad network with budget, hard lifetime cap, audience and creative (op create; launch true requests active delivery), '
       + 'change it (op change with id, revision and set, also to mend an ad the network rejected; startDate cannot change), or pause, resume or stop it (op with id). '
       + 'op close with id closes a purchase whose answer was lost, after a day of lookups that found nothing. Its cap no longer counts, its cost stays unknown, and Trivet goes on looking. If it turns up it counts again at once. It is no stop and buys nothing. '
+      + 'op take_back with request (approval.id of your own request that still waits) closes that request before anyone answers it. '
       + 'Money in millionths. New money (create, or a higher capMicros) '
       + 'is classed money. Company policy governs every action, including standard pause, stop and close. Needs an idempotency_key. Use public HTTPS URLs only. '
       + 'Inspect the normalized ad on the approval page. After an uncertain create, keep the original key and arguments. Read by createKey alone, then by local id alone twice. Never buy again to recover a reply. docs/campaigns.md.',
     scope: 'campaigns:write', readOnly: false, classes: ['money', 'external', 'live', 'standard'], clauses,
     inputSchema: {type: 'object', additionalProperties: false, required: ['op'], properties: {
       op: {type: 'string', enum: [...ops]}, campaign: campaignSchema, launch: {type: 'boolean'},
-      id, revision: {type: 'integer', minimum: 1}, set: changeSchema,
+      id, revision: {type: 'integer', minimum: 1}, set: changeSchema, request: {type: 'string', maxLength: 64},
     }},
     outputSchema: {type: 'object'}, untrusted: true,
     async classify(args, ctx, completed) {
+      if (args.op === 'take_back') {
+        permit(ctx.person)
+        return completed ? [...completed] : [{class: 'standard', facts: {measure: 1}}]
+      }
       // A completed call only collects its receipt, even after a later Stop or revision.
       if (completed) {
         permit(ctx.person)
@@ -498,6 +504,7 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
       }
     },
     async summary(args, ctx) {
+      if (args.op === 'take_back') return takeBackSummary(ctx, args.request)
       const proposal = await intent(env, args, ctx)
       if (proposal.op === 'change' || proposal.op === 'resume') {
         const {creative} = proposal.op === 'change' ? proposal.next : proposal.row.spec
@@ -511,6 +518,7 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
     },
     async run(args, ctx) {
       permit(ctx.person)
+      if (args.op === 'take_back') return {result: await takeBack(ctx, args.request)}
       const snapshot = reviewed.get(args)
       if (!snapshot) throw new ToolRefusal('approval_evidence_changed', 'Campaign review evidence is unavailable.')
       reviewed.delete(args)
