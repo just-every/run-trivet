@@ -368,11 +368,15 @@ function decideTool(env: Bindings) {
     },
     async summary(args, ctx) {
       const {window, results, choice, reasons, revisit} = decisionInput(args), row = await campaign(ctx, args.id)
+      // Only inquiries that carry this campaign's own tags speak for it. The page counts the others and adds up none of them.
+      const own = results?.inquiries.filter(item => item.source?.trim() === row.source && item.campaign?.trim() === row.key) ?? []
+      const elsewhere = (results?.inquiries.length ?? 0) - own.length
       const outcomes = (['funded', 'refunded', 'lost', 'open', undefined] as const)
-        .map(outcome => `${results?.inquiries.filter(item => item.outcome === outcome).length} ${outcome ?? 'unknown'}`).filter(line => !line.startsWith('0 '))
+        .map(outcome => `${own.filter(item => item.outcome === outcome).length} ${outcome ?? 'unknown'}`).filter(line => !line.startsWith('0 '))
       return {target: {id: row.id, name: quote(row.spec.name)}, items: ['Decision: ' + choice, 'Window: ' + window.from + ' to ' + window.to + ' (exclusive)',
         'Inquiries supplied: ' + (results ? `${results.inquiries.length} through ${results.through}${outcomes.length ? ` (${outcomes.join(', ')})` : ''}` : 'none, results unknown'),
-        ...(results ? resultsOnly(results.inquiries).contribution : []).map(({currency, contributionMicros: micros}) =>
+        ...(elsewhere ? [`Not tagged with this campaign: ${elsewhere} of them, left out of the outcomes here`] : []),
+        ...resultsOnly(own).contribution.map(({currency, contributionMicros: micros}) =>
           'Contribution supplied: ' + (micros < 0 ? 'minus ' : '') + money(Math.abs(micros), currency)),
         'Revisit: ' + (revisit ?? 'not set'), 'Reasons: ' + quote(reasons),
         'Record only. No change at the network.']}
