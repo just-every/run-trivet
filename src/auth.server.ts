@@ -68,8 +68,16 @@ export interface Bindings {
 
 export const runtimeBindings = (env: Bindings): Bindings => env.RER_DEV_ORIGIN && env.AUTH_LOCAL === 'true' ? { ...env, AUTH_ORIGIN: env.RER_DEV_ORIGIN } : env
 export const authConfig = (env: Bindings): AuthConfig => ({ dependencies: true, origin: env.AUTH_ORIGIN, local: env.AUTH_LOCAL === 'true', OWNER_EMAIL: env.OWNER_EMAIL, SESSION_SECRET: env.SESSION_SECRET, INSTALLATION_KEY: env.INSTALLATION_KEY, INSTALLATION_KEY_PREVIOUS: env.INSTALLATION_KEY_PREVIOUS, SETUP_TOKEN: env.SETUP_TOKEN, MAIL_FROM: env.MAIL_FROM, branding: { productName: branding.name, accentColor: branding.primaryColor, signInPath: '/signin', theme: theme.href, wording: branding.wording, logoUrl: branding.logoUrl ?? undefined } })
+/** The address a limit counts. An IPv6 line holds a whole /64, so its first four groups stand for it, as one IPv4 address does. */
+function clientIp(request: Request) {
+ const ip = request.headers.get('CF-Connecting-IP') ?? ''
+ if (!ip.includes(':') || ip.includes('.')) return ip
+ const [head, tail] = ip.toLowerCase().split('::').map(part => part ? part.split(':') : [])
+ const groups = tail ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail] : head
+ return groups.slice(0, 4).map(group => group.replace(/^0+(?=.)/, '')).join(':') + '::/64'
+}
 function options(env: Bindings, waitUntil?: (work: Promise<unknown>) => void) {
- return { waitUntil, db: env.DB, config: authConfig(env), mailSender: operatorMail(env), mailProofDeployment: env, clientIp: (request: Request) => request.headers.get('CF-Connecting-IP') ?? '' }
+ return { waitUntil, db: env.DB, config: authConfig(env), mailSender: operatorMail(env), mailProofDeployment: env, clientIp }
 }
 export function business(env: Bindings) {
  return createBusinessSettings({db:env.DB,trust:env.RER_BUSINESS_TRUST,team:createOperatorAuth(options(env)).businessTeam,
@@ -83,16 +91,16 @@ const privateHeaders = { 'cache-control': 'no-store', 'referrer-policy': 'no-ref
 async function handleAuthResponse(request: Request, original: Bindings, waitUntil?: (work: Promise<unknown>) => void): Promise<Response | null> {
  const env = runtimeBindings(original), url = new URL(request.url)
  if (url.pathname.startsWith('/.well-known/rer-') || url.pathname.startsWith('/auth/dependencies/')) {
-  const linked = await createDependencies({ db: env.DB, INSTALLATION_KEY: env.INSTALLATION_KEY, INSTALLATION_KEY_PREVIOUS: env.INSTALLATION_KEY_PREVIOUS, origin: env.AUTH_ORIGIN, name: branding.name, provider: env.IDENTITY_PROVIDER, local: env.AUTH_LOCAL === 'true', auth: operatorAuth(env), claimOwner: token => createIdpOwnerClaimHandler({db:env.DB,authConfig:authConfig(env),clientIp:()=>request.headers.get('CF-Connecting-IP')??''})(new Request(env.AUTH_ORIGIN+'/auth/owner-claim',{method:'POST',headers:{Host:new URL(env.AUTH_ORIGIN).host,Origin:env.AUTH_ORIGIN,'Content-Type':'application/json'},body:JSON.stringify({token})})) }).handle(request)
+  const linked = await createDependencies({ db: env.DB, INSTALLATION_KEY: env.INSTALLATION_KEY, INSTALLATION_KEY_PREVIOUS: env.INSTALLATION_KEY_PREVIOUS, origin: env.AUTH_ORIGIN, name: branding.name, provider: env.IDENTITY_PROVIDER, local: env.AUTH_LOCAL === 'true', auth: operatorAuth(env), claimOwner: token => createIdpOwnerClaimHandler({db:env.DB,authConfig:authConfig(env),clientIp:()=>clientIp(request)})(new Request(env.AUTH_ORIGIN+'/auth/owner-claim',{method:'POST',headers:{Host:new URL(env.AUTH_ORIGIN).host,Origin:env.AUTH_ORIGIN,'Content-Type':'application/json'},body:JSON.stringify({token})})) }).handle(request)
   if (linked) return linked
  }
  if (url.pathname === '/auth/owner-claim' && env.RER_OWNER_CLAIM_PUBLIC_KEYS) {
-  return createOwnerClaimHandler({db:env.DB, authConfig:authConfig(env), clientIp:req=>req.headers.get('CF-Connecting-IP') ?? '',
+  return createOwnerClaimHandler({db:env.DB, authConfig:authConfig(env), clientIp,
    issuer:env.RER_OWNER_CLAIM_ISSUER ?? '', installationId:env.RER_OWNER_CLAIM_INSTALLATION_ID ?? '',
    appOrigin:env.RER_OWNER_CLAIM_APP_ORIGIN ?? env.AUTH_ORIGIN, expectedEmail:env.OWNER_EMAIL,
    publicKeys:JSON.parse(env.RER_OWNER_CLAIM_PUBLIC_KEYS)})(request)
  }
- if (url.pathname === '/auth/owner-claim') return createIdpOwnerClaimHandler({db:env.DB,authConfig:authConfig(env),clientIp:req=>req.headers.get('CF-Connecting-IP')??''})(request)
+ if (url.pathname === '/auth/owner-claim') return createIdpOwnerClaimHandler({db:env.DB,authConfig:authConfig(env),clientIp})(request)
  // The shared server-rendered sign-in page: plain forms that work before any script.
  if (url.pathname === '/signin') {
   const page = await createSignInHandler(operatorAuth(env), {
