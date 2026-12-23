@@ -5,12 +5,11 @@ import { unreplaced } from './revisit.ts'
 
 /** Every current comparison between two months, small enough to read a year in one answer. */
 export async function lookBack(db: D1Database, from: string, to: string) {
-  const {results} = await db.prepare(`SELECT id,recorded,snapshot FROM trivet_decisions
-    WHERE month>=? AND month<=? AND ${unreplaced} ORDER BY month,rowid LIMIT 37`).bind(from,to).all<{id: string; recorded: string; snapshot: string}>()
+  const {results} = await db.prepare(`SELECT id FROM trivet_decisions
+    WHERE month>=? AND month<=? AND ${unreplaced} ORDER BY month,rowid LIMIT 37`).bind(from,to).all<{id: string}>()
   // What the old files said about themselves holds for every month of an import, so it is told once for each.
   const imports = new Map<string,Imported>()
-  // A second comparison of the same month is a second row. Narrow the dates when complete is false.
-  const months = results.slice(0,36).map(({id,recorded,snapshot}) => {
+  const line = ({id,recorded,snapshot}: {id: string; recorded: string; snapshot: string}) => {
     const {period,history,evidence,campaigns,imported} = JSON.parse(snapshot) as Report
     if (imported) imports.set(imported.id,imported)
     const data = coverage(period.currency,history,evidence), money = data.values.get(period.currency)!
@@ -33,6 +32,15 @@ export async function lookBack(db: D1Database, from: string, to: string) {
           qualified:outcome ? c.qualified : null,won:outcome ? c.won : null,receivedMicros:outcome?.currency === period.currency ? c.net : null}
       }),
     }
-  })
+  }
+  // A second comparison of the same month is a second row. Narrow the dates when complete is false.
+  // Three years of large comparisons do not fit in memory together, so they are read four at a time.
+  const ids = results.slice(0,36).map(({id}) => id), months: ReturnType<typeof line>[] = []
+  for (let i = 0; i < ids.length; i += 4) {
+    const some = ids.slice(i,i+4)
+    const rows = await db.prepare(`SELECT id,recorded,snapshot FROM trivet_decisions WHERE id IN (${some.map(() => '?')}) ORDER BY month,rowid`)
+      .bind(...some).all<Parameters<typeof line>[0]>()
+    months.push(...rows.results.map(line))
+  }
   return {from,to,complete:results.length<37,...(months.some(month => month.campaigns.some(c => c.reportedConversions)) ? {reportedConversionsNote:credited} : {}),...(imports.size ? {imports:[...imports.values()]} : {}),months}
 }
