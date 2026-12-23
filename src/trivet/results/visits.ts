@@ -23,8 +23,8 @@ function settings(env: Bindings) {
 export const visitsMissing = (env: Bindings) => settings(env).missing
 export const visitsGoal = (env: Bindings) => settings(env).goal
 
-/** Null when the analytics tool gave no usable answer. `last` is included. */
-export async function readVisits(env: Bindings, from: string, last: string, wanted: string[]): Promise<Visits | null> {
+/** Null when the analytics tool gave no usable answer, and 'none' when it counted nobody at all. `last` is included. */
+export async function readVisits(env: Bindings, from: string, last: string, wanted: string[]): Promise<Visits | 'none' | null> {
   const {url, key, site, goal, missing} = settings(env)
   if (missing.length) return null
   let timeZone: string | null = null
@@ -46,7 +46,9 @@ export async function readVisits(env: Bindings, from: string, last: string, want
   }
   const isGoal = ['is', 'event:goal', [goal]]
   try {
-    const found = (await query('visit:utm_source', [])).flatMap(row => typeof row.value === 'string' && row.value ? [{source: row.value, count: row.count}] : [])
+    const sources = await query('visit:utm_source', [])
+    if (!sources.some(row => row.count > 0) && !(await query(null, [])).some(row => row.count > 0)) return 'none'
+    const found = sources.flatMap(row => typeof row.value === 'string' && row.value ? [{source: row.value, count: row.count}] : [])
     const others = found.filter(row => !wanted.includes(row.source)).sort((a, b) => b.count - a.count).map(row => row.source)
     const covered = [...new Set([...wanted, ...others])].slice(0, sourcesRead)
     const counted = goal !== null && (await query(null, [isGoal])).some(row => row.count > 0)

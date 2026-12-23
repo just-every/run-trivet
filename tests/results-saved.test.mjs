@@ -34,7 +34,9 @@ test('a month brought in counts once on its line and leaves when it is taken out
   const visits = {}
   const edge = async request => {
     if (new URL(request.url).hostname !== 'stats.example') return network.fetch(request)
-    const {dimensions,filters} = await request.json(), of = filters.find(filter => filter[1] === 'visit:utm_source')?.[2][0], sums = new Map()
+    const {dimensions,filters} = await request.json()
+    if (!dimensions) return Response.json({results:[{dimensions:[],metrics:[Object.values(visits).reduce((sum,count) => sum+count,0)]}]})
+    const of = filters.find(filter => filter[1] === 'visit:utm_source')?.[2][0], sums = new Map()
     for (const [tag,count] of Object.entries(visits)) {
       const [source,campaign] = JSON.parse(tag)
       if (!of || of === source) sums.set(dimensions[0] === 'visit:utm_source' ? source : campaign,(sums.get(dimensions[0] === 'visit:utm_source' ? source : campaign) ?? 0)+count)
@@ -113,8 +115,28 @@ test('a month brought in counts once on its line and leaves when it is taken out
     await undo(whole.importId,'undo-without-m2')
     const off = await save({...short,accountCsv:short.accountCsv.replace('200.00','230.00')},'off')
     assert.deepEqual(cost((await read(quarter)).of('m2')),[null,null,null])
+    // What is missing can belong to a campaign that has a row as well.
+    const priced = (await read(march)).of('Tables, made to order')
+    assert.deepEqual(cost(priced),[null,null,null])
+    assert.match(priced.says,/do not add up to the account total for 2032-03/)
     await undo(off.importId,'undo-off')
     imported = await save(files([['m1','Tables, made to order',100,200],['m2','Showroom',40,90]]),'again')
+  })
+
+  await t.test('a website that counted nobody and a time before the first order are unknown, never zero',async () => {
+    const none = await read(march)
+    assert.ok(none.lines.length && none.lines.every(line => line.visits === null && line.requests === null))
+    assert.match(none.gaps.join(),/counted no visit at all/)
+    visits[JSON.stringify(['letter','old'])] = 7
+    const early = {from:'2032-01-01',to:'2032-02-01'}, before = await read(early), line = before.of('old')
+    assert.deepEqual([line.visits,line.paidOrders,line.buyers,before.unknownSource],[7,null,null,null])
+    assert.match(line.says,/paid orders unknown/)
+    assert.match(before.gaps.join(),/first order message arrived on 2032-04-14\. .*orders are unknown/)
+    assert.equal(await paid('early',{paidAt:'2032-01-10',source:'letter',campaign:'old'}),200)
+    const after = await read(early)
+    assert.equal(after.of('old').paidOrders,1)
+    assert.match(after.gaps.join(),/only orders sent later are known, so a line can be short/)
+    delete visits[JSON.stringify(['letter','old'])]
   })
 
   await t.test('a deleted customer’s order still counts and names nobody',async () => {

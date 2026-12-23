@@ -76,13 +76,16 @@ export function resultsTool(env: Bindings, reader: (ctx: ToolContext) => Promise
       const instants = {from: startOf(from, timeZone), to: startOf(to, timeZone)}
       const [bought, arrived] = await Promise.all([allCampaigns(ctx.db), orderSums(ctx.db, window, instants)])
       const newest = bought.filter(row => row.created < instants.to).sort((a, b) => b.created.localeCompare(a.created))
-      const campaigns = newest.slice(0, campaignsRead), orders = arrived.since ? arrived : null
+      const campaigns = newest.slice(0, campaignsRead), since = arrived.since
+      // A window that was over before the first message, and of which no order was sent later, is unknown and not empty.
+      const orders = since && (since < instants.to || arrived.sums.length) ? arrived : null
       await check()
       const wanted = [...new Set([...campaigns.map(row => row.source), ...arrived.sums.flatMap(row => row.source ? [row.source] : [])])]
-      const [spend, visits] = await Promise.all([
+      const [spend, counted] = await Promise.all([
         spendWindow(adNetwork(env), campaigns, from, to, newest.length > campaigns.length),
         readVisits(env, from, later(to, -1), wanted),
       ])
+      const visits = counted === 'none' ? null : counted
       const evidence = {campaigns, from: instants.from, spend, visits, orders}, ranked = rankedLabels(evidence)
       // Saved months are read with decisions:read everywhere else, so an agent without it does not get their figures here.
       const saved = ctx.scopes.includes('decisions:read')
@@ -98,7 +101,8 @@ export function resultsTool(env: Bindings, reader: (ctx: ToolContext) => Promise
         ...(set ? [] : ['Company day: the owner sets the time zone in the Business settings or as TRIVET_TIME_ZONE.']),
       ]
       const gaps = [
-        ...(!orders ? ['No paid order has ever arrived, so orders are unknown.'] : orders.since! > instants.from && orders.since! > from ? [`No order is known from before ${orders.since!.slice(0, 10)}. Earlier ones are missing unless there were none.`] : []),
+        ...(!since ? ['No paid order has ever arrived, so orders are unknown.'] : since <= instants.from ? []
+          : [`The first order message arrived on ${since.slice(0, 10)}. Of what was paid before, only orders sent later are known, so ${orders ? 'a line can be short' : 'orders are unknown'}.`]),
         ...(orders?.heldRefunds ? [`${orders.heldRefunds} refunded ${orders.heldRefunds === 1 ? 'order has' : 'orders have'} no payment on record yet and is in no figure.`] : []),
         ...(read.unknownSource?.paidOrders ? [`${read.unknownSource.paidOrders} paid ${read.unknownSource.paidOrders === 1 ? 'order has' : 'orders have'} no known source. See unknownSource.`] : []),
         ...(spend.as_of === null && campaigns.length ? [`The ad network gave no spend (${spend.reasons.join(', ')}).`] : []),
@@ -106,7 +110,8 @@ export function resultsTool(env: Bindings, reader: (ctx: ToolContext) => Promise
         ...(final && to > final ? [`Spend from ${final} on can still change.`] : []),
         ...(read.lines.some(line => line.spentFrom === 'saved_months') ? ['Spend from saved months counts days in the time zone of the ad account.'] : []),
         ...(newest.length > campaigns.length ? [`Only the newest ${campaignsRead} campaigns are here.`] : []),
-        ...(!noVisits.length && !visits ? ['The analytics tool gave no usable answer, so visits and requests are unknown.'] : []),
+        ...(counted === 'none' ? ['The analytics tool counted no visit at all in this window. Visits and requests stay unknown, in case the website was not measured.'] : []),
+        ...(!noVisits.length && !counted ? ['The analytics tool gave no usable answer, so visits and requests are unknown.'] : []),
         ...(visits && goal && !visits.requests ? [`The goal ${JSON.stringify(goal)} was not counted once in this window. Requests stay unknown until it is seen, in case its name is wrong.`] : []),
         ...(visits?.timeZone && visits.timeZone !== timeZone ? [`Visits use the analytics site’s days (${word(visits.timeZone)}).`] : []),
         ...(timeZone !== 'UTC' && spend.as_of !== null ? ['The ad network reports spend in UTC days, so the first and last day can differ by some hours.'] : []),

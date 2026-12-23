@@ -45,9 +45,11 @@ A letter, a newsletter or an advert bought outside Trivet has a line as soon as 
 
 - The agent also has `decisions:read`, and the window runs from the first of a month to the first of a later month.
 - `utm_campaign` is exactly the campaign's ID or its name in the saved months, for one label and one ad account only.
-- Every month of the window is saved for that account, and the months hold the campaign's whole cost.
+- Every month of the window is saved for that account, and in each the campaign costs add up to the account total.
 
 Otherwise `spent` is `null` and `says` gives the reason. Of several versions of one month only the newest counts. A month that is taken out again leaves the line at once. A campaign Trivet bought keeps the ad network's figure, so a saved month never adds to it.
+
+Trivet compares `utm_campaign` only, because saved months do not say which `utm_source` an advert carried. So give a letter or newsletter a `utm_campaign` that no saved advert has as its name. Otherwise its line takes that advert's cost, and `says` names the ad account.
 
 Nobody can record here what a letter cost, so its `spent` and `oneBuyerCost` are `null`. Ask the owner what it cost and divide that by `buyers`.
 
@@ -130,10 +132,12 @@ Messages can arrive twice, late or in any order. The same order counts once. The
 | Trivet | Stripe | A shop |
 | --- | --- | --- |
 | `orderId` | the PaymentIntent ID | the order's payment ID |
-| `paidAt`, `currency`, `amountMinor` | `charge.succeeded`: `created` as an instant, `currency`, `amount_captured` | time paid, currency and total paid |
-| `source`, `campaign` | the `metadata` you set when you created the Checkout Session or subscription | the landing page values kept on the order |
+| `paidAt`, `currency`, `amountMinor` | `charge.succeeded`, or `charge.captured` when you capture later: the event's `created` as an instant, the charge's `currency` and `amount_captured`. Skip a charge with `amount_captured` 0, because nothing is paid yet. | time paid, currency and total paid |
+| `source`, `campaign` | the PaymentIntent's `metadata`. Set it as `payment_intent_data.metadata` on the Checkout Session, because Stripe does not copy the session's own. For a subscription, read the subscription's `metadata`. | the landing page values kept on the order |
 | `firstOrderId` | the customer's first PaymentIntent, for every later one | the customer's first order |
 | `refundedMinor` | `charge.refunded`: `amount_refunded`, already a total | the sum refunded so far |
+
+Stripe states ISK and UGX in hundredths although they have no smaller unit. Divide those amounts by 100.
 
 Neither posts this message by itself. A small function in between receives the provider's own webhook, checks its signature and calls `sendOrder`. Nectar posts it without one, from v0.1.44, which is not out yet. That version has **Send only paid orders and refunds** under **More**, then **Outbound webhooks**. Register `https://<your Trivet>/api/orders` there with that box ticked, and save the key that starts with `whsec_` as `TRIVET_ORDERS_KEY`.
 

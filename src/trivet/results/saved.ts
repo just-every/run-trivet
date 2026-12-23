@@ -46,13 +46,14 @@ export async function savedSpend(db: D1Database, from: string, to: string, label
     const names = new Set(rows.flatMap(row => [row.campaign, row.name]))
     const claims = labels.filter(other => other.campaign && names.has(other.campaign)).length
     const own = months.filter(row => row.account === account), missing = window.filter(month => !own.some(row => row.month === month))
-    const priced = new Set(rows.map(row => JSON.stringify([row.campaign, row.month])))
-    const absent = own.some(row => !row.whole && [...new Set(rows.map(cost => cost.campaign))].some(id => !priced.has(JSON.stringify([id, row.month]))))
+    // What a month lacks against its account total can belong to any campaign, also to one that has a row.
+    const short = own.flatMap(row => row.whole ? [] : [row.month]).sort()
     const why = accounts.size > 1 ? 'campaigns of more than one saved ad account answer to this label'
       : claims > 1 ? 'more than one label here answers to the same saved campaign'
       : !from.endsWith('-01') || !to.endsWith('-01') ? 'saved months count only when the window runs from the first of a month to the first of a month'
       : missing.length ? `the saved months lack ${missing.join(', ')}`
-      : absent || new Set(own.map(row => row.currency)).size > 1 || rows.some(row => row.cost === null) ? 'the saved months do not hold its whole cost' : null
+      : short.length ? `the saved campaign costs do not add up to the account total for ${short.join(', ')}`
+      : new Set(own.map(row => row.currency)).size > 1 || rows.some(row => row.cost === null) ? 'the saved months do not hold its whole cost' : null
     const micros = rows.reduce((sum, row) => sum + (row.cost ?? 0), 0)
     found.set(tagKey(label.source, label.campaign), why ? {why}
       : Number.isSafeInteger(micros) ? {account, currency: own[0].currency, micros} : {why: 'its saved cost is too large to state exactly'})

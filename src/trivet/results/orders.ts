@@ -129,17 +129,15 @@ export async function orderSums(db: D1Database, days: {from: string; to: string}
         count(*) AS orders,sum(o.refunded_minor=o.amount_minor) AS undone,sum(o.amount_minor) AS paid,sum(o.refunded_minor) AS refunded
       ${inWindow} GROUP BY 1,2,3,4`).bind(...window),
     db.prepare('SELECT count(*) AS orders FROM trivet_orders WHERE paid_at IS NULL AND refunded_minor>0'),
-    // Two reads, so that each takes one row from its index.
-    db.prepare('SELECT (SELECT min(received_at) FROM trivet_orders) AS received,(SELECT min(paid_at) FROM trivet_orders) AS paid'),
+    db.prepare('SELECT min(received_at) AS received FROM trivet_orders'),
     db.prepare(`SELECT o.id AS reference,o.paid_at AS paidAt,o.currency,o.amount_minor AS amount,o.refunded_minor AS refunded,o.first_order IS NOT NULL AS later
       ${inWindow} AND ${own('source')} IS NULL ORDER BY o.paid_at DESC,o.id LIMIT ${looseOrders}`).bind(...window),
   ])
-  const first = since.results[0] as {received: string | null; paid: string | null}
   return {
     sums: sums.results as unknown as OrderSum[], heldRefunds: (held.results[0] as {orders: number}).orders,
     /** The newest orders without a label, so that someone can look them up in the payment tool. */
     loose: loose.results as unknown as LooseOrder[],
-    /** First moment orders are known from, or null when none has ever arrived. */
-    since: first.received && (first.paid && first.paid < first.received ? first.paid : first.received),
+    /** When the first message arrived, or null when none ever has. Of what was paid before, only what was sent later is known. */
+    since: (since.results[0] as {received: string | null}).received,
   }
 }
