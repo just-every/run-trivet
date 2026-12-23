@@ -10,7 +10,7 @@ import { iconHead } from '../base/icon-head.ts'
 const columns = ['Campaign ID,Campaign,Cost,Clicks,Impressions,Conversions',
   'Contact ID,Deal ID,Receipt ID,Click ID,Campaign ID,Account ID,Interaction date,Qualified date,Won date,Payment date,Booked,Amount,Currency']
 
-const labels = { historyCsv:'Google Ads campaigns',evidenceCsv:'CRM and payments',accountCsv:'Account totals' }
+const labels = { historyCsv:'Ad campaigns',evidenceCsv:'CRM and payments',accountCsv:'Account totals' }
 type Problem = {message:string; source?:Source; values?:Record<string,string>}
 
 function intake(data?: Submission|Record<string,string>, source?: Source, originalId?: string) {
@@ -18,7 +18,7 @@ function intake(data?: Submission|Record<string,string>, source?: Source, origin
     `<label>${title}<input id="${key}" type="${type}" name="${key}" value="${escape(value)}" ${attrs} required></label>`
   return `<form action="/app${originalId ? '?id='+escape(originalId)+'&amp;revise' : ''}" method="post" enctype="multipart/form-data">
   <h2>Import spend</h2><fieldset><legend>Reporting period</legend><div class="fields">
-  ${field('account', 'Google Ads customer ID', data?.account)}
+  ${field('account', 'Ad account ID', data?.account)}
   ${field('month', 'Interaction month', data?.month, 'month')}
   ${field('control', 'Account spend', data && 'controlMicros' in data ? String(Number(data.controlMicros)/1e6) : data?.control, 'number', 'min="0" step="0.000001"')}
   ${field('currency', 'Currency', data?.currency ?? 'USD', 'text', 'maxlength="3"')}

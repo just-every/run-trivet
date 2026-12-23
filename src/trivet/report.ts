@@ -23,7 +23,7 @@ function imported({imported,evidence}:Report) {
 
 function sources(input:Submission,open:boolean) {
   return `<details ${open?'open':''}><summary>Source exports</summary>
-    <h3>Google Ads campaigns</h3><pre tabindex="0">${escape(input.historyCsv)}</pre>
+    <h3>Ad campaigns</h3><pre tabindex="0">${escape(input.historyCsv)}</pre>
     <h3>CRM and payments</h3><pre tabindex="0">${escape(input.evidenceCsv)}</pre></details>`
 }
 

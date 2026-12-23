@@ -182,7 +182,7 @@ export const historyImport = defineTool({
     if (typeof args.undo === 'string') {
       const months = await importMonths(ctx.db,args.undo), gone = months.filter(row => row.removable)
       const named = (rows: typeof months) => rows.length ? ': '+rows.map(row => row.month).join(', ') : ''
-      return {target:{id:args.undo,name:months.length ? 'Google Ads '+months[0].account : 'Imported months'},items:[`Remove ${gone.length} imported months${named(gone)}`,
+      return {target:{id:args.undo,name:months.length ? 'Ad account '+months[0].account : 'Imported months'},items:[`Remove ${gone.length} imported months${named(gone)}`,
         ...gone.some(row => row.earlier) ? ['The version before counts again'+named(gone.filter(row => row.earlier))] : [],
         ...gone.length < months.length ? [`Keep ${months.length-gone.length} that people have worked on${named(months.filter(row => !row.removable))}`] : []]}
     }
@@ -192,7 +192,7 @@ export const historyImport = defineTool({
       ...received.map(({currency,micros}) => usd(micros,currency)+' received')].join(', ')
     const newer = args.update === true ? [...await held(ctx.db,year)].flatMap(([month,{canUpdate,was}]) => canUpdate
       ? [`New version of ${month}. Before: ${told(was!)}. After: ${told(months.find(row => row.month === month)!.line)}. The older version stays readable.`] : []) : []
-    return {target:{name:'Google Ads '+year.account},items:[`${months.length} past months in these files: ${months.map(row => row.month).join(', ')}`,
+    return {target:{name:'Ad account '+year.account},items:[`${months.length} past months in these files: ${months.map(row => row.month).join(', ')}`,
       usd(months.reduce((sum,{line}) => sum+line.spendMicros,0),year.currency)+' of past spend','From '+quote(imported.source),
       ...(imported.notes ? ['Notes: '+quote(imported.notes)] : []),`Ads files of ${input.extracted}, sales records of ${input.asOf}, ${quote(input.timeZone)}`,
       `Qualified within ${input.windowDays} days: ${quote(input.qualification)}`,...newer,

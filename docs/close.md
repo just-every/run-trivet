@@ -4,9 +4,9 @@ Owners and administrators can choose **New comparison**. A closed interaction mo
 
 ## Import spend
 
-Enter **Google Ads customer ID**, **Interaction month**, **Account spend**, **Currency** and **Account time zone**. Use the independent account total. **Report extracted** and **Sales as of** must be after month-end. The sales cutoff must be on or after extraction and no later than today.
+Enter **Ad account ID** (the customer ID in Google Ads), **Interaction month**, **Account spend**, **Currency** and **Account time zone**. Use the independent account total. **Report extracted** and **Sales as of** must be after month-end. The sales cutoff must be on or after extraction and no later than today.
 
-Set **Attribution days** from interaction and name the **Qualification rule and version**. Choose the [Google Ads campaigns and CRM and payments files](exports.md) or open **Paste or edit CSV**. A file replaces pasted text. Select **Reconcile and save** to keep a dated comparison.
+Set **Attribution days** from interaction and name the **Qualification rule and version**. Choose the [Ad campaigns and CRM and payments files](exports.md) or open **Paste or edit CSV**. A file replaces pasted text. Select **Reconcile and save** to keep a dated comparison.
 
 ## Tie to account total
 

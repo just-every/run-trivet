@@ -75,7 +75,7 @@ function monthly(record: boolean) {
     },
     summary(args,ctx) {
       const {input,report} = analyze(args,ctx), {review,campaigns} = report
-      return {target:{name:'Google Ads '+input.account},items:[input.month, input.currency,'Historical comparison only',
+      return {target:{name:'Ad account '+input.account},items:[input.month, input.currency,'Historical comparison only',
         'Account spend: '+money(input.controlMicros,input.currency),`Ads file of ${input.extracted}, sales records of ${input.asOf}, ${quote(input.timeZone)}`,
         `Qualified within ${input.windowDays} days: ${quote(input.qualification)}`,
         ...(review ? [...review.calls.map(({campaign,choice},i) => `${choice}: ${quote(campaigns[i].name)} (campaign ${quote(campaign)})`),
