@@ -101,7 +101,12 @@ export function httpNetwork(base: URL, token: string): AdNetwork {
   const one = async (method: string, path: string, body?: unknown, purpose?: 'inspection') => {
     const answer = await call(method, path, body)
     if (!answer) throw new NetworkFailure('refused', 'The ad network has no such campaign.', { code: 'not_found' })
-    return purpose === 'inspection' ? inspection(answer.campaign, base, token) : campaign(answer.campaign)
+    if (purpose === 'inspection') return inspection(answer.campaign, base, token)
+    // The write may have happened, so keep the answer and drop only what repeats the connection.
+    const found = campaign(answer.campaign)
+    const repeats = (text: string) => text.includes(token) || (!!base.search && text.includes(base.search))
+    if (repeats(found.id) || repeats(found.version)) malformed()
+    return found.review !== null && repeats(found.review) ? { ...found, review: 'Withheld: the note repeated a connection detail.' } : found
   }
   return {
     name: 'http', source: base.hostname, missing: [],

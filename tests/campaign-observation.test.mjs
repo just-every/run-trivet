@@ -127,14 +127,15 @@ test('lost replies settle once, with current observations separate from outstand
 })
 
 test('failed and contested GETs withhold configuration, Stop and changed authority hold',async t=>{
-  let reply, revoke = false
+  let reply, echo, revoke = false
   const {call,policy} = await campaignWorker(t,async req=>{
     if (req.method === 'GET') {
       if (revoke) await policy(false,undefined,{agents:['planner'],consents:[]})
       if (reply) return reply
     }
-    const response = await network.fetch(req)
-    return new Response(await response.text(),{status:response.status})
+    const response = await network.fetch(req), body = await response.json()
+    if (echo) body.campaign.review = echo = 'withheld '+req.headers.get('authorization')
+    return Response.json(body,{status:response.status})
   },undefined,true)
   const apply = args=>call('campaigns:write','campaign.apply',args)
   const {id,networkId} = (await apply(create('bad'))).campaign
@@ -159,6 +160,9 @@ test('failed and contested GETs withhold configuration, Stop and changed authori
     {dailyBudgetMicros:0},{dailyBudgetMicros:original.capMicros+1},
   ]) await failed(Response.json({campaign:{...original,version:'9',...fields}}),'network_unavailable')
   await failed(Response.json({error:{message:'withheld'}},{status:403}),'network_refused')
+  reply = Response.json({error:{message:'withheld'}},{status:403})
+  const spend = await call('campaigns:read','campaign.read',{from:'2027-03-01',to:'2027-03-02'})
+  assert.deepEqual([spend.status,spend.reasons,spend.detail],['read_failed',['network_refused'],'The broker refused the spend read.'])
   await failed(Response.json({},{status:503}),'network_unavailable')
   await failed(Response.json({campaign:{...original,version:'0'}}),'stale_version')
   await failed(Response.json({campaign:{...original,creative:{...original.creative,body:'withheld'}}}),'version_conflict')
@@ -170,6 +174,13 @@ test('failed and contested GETs withhold configuration, Stop and changed authori
   await failed(Response.json({campaign:{...original,version:'4'}}),'stop_conflict',stopped.campaign.network_state)
   reply = null
   assert.equal((await apply({op:'resume',id,idempotency_key:'resume'})).code,'campaign_stopped')
+  // A purchase whose answer repeats the connection's own token stands. The token goes no further.
+  echo = 'on'
+  const bought = await apply(create('echo'))
+  const [,token] = /^withheld Bearer (\S+)$/.exec(echo)
+  echo = undefined
+  assert.equal(bought.state,'applied')
+  assert.ok(!JSON.stringify(bought).includes(token))
   network.revise(networkId,{creative:{...original.creative,body:'withheld'}})
   revoke = true
   const denied = await read()

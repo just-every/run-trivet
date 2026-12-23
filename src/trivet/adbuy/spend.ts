@@ -27,7 +27,8 @@ export async function spendWindow(network: AdNetwork, campaigns: Campaign[], fro
   let report
   try { report = placed.length ? await network.spend(placed.map(c => c.networkId!), from, to) : null }
   catch (error) {
-    if (error instanceof NetworkFailure) return empty('read_failed', [error.kind === 'refused' ? 'network_refused' : 'network_unavailable'], { detail: error.message })
+    if (error instanceof NetworkFailure) return empty('read_failed', [error.kind === 'refused' ? 'network_refused' : 'network_unavailable'],
+      { detail: error.kind === 'refused' ? 'The broker refused the spend read.' : error.message })
     throw error
   }
   if (!report) return empty('no_source', ['campaign_unconfirmed'], { coverage: { unconfirmed } })
