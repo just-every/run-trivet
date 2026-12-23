@@ -14,8 +14,8 @@ import { monthLeft } from './budget/month-left.ts'
 import { campaignsView } from './adbuy/page.ts'
 import { campaignDecisions } from './adbuy/decisions.ts'
 import { closeByPerson } from './adbuy/lost.ts'
-import { allowAgain, personStops, stopByPerson } from './adbuy/stop.ts'
-import { stopView } from './adbuy/stop-page.ts'
+import { allowAgain, canTell, personStops, stopByPerson } from './adbuy/stop.ts'
+import { runningLine, stopView } from './adbuy/stop-page.ts'
 import { allCampaigns, campaignTags, commitments, foundAgain, listCampaigns, loadCampaign } from './adbuy/store.ts'
 
 const headers = {
@@ -27,7 +27,9 @@ const headers = {
 
 export async function workspace(request: Request, env: Bindings, actor: {id:string;name:string}, name: string, owner: boolean, waitUntil: (work: Promise<unknown>) => void = () => {}) {
   const params = new URL(request.url).searchParams
-  const html = (body: string, status = 200) => new Response(body,{ status, headers:{...headers,'content-type':'text/html; charset=utf-8'} })
+  // The page Trivet opens with says first which ads can run, and leads to their stop.
+  const running = [...params].length || request.method !== 'GET' ? '' : runningLine(await allCampaigns(env.DB),await personStops(env.DB))
+  const html = (body: string, status = 200) => new Response(running ? body.replace('<main>',() => '<main>'+running) : body,{ status, headers:{...headers,'content-type':'text/html; charset=utf-8'} })
   if (params.has('stop')) {
     if (!['GET','POST'].includes(request.method)) return new Response(null,{status:405,headers})
     if (request.method === 'POST' && request.headers.get('origin') !== env.AUTH_ORIGIN) return new Response('Forbidden',{status:403,headers})
@@ -39,7 +41,7 @@ export async function workspace(request: Request, env: Bindings, actor: {id:stri
       return new Response(null,{status:303,headers:{...headers,location:'/app?stop='+row.id}})
     }
     const [stop] = await personStops(env.DB,[row.id]), now = Date.now()
-    const page = html(workspacePage(name,stopView(row,stop,now),'campaigns',(await recent(env.DB)).length > 0))
+    const page = html(workspacePage(name,stopView(row,stop,now,canTell(env)),'campaigns',(await recent(env.DB)).length > 0))
     // The first try is still running behind the press.
     if (stop && !stop.last && !stop.confirmed && now-Date.parse(stop.at) < 9e4) page.headers.set('refresh','5')
     return page

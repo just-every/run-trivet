@@ -1,18 +1,19 @@
 import { operatorAuth, type Bindings } from '../../auth.server'
 import { escape } from '../close/format.ts'
 import { endedLately, endPassed, startPassed } from './dates.ts'
-import { confirmedStop } from './stop.ts'
-import { allCampaigns, closedAsLost, pastEnd } from './store.ts'
+import { personStops } from './stop.ts'
+import { canRun } from './stop-page.ts'
+import { allCampaigns } from './store.ts'
 
 // What the pages of the agent door say about ads. Those pages come from Base, so the lines are put into the finished page.
 
 /** Under the button that pauses agents: the ads that go on all the same, each with its own stop. */
 async function runningAds(env: Bindings) {
-  const open = (await allCampaigns(env.DB)).filter(row => !confirmedStop(row) && !closedAsLost(row) && !(pastEnd(row) && !row.pending))
+  const open = canRun(await allCampaigns(env.DB)), shown = open.slice(0,5)
   if (!open.length) return ''
-  const shown = open.slice(-5).reverse()
+  const asked = new Set((await personStops(env.DB,shown.map(row => row.id))).map(stop => stop.campaign))
   return `<section aria-label="Ads"><h2>Ads that can run</h2><p>Pausing agents does not stop an ad. You stop it here yourself.</p><ul class="stack">${
-    shown.map(row => `<li><a class="row-title" href="/app?stop=${escape(row.id)}">Stop ${escape(row.spec.name)}</a></li>`).join('')}</ul>${
+    shown.map(row => `<li><a class="row-title" href="/app?stop=${escape(row.id)}">${asked.has(row.id) ? `${escape(row.spec.name)}: stop asked for, not confirmed yet` : `Stop ${escape(row.spec.name)}`}</a></li>`).join('')}</ul>${
     open.length > shown.length ? `<p><a href="/app?campaigns">All ${open.length} ads</a></p>` : ''}</section>`
 }
 

@@ -37,6 +37,7 @@ test('an owner stops an ad, and Trivet says stopped only when the network does',
   network.deliver(a.networkId,day(0),{spendMicros:usd(12)})
   await read({id:a.id})
   await policy(true)
+  assert.match(await page('/app'),/2 ads can run and cost money now\. See or stop them/)
   assert.match(await page('/app?campaigns'),/Stop this ad/)
   assert.match(await page('/agents'),/Pausing agents does not stop an ad.*Stop first/)
   assert.match(await page('/app?stop='+a.id),/Stop this ad\? .*first .*\$12\.00 by the last read, \d{4}-.*Up to \$88\.00 more/)
@@ -71,6 +72,8 @@ test('an owner stops an ad, and Trivet says stopped only when the network does',
   stop = 'before'
   await press(c.id)
   assert.match(await page('/app?stop='+c.id),/This ad may still be running .*To be sure now: Open the ad account at broker\.invalid, find .*third.* and stop it there/)
+  assert.match(await page('/app'),/third may still be running\. A stop was asked for, and the network has not confirmed it\. See what to do now/)
+  assert.match(await page('/agents'),/third: stop asked for, not confirmed yet/)
   assert.doesNotMatch(await page('/app?campaigns='+c.id),/third Stopped/)
   const sent = stops.filter(([id]) => id === c.networkId)
   assert.deepEqual([sent.length,new Set(sent.map(([,request]) => request)).size],[2,1])
@@ -118,7 +121,7 @@ test('an owner stops an ad, and Trivet says stopped only when the network does',
   await policy(false,held)
   const waiting = await apply(create('sixth-again',{name:'sixth'}))
   const path = '/agents/api/approvals/'+waiting.approval.id, {approval:{revision,summary_sha256,summary}} = await (await owner(path)).json()
-  assert.match(summary.items.join('\n'),/The owner stopped this ad on/)
+  assert.match(summary.items.join('\n'),/The owner stopped the ad "sixth" on .* This request would buy a new copy of it\. A yes from the owner buys the copy/)
   assert.equal((await (await owner(path+'/approve',{method:'POST',body:JSON.stringify({revision,summary_sha256})})).json()).approval.state,'executed')
 
   // Only an owner or admin, from Trivet's own page. A link in a mail keeps its ad through the sign-in.
