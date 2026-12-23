@@ -32,7 +32,7 @@ test('private person pages and MCP distinguish two ads through the last characte
   assert.doesNotMatch(items(b),/\u202e/)
   for (const part of ['Spring & summer','Spring <sale>',tagged,campaign.creative.imageUrl,'USD 25.000001 (25000001 micros)',
     'USD 1.000001 (1000001 micros)','2027-03-01','2027-04-30','["US", "CA"]','["en", "fr"]','["red, blue", "green"]',
-    '["gardening"]','23','55','Requested delivery · active']) assert.ok(items(b).includes(part),part)
+    '["gardening"]','23','55','After a yes · the campaign is bought and its ads run once the network accepts them']) assert.ok(items(b).includes(part),part)
   const page = '/agents/approvals/'+b.id
   for (const path of ['/agents',page]) {
     const response = await owner(path)
@@ -67,7 +67,7 @@ test('private person pages and MCP distinguish two ads through the last characte
   assert.match(waiting.ask.title,/Buy, change, pause or stop a paid campaign/)
   assert.match(waiting.ask.subject,/Create campaign "Spring & summer"/)
   const shown = [waiting.ask.text,...waiting.ask.lines].join('\n')
-  for (const part of ['Spring <sale>','xxxxB"',tagged,'USD 25.000001 (25000001 micros)','Requested delivery · active']) assert.ok(shown.includes(part),part)
+  for (const part of ['Spring <sale>','xxxxB"',tagged,'USD 25.000001 (25000001 micros)','its ads run once the network accepts them']) assert.ok(shown.includes(part),part)
   assert.equal((await today(notedB.arguments,{owner:'another'})).status,404)
   assert.equal((await decide(a,'reject')).state,'rejected')
   assert.equal((await today(notedA.arguments)).state,'rejected')
@@ -174,7 +174,7 @@ test('changes compare intent, refuse stale decisions and drift, and keep the com
   assert.deepEqual(change.classes.map(c=>[c.class,c.facts.measure]),[['money',1],['external',1]])
   for (const part of [networkId,'Campaign revision 1','Spring & summer','Autumn','Body (current) · "Find a garden centre."',
     'Body (proposed) · "Last chance!"','Image URL (proposed) · none','Maximum age (proposed) · not set','Languages (proposed) · not set',
-    'Requested delivery · paused (unchanged)','Exact cap increase · USD 0.000001 (1 micro)','USD 25.000001','USD 25.000002',
+    'After a yes · the campaign stays paused','Changes · audience, lifetime cap, ad words, image and address, daily budget, end date, name','Exact cap increase · USD 0.000001 (1 micro)','USD 25.000001','USD 25.000002',
     'USD 1.000001','USD 2.00','2027-04-30','2027-05-31','["AU"]','["red", "blue"]',tagged,
     'https://example.invalid/autumn?utm_source=broker.invalid&utm_medium=paid&utm_campaign=spring'])
     assert.ok(items(change).includes(part),part)
@@ -328,7 +328,7 @@ test('review follows execution, while invalid addresses and a broker refusal giv
   checkAmounts(dashboard)
   assert.match(dashboard,/Ran, for you to review/)
   assert.ok(items(reviews[0]).includes(campaign.creative.body))
-  assert.match(items(reviews[0]),/Requested delivery · paused/)
+  assert.match(items(reviews[0]),/After a yes · the campaign is bought paused, so no ads run yet/)
   assert.deepEqual((await (await owner('/agents/api/approvals')).json()).approvals,[])
 })
 
@@ -445,8 +445,8 @@ test('live approval binds the paused ad, checks the broker cap and cannot undo S
   const proposal = await request(resume)
   assert.deepEqual(proposal.classes.map(c=>c.class),['live'])
   assert.equal(proposal.summary.amount,undefined)
-  assert.match(items(proposal),/Current delivery intent · paused/)
-  assert.match(items(proposal),/Requested delivery · active/)
+  assert.match(items(proposal),/Now · paused/)
+  assert.match(items(proposal),/After a yes · its ads run again/)
   assert.ok(items(proposal).includes(campaign.creative.body))
   assert.equal(writes.length,1)
   assert.equal((await decide(proposal)).state,'executed')
