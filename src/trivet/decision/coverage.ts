@@ -1,4 +1,4 @@
-import type { Evidence, History, Outcomes } from '../model.ts'
+import type { Evidence, History, Outcomes, Report } from '../model.ts'
 
 interface Value {
   booked: bigint
@@ -59,6 +59,12 @@ export function coverage(currency: string, history: History, evidence: Evidence)
   const completeBooked = completeValueCoverage && !evidence.exceptions?.some(item => item.kind==='booked')
   const completeCash = completeValueCoverage && !evidence.exceptions?.some(item => item.kind==='net')
   return { attributed, values, withoutSpend, completeBooked, completeCash, matchedQualified, unresolvedQualified }
+}
+
+/** Campaigns that no sales record names. The report's zeros for them are defaults for its totals, not observations. */
+export function unlinked({ campaigns, evidence }: Pick<Report, 'campaigns' | 'evidence'>): string[] {
+  const linked = new Set(evidence.attributed.map(({ campaign }) => campaign))
+  return campaigns.map(({ campaign }) => campaign).filter(campaign => !linked.has(campaign))
 }
 
 export function share(matched: bigint, unresolved: bigint): number | null {

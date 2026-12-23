@@ -40,10 +40,11 @@ export function comparison({report,id}:Decision) {
     ${labels.map(label=>`<th>${label}</th>`).join('')}</tr></thead><tbody>
     ${campaigns.map((c,i)=>{
       const bucket = data.attributed.get(c.campaign)
-      const native = !bucket || bucket.currency===p.currency
-      const cells = [c.cost===null?'—':money(c.cost),c.conversions??'—',c.qualified,
-        c.costPerQualified==null?'—':unitCost.format(c.costPerQualified/1e6),c.won,native?money(c.booked):'—',
-        native?money(c.net):'—',c.returnOnSpend==null?'—':c.returnOnSpend.toFixed(2)+'×']
+      // No sales record names this campaign. That is not a count of zero.
+      const native = bucket?.currency===p.currency
+      const cells = [c.cost===null?'—':money(c.cost),c.conversions??'—',bucket?c.qualified:'—',
+        c.costPerQualified==null?'—':unitCost.format(c.costPerQualified/1e6),bucket?c.won:'—',native?money(c.booked):'—',
+        native?money(c.net):'—',!bucket||c.returnOnSpend==null?'—':c.returnOnSpend.toFixed(2)+'×']
       return `<tr><th scope="row"><a href="/app?id=${id}&amp;step=4#c${i}">${escape(c.name||c.campaign)}</a></th>${cells.map((v,n)=>
         `<td data-label="${labels[n]}">${v}</td>`).join('')}</tr>`
     }).join('')}</tbody></table></div>

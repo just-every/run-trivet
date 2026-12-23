@@ -19,6 +19,7 @@ import { choices } from './model.ts'
 import { historyImport, historyPreview } from './history/tools.ts'
 import { historyExport } from './history/take-out.ts'
 import { personTools } from './people.ts'
+import { unlinked } from './decision/coverage.ts'
 import { lookBack } from './decision/look-back.ts'
 import { keepOrigin } from './revisions.ts'
 import { applyReview, type ReviewInput } from './decision/review.ts'
@@ -85,7 +86,7 @@ function monthly(record: boolean) {
     },
     async run(args,ctx) {
       const {input,report:compared} = analyze(args,ctx)
-      if (!record) return {result:{report:compared}}
+      if (!record) return {result:{report:compared,unlinked:unlinked(compared)}}
       if (!ctx.idempotencyKey) throw new ToolRefusal('idempotency_key_required','Recording a monthly decision needs an idempotency_key.')
       const id = await agentDecisionId(ctx.person.id,ctx.agent.id,ctx.idempotencyKey)
       const supersedes = predecessor(args)
@@ -231,7 +232,7 @@ export function agentDoor(env: Bindings, extra: ToolDefinition[] = [], request?:
       async read(uri,ctx) {
         permit(ctx.person)
         const found = await load(db,uri.split('/').at(-1)!)
-        return found ? {json:found.decision,untrusted:true} : null
+        return found ? {json:{...found.decision,unlinked:unlinked(found.decision.report)},untrusted:true} : null
       },
     }],
     prompts:[{name:'weekly_review',description:'Review late sales and unmatched spend',clauses,messages:() => [
