@@ -38,6 +38,7 @@ async function monthLines(ctx: ToolContext, {currency, startDate}: CampaignSpec,
     `Already spent or promised outside Trivet · ${left ? `${plain(left.spentMicros)} spent and ${plain(left.promisedMicros)} promised, as told through ${left.through}` : 'not recorded'}`,
     ...(left ? [`Already committed to ads bought here · ${left.committedHereMicros === null
       ? 'not known by month, because some began before it' : plain(left.committedHereMicros)}`] : []),
+    ...(left?.closedAsLost ? [`Not counted · ${left.closedAsLost.length} ${left.closedAsLost.length === 1 ? 'purchase' : 'purchases'} closed as lost. The cap counts again if one turns up.`] : []),
     `Left after a yes · ${known && before !== null ? `${exact ? '' : 'at least '}${plain(before-newMicros)}, counting all of the new ${plain(newMicros)}. Other requests that wait are not counted.`
       : 'not known without a recorded limit'}`,
   ]

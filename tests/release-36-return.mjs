@@ -19,7 +19,7 @@ test('0.1.36 people, access and requests survive the update, the way back and th
   const server = process.env.TRIVET_PARENT_36
   assert.ok(server,'Set TRIVET_PARENT_36 to the built dist/server of 0.1.36')
   const migrations = spec.migrations.slice(0,32), added = spec.migrations.slice(32)
-  assert.deepEqual([migrations.at(-1).name,added.map(m => m.name)],['0032_agent_standing_approvals.sql',['0033_orders.sql','0034_business_open.sql']])
+  assert.deepEqual([migrations.at(-1).name,added.map(m => m.name)],['0032_agent_standing_approvals.sql',['0033_orders.sql','0034_business_open.sql','0035_lost_purchases.sql']])
   let bought = 0
   const {call,policy,owner,database,restart,claimed,operator,send,origin} = await campaignWorker(t,async request => {
     if (request.method === 'POST' && new URL(request.url).pathname === '/campaigns') bought++
@@ -122,8 +122,9 @@ test('0.1.36 people, access and requests survive the update, the way back and th
   assert.equal((await owner('/agents/keys')).status,404)
   for (const {token} of [look,work]) assert.equal((await mcp(token,'campaign.read',{})).status,401)
   await openly(active)
-  assert.deepEqual(await answers(waiting),yes)
-  assert.equal(bought,3)
+  // The page of a purchase says more in this version, so there it closes and nothing is bought. The others run.
+  assert.deepEqual(await answers(waiting),{...yes,buy:'refused'})
+  assert.equal(bought,2)
   await policy(false,autonomousPolicy())
   // It deletes a customer, also one whom an answer it keeps for the agent names.
   const ann = {person:['Ann Leeward']}
@@ -140,7 +141,7 @@ test('0.1.36 people, access and requests survive the update, the way back and th
   assert.deepEqual(await answers(untouched),yes)
   assert.equal(await decide(owner,asked.approval.id),'executed')
   assert.equal((await mcp(work.token,'campaign.apply',request)).result.state,'applied')
-  assert.equal(bought,6)
+  assert.equal(bought,5)
   await policy(false,autonomousPolicy())
   const bo = {person:['Bo Winder']}
   assert.equal((await ok('decisions:write','person.delete',{...bo,idempotency_key:'forget-bo'})).left.none,true)

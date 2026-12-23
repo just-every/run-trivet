@@ -12,13 +12,14 @@ import { adNetwork } from './providers.ts'
 import { audienceSchema, creativeSchema, campaignSchema, changeSchema, changed, FieldError, minorUnits, newCampaign, publicUrl } from './spec.ts'
 import { pendingReduction, quote, restarts, statuses, summary, money, type Intent } from './review.ts'
 import { figures } from './asked.ts'
+import { closeFrom, closing, lookFor, notClosable, noteEmpty, noteFound } from './lost.ts'
 import { spendWindow } from './spend.ts'
 import { managedSpend, googleSpend } from './paid-spend.ts'
 import { parseResults, resultsOnly, resultsSchema, sourceResults } from './results.ts'
 import { campaignDecisions, decisionChoices, decisionEvidence, latestDecisions, savedDecision, saveDecision, type DecisionChoice } from './decisions.ts'
-import { allCampaigns, beginChange, failChange, deleteCampaign, hash, insertCampaign, listCampaigns, pendingCampaigns, loadCampaign, campaignTags, commitments, markPending, taggedCampaigns, newer, observationIssue, flagObservation, observe, view, type Campaign, type PendingChange } from './store.ts'
+import { allCampaigns, beginChange, failChange, deleteCampaign, hash, insertCampaign, listCampaigns, pendingCampaigns, loadCampaign, campaignTags, commitments, markPending, taggedCampaigns, closedAsLost, foundAgain, newer, observationIssue, flagObservation, observe, view, type Campaign, type PendingChange } from './store.ts'
 
-const ops = ['create', 'change', 'pause', 'resume', 'stop'] as const
+const ops = ['create', 'change', 'pause', 'resume', 'stop', 'close'] as const
 type Op = typeof ops[number]
 const id = {type: 'string', pattern: '^[a-f0-9]{64}$'}
 const date = {type: 'string', format: 'date'}
@@ -48,6 +49,9 @@ const mendRejected = 'The network rejected this ad and does not run it. network_
   + 'set.creative (the whole creative) or whatever else the reason names, then read the id until network_state.status leaves in_review. If it still says rejected right after the change, use op pause and then op resume to send the changed ad again. The cap stays as it is. Use op stop to give it up.'
 const checkRevision = 'Call trivet.campaign.read with id alone. Reconcile earlier changes before proposing a new one at the current revision.'
 
+const notLost = (row: Campaign, reason: string) => new ToolRefusal('campaign_unconfirmed', reason, {...(!row.networkId && closeFrom(row) ? {close_from: closeFrom(row)} : {}),
+  next: 'Read the id with trivet.campaign.read. Until the purchase is closed or found, its cap counts in full. Do not repeat the purchase.'})
+
 async function intent(env: Bindings, args: Record<string, unknown>, ctx: ToolContext): Promise<Intent> {
   permit(ctx.person)
   const op = args.op as Op
@@ -60,6 +64,11 @@ async function intent(env: Bindings, args: Record<string, unknown>, ctx: ToolCon
   const row = await campaign(ctx, args.id)
   if (row.network !== network.name || row.source !== network.source)
     throw new ToolRefusal('network_mismatch','This campaign belongs to a different network connection.')
+  if (op === 'close') {
+    const reason = closedAsLost(row) ? null : notClosable(row, new Date(ctx.now()).toISOString())
+    if (reason) throw notLost(row, reason)
+    return {op, network, row}
+  }
   if (row.pending === 'stop' && op !== 'stop') throw new ToolRefusal('campaign_unconfirmed','Read the pending Stop back before another action.')
   if (row.status === 'stopped' && op !== 'stop') throw new ToolRefusal('campaign_stopped', 'This campaign is permanently stopped.', {next: 'Leave Stop in place. Check any earlier request separately.'})
   if (op !== 'change') return {op, network, row}
@@ -180,6 +189,17 @@ async function apply(i: Intent, ctx: ToolContext, admitted: string, live: boolea
     return write(ctx, admitted, {id: requestId, observed: null, networkId: null}, 'create', () => i.network.create(requestId, i.spec, i.launch ? 'active' : 'paused'), {})
   }
   const {row, network} = i
+  if (i.op === 'close') {
+    const at = new Date(ctx.now()).toISOString(), answer = async () => view((await loadCampaign(ctx.db, row.id))!)
+    if (closedAsLost(row)) return {state: 'closed', providerWrites: 0, campaign: view(row)}
+    if (await lookFor(ctx.db, network, row, at).catch(error => { throw unavailable(error) })) return {state: 'found', providerWrites: 0, campaign: await answer(),
+      next: 'The network knows this purchase, so it was not closed and its cap counts as before. Read the id.'}
+    const {meta} = await prepareBearerWrite(ctx, closing.sql, ...closing.values(row, {id: ctx.person.id, label: ctx.actor.label}, at)).run()
+    const latest = (await loadCampaign(ctx.db, row.id))!
+    if (!meta.changes && !closedAsLost(latest)) throw notLost(latest, notClosable(latest, at) ?? 'The purchase was not closed. Check current access.')
+    return {state: 'closed', providerWrites: 0, campaign: view(latest),
+      next: 'Its cap no longer counts and its cost stays unknown. Trivet goes on looking every hour. If campaign.foundAgain appears on a later read, tell the owner at once.'}
+  }
   if (!row.networkId) throw new ToolRefusal('campaign_unconfirmed', 'The network has not confirmed this campaign yet.',
     {next: 'Read the campaign with trivet.campaign.read {id} to reconcile it first.'})
   if (i.op === 'change' || i.op === 'resume') {
@@ -296,8 +316,15 @@ async function reconcile(network: AdNetwork, row: Campaign, ctx: ToolContext, ad
     return failed('network_mismatch','This campaign belongs to a different network connection.')
   try {
     const found = row.networkId ? await network.read(row.networkId, 'inspection') : await network.find(row.id)
-    if (!found) return failed('campaign_unconfirmed','No match yet. Keep the original create key and check with the broker. Do not repeat the purchase.')
+    if (!found) {
+      await noteEmpty(ctx.db, row.id, new Date(ctx.now()).toISOString())
+      const latest = await campaign(ctx, row.id)
+      return {...failed('campaign_unconfirmed',closedAsLost(latest) ? 'No match. This purchase was closed as lost, so its cap is not counted. Trivet goes on looking. Do not repeat the purchase to replace it unless the owner decides so.'
+        : 'No match yet. Keep the original create key and check with the broker. Do not repeat the purchase.',latest),
+        ...(latest.search && !latest.search.found ? {lookups: {foundNothingSince: latest.search.first, last: latest.search.last, count: latest.search.lookups, closeFrom: closeFrom(latest)}} : {})}
+    }
     if (await campaignAuthority(ctx) !== admitted) throw new ToolRefusal('authority_changed','Authority changed during the campaign read.')
+    if (!row.networkId) await noteFound(ctx.db, row.id, new Date(ctx.now()).toISOString())
     const latest = await campaign(ctx, row.id)
     if (latest.revision !== row.revision || latest.pending !== row.pending)
       return failed('campaign_changed','The campaign moved during readback. Read it again.',latest)
@@ -430,8 +457,10 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
   const apply_ = defineTool({
     name: 'trivet.campaign.apply', title: 'Buy, change, pause or stop a paid campaign',
     description: 'Create a campaign at the connected ad network with budget, hard lifetime cap, audience and creative (op create; launch true requests active delivery), '
-      + 'change it (op change with id, revision and set, also to mend an ad the network rejected; startDate cannot change), or pause, resume or stop it (op with id). Money in millionths. New money (create, or a higher capMicros) '
-      + 'is classed money. Company policy governs every action, including standard pause and stop. Needs an idempotency_key. Use public HTTPS URLs only. '
+      + 'change it (op change with id, revision and set, also to mend an ad the network rejected; startDate cannot change), or pause, resume or stop it (op with id). '
+      + 'op close with id closes a purchase whose answer was lost, after a day of lookups that found nothing. Its cap no longer counts, its cost stays unknown, and Trivet goes on looking. If it turns up it counts again at once. It is no stop and buys nothing. '
+      + 'Money in millionths. New money (create, or a higher capMicros) '
+      + 'is classed money. Company policy governs every action, including standard pause, stop and close. Needs an idempotency_key. Use public HTTPS URLs only. '
       + 'Inspect the normalized ad on the approval page. After an uncertain create, keep the original key and arguments. Read by createKey alone, then by local id alone twice. Never buy again to recover a reply. docs/campaigns.md.',
     scope: 'campaigns:write', readOnly: false, classes: ['money', 'external', 'live', 'standard'], clauses,
     inputSchema: {type: 'object', additionalProperties: false, required: ['op'], properties: {
@@ -486,7 +515,8 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
       + 'The list also names source, the utm_source every ad bought here will carry, so a page or payment link can be labelled before the first purchase. '
       + 'Start with cursor "pending" and optional pageSize only for retained unresolved writes. Follow nextCursor until null. Check pending and hasPendingChange together. No broker call or proof of delivery, settlement, available funds or safe retry. Read each id separately to reconcile. '
       + 'id alone also returns decisions saved with trivet.campaign.decide, newest first. The list adds the latest decision and revisit date per campaign. '
-      + 'It also adds commitments per currency: committedMicros is the most the campaigns bought here can cost in total, open caps plus what ended campaigns had spent when last read. A late charge can still add to it, and other ads in the account are not counted. Check it against the company budget before raising a cap. '
+      + 'It also adds commitments per currency: committedMicros is the most the campaigns bought here can cost in total, open caps plus what ended campaigns had spent when last read. A late charge can still add to it, and other ads in the account are not counted. Check it against the company budget before raising a cap. closedAsLost names purchases closed as lost, whose caps are not counted. '
+      + 'foundAgain lists closed purchases that turned up: they can run and cost money, so tell the owner first of all. '
       + 'outsideTrivet is what the latest budget draft for this month says was spent or promised elsewhere, as told, not measured. null means nobody recorded it. Its leftMicros takes that and committedHereMicros from the limit for the month: what campaigns bought here were charged this month plus what their caps still allow. Name through whenever you name leftMicros: spending elsewhere after that day is not in it. here.finalThrough is the first day that is not final. If the network cannot be read, leftAtLeastMicros is the lowest that can be left: negative means at most that much over. '
       + 'Its outlook carries the recent daily pace of the campaigns running now to the end of the month. says tells through which day the money lasts and how much the month ends over or under, basedOn the days it rests on. It is an estimate and stops nothing. Promise new money from leftMicros only: what the outlook leaves over can still be spent under the caps. null in either is unknown, except that lastsThrough null in an estimate with a limit means the money covers no day. '
       + 'The Google currentMonth read returns the same for the whole account as monthBudget. If the draft names other money, it answers twice, because only you know whether that money went through this account. notCounted lists other drafts whose money is left out. '
@@ -585,7 +615,10 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
       }
       const bought = await allCampaigns(ctx.db)
       await checkDispatch()
-      return checked({campaigns: campaigns.map(row => view(row)), decisions: await latestDecisions(ctx.db,campaigns.map(row => row.id)),
+      // For a month after it turned up, so that whoever reads next tells the owner.
+      const month = new Date(ctx.now() - 30 * 864e5).toISOString()
+      const turnedUp = bought.flatMap(row => { const again = foundAgain(row); return again && again.foundAt > month ? [{id: row.id, name: row.spec.name, ...again}] : [] })
+      return checked({...(turnedUp.length ? {foundAgain: turnedUp} : {}), campaigns: campaigns.map(row => view(row)), decisions: await latestDecisions(ctx.db,campaigns.map(row => row.id)),
         commitments: commitments(bought), outsideTrivet: await monthLeft(ctx.db,bought,ctx.now(),network), nextCursor, network: network.name, connected: !network.missing.length,
         ...(network.missing.length ? {needs: network.missing} : {source: network.source})})
     },

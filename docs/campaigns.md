@@ -223,6 +223,21 @@ Use the original agent and sponsor with current `campaigns:read` access. Send th
 
 Leave the outcome open on missing, ambiguous, stale or conflicting evidence, a malformed budget, a failed or partial read, or lost authority. Respect Pause, withdrawal and Stop. Ask the authorised operator to verify the broker when reads are unavailable. Preserve all evidence even after resolution.
 
+### Close a purchase that was lost
+
+A purchase that never reached the network has no campaign there, yet its cap counts in full, because nobody can tell. Trivet looks for it every hour by its own request ID, and each read of its `id` looks too. After a day of lookups that found nothing it can be closed:
+
+- **The agent** calls `trivet.campaign.apply` with `{"op":"close","id":"<id>","idempotency_key":"…"}`. It is classed `standard`. Before the day is over it answers `campaign_unconfirmed` with `close_from`.
+- **The owner** or an administrator opens **Campaigns** and presses **Close as lost**.
+
+Trivet looks once more first. A lookup that fails or gives no usable answer closes nothing. If the network knows the purchase, it stays open and counts.
+
+A closed purchase no longer counts in `commitments` or `outsideTrivet`. Both name it under `closedAsLost`. What it cost stays unknown, never zero, also in `trivet.results.read`. It is no stop: nothing is sent to change anything, and the original call is never sent again. A new purchase needs its own key and authority. Policy usage of the day it was asked for stays counted.
+
+Trivet goes on looking every hour. If the purchase turns up, its cap counts again in the same moment. The owner reads it at the top of **Campaigns** for 30 days and gets one mail if mail is set up. The agent reads `foundAgain`, also for 30 days in the list, and must tell the owner at once, because the ad can be running. Use `op: "stop"` if nobody wants it. An answer that does not match the purchase also makes it count again.
+
+A purchase of a network connection that was replaced can't be looked for, so it can't be closed. Its cap stays counted. The [played purchase](../tests/lost-purchase.test.mjs) shows each step.
+
 ### Reverse and return with v0.1.20
 
 Stop scheduling and follow [recovery steps 1–3](#recover-an-interruption-or-return-to-v0114). Confirm paused or stopped delivery at the broker and defer reversal on unresolved effects. Drain calls, pause agents and verify refusal. Restore the v0.1.19 Worker and assets together at the same origin. Keep stores, bindings, grants and expiries, policy and enforcement, withdrawals, retirements, Stop, queues, histories, original keys and bodies, migrations and ledgers. Never rewind data or replay work.

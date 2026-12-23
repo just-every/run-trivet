@@ -5,7 +5,8 @@ import { decisionsKept, type CampaignDecision } from './decisions.ts'
 import type { NetworkStatus } from './network.ts'
 import type { MonthLeft } from '../budget/month-left.ts'
 import { outsideText } from '../budget/outside.ts'
-import { pastEnd, type Campaign, type CampaignTag, type Commitment } from './store.ts'
+import { closeFrom } from './lost.ts'
+import { closedAsLost, foundAgain, pastEnd, type Campaign, type CampaignTag, type Commitment } from './store.ts'
 
 const when = (iso: string) => `<time datetime="${escape(iso)}">${escape(iso.replace('T',' ').slice(0,16))} UTC</time>`
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
@@ -55,7 +56,20 @@ function decision(row: CampaignDecision, tagged: CampaignTag[]) {
     <p class="byline">${escape(row.actor)} · ${when(row.recorded)}${row.revisit ? ' · Look again '+escape(row.revisit) : ''}</p>`
 }
 
-function section(c: Campaign, decisions: CampaignDecision[], tags: CampaignTag[]) {
+/** What became of a purchase whose answer was lost, and the press that closes it. */
+function lostText(c: Campaign, now: number) {
+  const again = foundAgain(c), {search} = c
+  if (again) return `<p><strong>This purchase turned up.</strong> It was closed as lost ${when(again.closedAt)}, and the network named it ${when(again.foundAt)}. Its cap counts again. If you do not want it, ask your agent to stop it.</p>`
+  if (closedAsLost(c)) return `<p>Closed as lost by ${escape(search!.by)} ${when(search!.closed!)}. Its cap is not counted and what it cost is unknown. Trivet goes on looking, last ${when(search!.last)}. If it turns up, it counts again and you are told here.</p>`
+  if (c.networkId || c.pending !== 'create') return ''
+  if (search?.found) return '<p>The network named a campaign for this purchase that does not match it. Ask the broker about it. Its cap counts in full.</p>'
+  const from = closeFrom(c), ready = from !== null && Date.parse(from) <= now
+  return `<p>The answer to this purchase was lost, so its cap counts in full. ${search ? `The network has not known it since ${when(search.first)}. Looked ${count(search.lookups,'time','times')}, last ${when(search.last)}.`
+    : 'Trivet looks for it every hour.'}${ready ? '' : from ? ` It can be closed as lost from ${when(from)}.` : ' It can be closed as lost after a day of lookups that found nothing.'}</p>${
+    ready ? `<form method="post" action="/app?close=${escape(c.id)}"><button>Close as lost</button> <small>Trivet looks once more first and goes on looking. Its cap no longer counts. Nothing is bought again.</small></form>` : ''}`
+}
+
+function section(c: Campaign, decisions: CampaignDecision[], tags: CampaignTag[], now: number) {
   const o = c.observed, [latest,...earlier] = decisions
   const pending = [...new Set([c.pending,o?.pendingChange && 'change'])].filter(op => typeof op === 'string')
   const asked = o?.pendingChange?.set.capMicros, cap = (micros: number) => money(micros,c.spec.currency)
@@ -66,6 +80,7 @@ function section(c: Campaign, decisions: CampaignDecision[], tags: CampaignTag[]
       · ${o ? `${cap(o.spentMicros)} spent of a ${cap(c.spec.capMicros)} cap${asked === undefined ? '' : ` · A ${cap(asked)} cap was requested`}${
         o.capMicros === c.spec.capMicros ? '' : ` · The network has a ${cap(o.capMicros)} cap`} · Last read ${when(c.observedAt!)}`
         : `Cap ${cap(c.spec.capMicros)} · Spend unknown`}</p>
+    ${lostText(c,now)}
     ${o?.review ? `<p>Network note: ${escape(o.review)}</p>` : ''}
     ${latest ? decision(latest,tagged) : '<p>No decision recorded yet, so results are unknown.</p>'}
     ${earlier.length ? `<details><summary>Earlier decisions (${decisions.length < decisionsKept ? '' : 'latest '}${earlier.length})</summary>${earlier.map(row => decision(row,tagged)).join('')}</details>` : ''}
@@ -76,11 +91,13 @@ function commitment(c: Commitment) {
   return `<p>Together, the ${escape(c.currency)} campaigns bought here can cost up to <strong>${money(c.committedMicros,c.currency)}</strong>. ${[
     ...(c.openCampaigns ? [`${money(c.openCapMicros,c.currency)} is the full cap of ${count(c.openCampaigns,'campaign','campaigns')} not confirmed as ended.`] : []),
     ...(c.closedCampaigns ? [`${money(c.closedSpentMicros,c.currency)} was spent by ${count(c.closedCampaigns,'ended campaign','ended campaigns')}, last read ${when(c.closedReadSince!)}. A late charge can still add to it.`] : []),
+    ...(c.closedAsLost ? [`Not in it: caps of ${money(c.closedAsLost.capMicros,c.currency)} from ${count(c.closedAsLost.campaigns.length,'purchase','purchases')} closed as lost.`] : []),
   ].join(' ')}</p>`
 }
 
 /** What the agent bought, decided and measured, for the owner. It reads saved records and calls no network. */
-export function campaignsView(campaigns: Campaign[], decisions: CampaignDecision[], commitments: Commitment[], tags: CampaignTag[], proposal: Revision|undefined, next: string|null, elsewhere: MonthLeft|null) {
+export function campaignsView(campaigns: Campaign[], decisions: CampaignDecision[], commitments: Commitment[], tags: CampaignTag[], proposal: Revision|undefined, next: string|null, elsewhere: MonthLeft|null,
+  now: number, turnedUp: Campaign[], note = '') {
   const left = (micros: number, exact: boolean) =>
     ` After what was bought here, ${exact ? '' : 'at least '}<strong>${money(micros,elsewhere!.currency)}</strong> is left, going by spending outside Trivet through ${escape(elsewhere!.through)}.`
   // Saved records cannot split a campaign from an earlier month, so then at most a lowest figure is known.
@@ -92,9 +109,11 @@ export function campaignsView(campaigns: Campaign[], decisions: CampaignDecision
     elsewhere.notCounted ? ` ${escape(elsewhere.notCounted.says)}` : ''}</p>` : ''
   if (!campaigns.length) return '<h1 class="draft-title">Campaigns</h1><p>No campaigns bought through Trivet yet.</p>'+outside
   return `<h1 class="draft-title">Campaigns</h1>
+    ${note ? `<p role="status"><strong>${escape(note)}</strong></p>` : ''}
+    ${turnedUp.map(c => `<p role="status"><strong>A purchase closed as lost has turned up: <a href="/app?campaigns=${escape(c.id)}#${escape(c.id)}">${escape(c.spec.name)}</a>.</strong> It may be running and costing money. Its cap of ${money(c.spec.capMicros,c.spec.currency)} counts again.</p>`).join('')}
     <p class="overline">Saved figures. Each decision keeps the ones it was made on.</p>
     ${commitments.map(commitment).join('')}${outside}
     ${proposal ? `<p><a href="/app?budget=${escape(proposal.id)}">Latest budget proposal and the reasons for it</a> · ${escape(proposal.month)} · ${escape(proposedAmount(proposal))}</p>` : ''}
-    ${campaigns.map(c => section(c,decisions.filter(row => row.campaign === c.id),tags)).join('')}
+    ${campaigns.map(c => section(c,decisions.filter(row => row.campaign === c.id),tags,now)).join('')}
     ${next ? `<p><a href="/app?campaigns&amp;after=${escape(next)}">Older campaigns</a></p>` : ''}`
 }

@@ -34,7 +34,7 @@ test('0.1.35 records and requests survive the update, the way back and the retur
   const server = process.env.TRIVET_PARENT_35
   assert.ok(server,'Set TRIVET_PARENT_35 to the built dist/server of 0.1.35')
   const migrations = spec.migrations.slice(0,32), added = spec.migrations.slice(32)
-  assert.deepEqual([migrations.at(-1).name,added.map(m => m.name)],['0032_agent_standing_approvals.sql',['0033_orders.sql','0034_business_open.sql']])
+  assert.deepEqual([migrations.at(-1).name,added.map(m => m.name)],['0032_agent_standing_approvals.sql',['0033_orders.sql','0034_business_open.sql','0035_lost_purchases.sql']])
   const writes = [], bought = () => writes.filter(path => path === '/campaigns').length
   const {call,policy,owner,database,restart} = await campaignWorker(t,async request => {
     if (request.method !== 'GET') writes.push(new URL(request.url).pathname)
@@ -226,8 +226,9 @@ test('0.1.35 records and requests survive the update, the way back and the retur
 
   // The way back.
   await restart(server)
-  assert.deepEqual(await answers(waiting),answered)
-  assert.equal(bought(),13)
+  // This version's page of a purchase and a higher cap says more too. There they close, and nothing is bought.
+  assert.deepEqual(await answers(waiting),{...answered,buy:refused,change:refused})
+  assert.equal(bought(),12)
   assert.deepEqual(await records(),left)
   assert.equal((await ok('decisions:read','history.preview',here.file)).totals.receivedMicros,(await months())[0].receivedMicros)
   const there = await work('fourth',third,fourth,'A5')
@@ -237,7 +238,7 @@ test('0.1.35 records and requests survive the update, the way back and the retur
   // The return. What nobody answered meanwhile is good again and runs once.
   await restart()
   assert.deepEqual(await answers(kept),all)
-  assert.deepEqual([bought(),network.count()],[14,14])
+  assert.deepEqual([bought(),network.count()],[13,13])
   assert.deepEqual({...await records(),deleted:null},{...last,deleted:null})
   assert.equal((await ok('decisions:read','person.find',{})).found,false)
   // Each update is taken back in turn, also the one that 0.1.35 made. The version before counts again.

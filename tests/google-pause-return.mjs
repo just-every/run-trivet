@@ -16,7 +16,7 @@ test('upgrade 0.1.23, retain the old Worker in isolation and return to the same 
   await local(true)
   const db = await database()
   const delta = spec.migrations.slice(29)
-  assert.deepEqual(delta.map(d=>d.name),['0030_google_pauses.sql','0031_campaign_decisions.sql','0032_agent_standing_approvals.sql','0033_orders.sql','0034_business_open.sql'])
+  assert.deepEqual(delta.map(d=>d.name),['0030_google_pauses.sql','0031_campaign_decisions.sql','0032_agent_standing_approvals.sql','0033_orders.sql','0034_business_open.sql','0035_lost_purchases.sql'])
   for (const {sql} of delta) await db.batch(splitSqlStatements(sql).map(s=>db.prepare(s)))
   await restart()
   assert.equal((await pause()).code,'agents_paused')

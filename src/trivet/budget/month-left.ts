@@ -1,6 +1,6 @@
 import type { googleMonth } from '../adbuy/google.ts'
 import { NetworkFailure, type AdNetwork, type SpendReport } from '../adbuy/network.ts'
-import { highestCap, isStopped, pastEnd, type Campaign } from '../adbuy/store.ts'
+import { closedAsLost, highestCap, isStopped, pastEnd, type Campaign } from '../adbuy/store.ts'
 import { calendar } from '../history/rows.ts'
 import { outlook, type Running } from './outlook.ts'
 import { toldOutside } from './outside.ts'
@@ -57,7 +57,8 @@ async function readDays(network: AdNetwork, rows: Dated[], today: string) {
  * their caps still allow this month. The network interface reports UTC days, so the month is a UTC month too.
  * Without a network the saved records answer as far as they can.
  */
-export async function monthLeft(db: D1Database, campaigns: Campaign[], now: number, network?: AdNetwork) {
+export async function monthLeft(db: D1Database, bought: Campaign[], now: number, network?: AdNetwork) {
+  const campaigns = bought.filter(c => !closedAsLost(c))
   const today = new Date(now).toISOString().slice(0,10), month = today.slice(0,7), first = month+'-01', end = calendar(month).at(-1)!
   const drafts = await toldOutside(db,month)
   if (!drafts) return null
@@ -66,7 +67,9 @@ export async function monthLeft(db: D1Database, campaigns: Campaign[], now: numb
     return {c,...dates(c)}
   }).filter(({c,from,until}) => from <= end && !(until && until < first) && !(isStopped(c) && c.observedAt! < first))
   const otherCurrencies = [...new Set(campaigns.map(c => c.spec.currency))].filter(code => code !== told.currency)
-  const shared = {month,timeZone:'UTC',...told,...others,...(otherCurrencies.length ? {otherCurrencies} : {})}
+  // Their caps are in no figure here. Each counts again as soon as the network names it.
+  const lost = bought.filter(c => closedAsLost(c) && c.spec.currency === told.currency).map(c => c.id)
+  const shared = {month,timeZone:'UTC',...told,...others,...(otherCurrencies.length ? {otherCurrencies} : {}),...(lost.length ? {closedAsLost:lost} : {})}
   const free = limitMicros === undefined ? null : limitMicros-told.spentMicros-told.promisedMicros
   const left = (micros: number|null) => free === null || micros === null ? null : free-micros
   if (!rows.length) return {...shared,here:{status:'no_campaigns' as const,spentMicros:0},committedHereMicros:0,leftMicros:left(0),outlook:null}

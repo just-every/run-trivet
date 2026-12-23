@@ -13,7 +13,8 @@ import { save } from './record.ts'
 import { monthLeft } from './budget/month-left.ts'
 import { campaignsView } from './adbuy/page.ts'
 import { campaignDecisions } from './adbuy/decisions.ts'
-import { allCampaigns, campaignTags, commitments, listCampaigns, loadCampaign } from './adbuy/store.ts'
+import { closeByPerson } from './adbuy/lost.ts'
+import { allCampaigns, campaignTags, commitments, foundAgain, listCampaigns, loadCampaign } from './adbuy/store.ts'
 
 const headers = {
   'cache-control':'private, no-store',
@@ -25,7 +26,15 @@ const headers = {
 export async function workspace(request: Request, env: Bindings, actor: {id:string;name:string}, name: string, owner: boolean) {
   const params = new URL(request.url).searchParams
   const html = (body: string, status = 200) => new Response(body,{ status, headers:{...headers,'content-type':'text/html; charset=utf-8'} })
-  if (request.method === 'POST') {
+  let note: string | null = null, closed: string | null = null
+  if (request.method === 'POST' && params.has('close')) {
+    if (request.headers.get('origin') !== env.AUTH_ORIGIN) return new Response('Forbidden',{status:403,headers})
+    const row = await loadCampaign(env.DB,params.get('close')!)
+    if (!row) return new Response('Unknown campaign',{status:404,headers})
+    note = await closeByPerson(env,row,actor,new Date().toISOString())
+    if (!note) return new Response(null,{status:303,headers:{...headers,location:`/app?campaigns=${row.id}#${row.id}`}})
+    closed = row.id
+  } else if (request.method === 'POST') {
     if (request.headers.get('origin') !== env.AUTH_ORIGIN) return new Response('Forbidden',{status:403,headers})
     const action = params.get('action')
     if (action) {
@@ -58,18 +67,19 @@ export async function workspace(request: Request, env: Bindings, actor: {id:stri
     const {id} = await save(env.DB,input,report,{kind:'person',person:actor})
     return new Response(null,{status:303,headers:{...headers,location:'/app?id='+id}})
   }
-  if (request.method !== 'GET') return new Response(null,{status:405,headers})
+  if (request.method !== 'GET' && !closed) return new Response(null,{status:405,headers})
   const list = await recent(env.DB)
-  if (params.has('campaigns')) {
+  if (params.has('campaigns') || closed) {
     // A decision links to its own campaign, which can be older than the first page.
-    const id = params.get('campaigns'), after = params.get('after')
+    const id = closed ?? params.get('campaigns'), after = params.get('after')
     const linked = id ? await loadCampaign(env.DB,id) : null
     if (id && !linked || after && !await loadCampaign(env.DB,after)) return new Response('Unknown campaign',{status:404,headers})
     const {campaigns,nextCursor} = await listCampaigns(env.DB,after || undefined,50)
     if (linked && !campaigns.some(row => row.id === linked.id)) campaigns.unshift(linked)
-    const [latest] = await draftChains(env.DB), bought = await allCampaigns(env.DB)
+    const [latest] = await draftChains(env.DB), bought = await allCampaigns(env.DB), now = Date.now()
+    const turnedUp = bought.filter(row => (foundAgain(row)?.foundAt ?? '') > new Date(now-30*864e5).toISOString())
     return html(workspacePage(name,campaignsView(campaigns,await campaignDecisions(env.DB,campaigns.map(row => row.id)),
-      commitments(bought),await campaignTags(env.DB),latest?.[0],nextCursor,await monthLeft(env.DB,bought,Date.now())),'campaigns',list.length > 0))
+      commitments(bought),await campaignTags(env.DB),latest?.[0],nextCursor,await monthLeft(env.DB,bought,now),now,turnedUp,note ?? ''),'campaigns',list.length > 0),closed ? 409 : 200)
   }
   const drafts = params.has('budgets')
   if (params.has('budget') || drafts || (!list.length && !params.has('new') && !params.has('id'))) {

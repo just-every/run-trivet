@@ -210,6 +210,12 @@
       "name": "0034_business_open.sql",
       "sha256": "e29badeca151e4680e8613a6c7838f0064b1db3bff8085209fae579249fdc161",
       "sql": "-- Installation-local, short-lived authorizations, never owner sign-in links.\n-- Older erasure plans reject new FK dependents even when empty. Check the\n-- owner in the redemption transaction and forget grants on owner deletion.\nCREATE TABLE IF NOT EXISTS oa_business_opens (\n id TEXT PRIMARY KEY NOT NULL, token_hash TEXT NOT NULL UNIQUE,\n operator_id TEXT NOT NULL, operator_version INTEGER NOT NULL,\n created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, consumed_at INTEGER,\n issuer_origin TEXT NOT NULL, tool_origin TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS oa_business_opens_operator ON oa_business_opens(operator_id);\nCREATE TRIGGER IF NOT EXISTS oa_forget_business_opens AFTER DELETE ON oa_operators\n BEGIN DELETE FROM oa_business_opens WHERE operator_id=OLD.id; END;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0035_lost_purchases.sql",
+      "sha256": "18eefe9423dc157c55d0eb5c768441847f4e873469414617b89c26ae9fc2ec09",
+      "sql": "-- What the lookups for a purchase without an answer found, and who closed it as lost.\n-- The campaign itself stays as it was, so a version without this table goes on counting its full cap.\nCREATE TABLE trivet_lost_purchases (\n  campaign TEXT PRIMARY KEY,\n  first_empty TEXT NOT NULL,\n  last_empty TEXT NOT NULL,\n  lookups INTEGER NOT NULL CHECK(lookups>0),\n  closed_at TEXT,\n  closed_by TEXT,\n  closed_by_id TEXT,\n  found_at TEXT,\n  told_at TEXT,\n  CHECK((closed_at IS NULL)=(closed_by IS NULL))\n);\n-- Whatever confirms the purchase ends its closing in the same write.\nCREATE TRIGGER trivet_lost_purchase_found AFTER UPDATE OF network_id ON trivet_campaigns\n  WHEN OLD.network_id IS NULL AND NEW.network_id IS NOT NULL\n  BEGIN UPDATE trivet_lost_purchases SET found_at=coalesce(found_at,NEW.updated) WHERE campaign=NEW.id; END;\nCREATE TRIGGER trivet_lost_purchase_gone AFTER DELETE ON trivet_campaigns\n  BEGIN DELETE FROM trivet_lost_purchases WHERE campaign=OLD.id; END;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

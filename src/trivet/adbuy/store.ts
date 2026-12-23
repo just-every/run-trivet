@@ -22,12 +22,21 @@ export interface Campaign {
   observedJson: string | null
   observed: (NetworkCampaign & PendingEvidence) | null; observedAt: string | null
   created: string; updated: string; actor: string
+  /** What the lookups for a purchase without an answer found (lost.ts). Null if none has come back empty. */
+  search: { first: string; last: string; lookups: number; closed: string | null; by: string | null; found: string | null } | null
 }
-type Row = Omit<Campaign, 'spec' | 'observed' | 'observedJson' | 'key'> & { utm: string; spec: string; observed: string | null }
+type Row = Omit<Campaign, 'spec' | 'observed' | 'observedJson' | 'key' | 'search'> & { utm: string; spec: string; observed: string | null; search: string | null }
 
-const columns = `id,network,network_id AS networkId,source,utm,spec,status,revision,pending,observed,observed_at AS observedAt,created,updated,actor`
-const parse = ({ utm, spec, observed, ...row }: Row): Campaign =>
-  ({ ...row, key: utm, spec: JSON.parse(spec), observedJson: observed, observed: observed ? JSON.parse(observed) : null })
+const columns = `id,network,network_id AS networkId,source,utm,spec,status,revision,pending,observed,observed_at AS observedAt,created,updated,actor,
+  (SELECT json_object('first',first_empty,'last',last_empty,'lookups',lookups,'closed',closed_at,'by',closed_by,'found',found_at)
+    FROM trivet_lost_purchases WHERE campaign=trivet_campaigns.id) AS search`
+const parse = ({ utm, spec, observed, search, ...row }: Row): Campaign =>
+  ({ ...row, key: utm, spec: JSON.parse(spec), observedJson: observed, observed: observed ? JSON.parse(observed) : null, search: search ? JSON.parse(search) : null })
+
+/** Closed after a day of lookups that found nothing, and not found since. Its spend stays unknown and its cap is not counted. */
+export const closedAsLost = ({networkId, search}: Campaign) => Boolean(!networkId && search?.closed && !search.found)
+/** Closed as lost, and then the network named it after all. It counts like any other. */
+export const foundAgain = ({search}: Campaign) => search?.closed && search.found ? {closedAt: search.closed, foundAt: search.found} : null
 
 export async function hash(...parts: string[]) {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(parts)))
@@ -79,6 +88,8 @@ export interface Commitment {
   currency: string; openCampaigns: number; openCapMicros: number
   closedCampaigns: number; closedSpentMicros: number; closedReadSince: string | null
   committedMicros: number
+  /** Purchases closed as lost, whose caps are in none of the figures above. Left out if there are none. */
+  closedAsLost?: { campaigns: string[]; capMicros: number }
 }
 export function commitments(campaigns: Campaign[]) {
   const totals = new Map<string, Commitment>()
@@ -87,7 +98,11 @@ export function commitments(campaigns: Campaign[]) {
     if (!totals.has(currency)) totals.set(currency, {currency, openCampaigns: 0, openCapMicros: 0,
       closedCampaigns: 0, closedSpentMicros: 0, closedReadSince: null, committedMicros: 0})
     const total = totals.get(currency)!
-    if (o && (isStopped(c) || isSettled(c) && pastEnd(c))) {
+    if (closedAsLost(c)) {
+      const lost = total.closedAsLost ??= {campaigns: [], capMicros: 0}
+      lost.campaigns.push(c.id)
+      lost.capMicros += highestCap(c)
+    } else if (o && (isStopped(c) || isSettled(c) && pastEnd(c))) {
       total.closedCampaigns++
       total.closedSpentMicros += o.spentMicros
       if (!total.closedReadSince || c.observedAt! < total.closedReadSince) total.closedReadSince = c.observedAt
@@ -101,7 +116,7 @@ export function commitments(campaigns: Campaign[]) {
 }
 
 type PendingRow = Pick<Campaign,'id'|'revision'|'pending'|'updated'> & {
-  intentStatus: DesiredStatus; uncertainty: string | null; hasPendingChange: number | null
+  intentStatus: DesiredStatus; uncertainty: string | null; hasPendingChange: number | null; closedAsLost: string | null
 }
 
 // A status request can mask a separate PATCH. Keep both on one row, without
@@ -113,14 +128,16 @@ export async function pendingCampaigns(db: D1Database, cursor: string | undefine
   if (cursor && !anchor) return null
   const {results} = await db.prepare(`SELECT id,revision,status AS intentStatus,pending,updated,
       json_extract(observed,'$.uncertainty') AS uncertainty,
-      json_type(observed,'$.pendingChange')='object' AS hasPendingChange
+      json_type(observed,'$.pendingChange')='object' AS hasPendingChange,
+      (SELECT closed_at FROM trivet_lost_purchases WHERE campaign=trivet_campaigns.id AND network_id IS NULL AND found_at IS NULL) AS closedAsLost
     FROM trivet_campaigns
     WHERE (pending IS NOT NULL OR hasPendingChange)
       AND (? IS NULL OR (created,rowid) < (?,?))
     ORDER BY created DESC,rowid DESC LIMIT ?`)
     .bind(cursor ?? null,anchor?.created ?? null,anchor?.rowid ?? null,size+1)
     .all<PendingRow>()
-  const campaigns = results.slice(0,size).map(row => ({...row,hasPendingChange:Boolean(row.hasPendingChange)}))
+  const campaigns = results.slice(0,size).map(({closedAsLost: at,...row}) =>
+    ({...row,hasPendingChange:Boolean(row.hasPendingChange),...(at ? {closedAsLost:{at}} : {})}))
   return {selection:'pending',evidence:'retained',campaigns,nextCursor:results.length > size ? 'pending:'+campaigns.at(-1)!.id : null}
 }
 
@@ -252,5 +269,7 @@ export function view(c: Campaign, failure?: string) {
     headroomMicros: o?.capMicros === c.spec.capMicros ? effectiveHeadroomMicros : null,
     capReached: o && effectiveCapMicros !== null && !uncertainty && !c.pending ? o.spentMicros >= effectiveCapMicros : null,
     drift, created: c.created, updated: c.updated, actor: c.actor,
+    ...(closedAsLost(c) ? {closedAsLost: {at: c.search!.closed, by: c.search!.by}} : {}),
+    ...(foundAgain(c) ? {foundAgain: foundAgain(c)} : {}),
   }
 }

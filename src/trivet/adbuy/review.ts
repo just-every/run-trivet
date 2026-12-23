@@ -8,6 +8,7 @@ export type Intent =
   | {op: 'create'; network: AdNetwork; key: string; spec: CampaignSpec; launch: boolean}
   | {op: 'change'; network: AdNetwork; row: Campaign; set: Partial<CampaignSpec>; next: CampaignSpec}
   | {op: 'pause' | 'resume' | 'stop'; network: AdNetwork; row: Campaign}
+  | {op: 'close'; network: AdNetwork; row: Campaign}
 
 export const statuses = {pause: 'paused', resume: 'active', stop: 'stopped'} as const
 
@@ -56,6 +57,15 @@ export function restarts(i: Intent, today: string, observed: Pick<CampaignSpec, 
 /** Bind only normalized intent and public routing identifiers. Never include
  * the request envelope, broker configuration, responses or review notes. */
 export function summary(i: Intent, today: string, figures: string[] = []) {
+  // Only the first empty lookup is named. The later ones move by the hour and would end a request that waits.
+  if (i.op === 'close') return {target: {name: `Close purchase ${quote(i.row.spec.name)} as lost`, id: i.row.id}, items: [
+    `Network ${i.network.name} · Broker host ${quote(i.network.source)} · Campaign tag ${quote(i.row.key)}`,
+    `Asked for at ${i.row.created.slice(0, 16).replace('T', ' ')} UTC. The answer was lost.`,
+    ...(i.row.search ? [`Lookups since ${i.row.search.first.slice(0, 16).replace('T', ' ')} UTC found nothing at the network.`] : []),
+    `Hard lifetime cap · ${money(i.row.spec.capMicros, i.row.spec.currency)}. It no longer counts as committed, so more is left for other ads.`,
+    'What it cost stays unknown. Trivet looks once more first and goes on looking every hour. If the purchase turns up, its cap counts again at once and the owner is told.',
+    'Nothing is sent to buy, change or stop, and nothing is bought again.',
+  ]}
   const row = i.op === 'create' ? undefined : i.row
   const spec = i.op === 'create' ? i.spec : i.op === 'change' ? i.next : i.row.spec
   const status = i.op === 'create' ? (i.launch ? 'active' : 'paused') : i.op === 'change' ? i.row.status : statuses[i.op]

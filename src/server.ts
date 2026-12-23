@@ -10,6 +10,7 @@ import { setupStateResponse } from './base/setup-state'
 import { expireReplayCalls, isAgentDoorPath } from './modules/agent-door/index.ts'
 import { agentDoor } from './trivet/agent.ts'
 import { boundedBody } from './trivet/bounded-body.ts'
+import { lookAgain } from './trivet/adbuy/lost.ts'
 import { ordersDoor, ordersPath } from './trivet/results/orders.ts'
 import { business, authResponse, operatorAuth, runtimeBindings, type Bindings } from './auth.server'
 import { identity } from './identity'
@@ -64,5 +65,7 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     await expireReplayCalls({ options: { db: env.DB }, now: Date.now })
     // Anyone can add a sign-in counter by asking for a link. Past its window it counts nothing.
     await operatorAuth(runtimeBindings(env)).expireLimits()
+    // An ad purchase whose answer was lost can still turn up at the network and cost money.
+    await lookAgain(runtimeBindings(env), Date.now())
   },
 } satisfies ExportedHandler<Bindings>)

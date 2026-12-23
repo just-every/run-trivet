@@ -137,7 +137,9 @@ export async function campaignWorker(t, edge, instant, broker = false, reporting
     const record = await store.issue({operatorId:id,expectedVersion:version,kind:'native',session,now:Date.now()})
     return client(sessions.completed(session,record,'/agents').cookie.split(';')[0])
   }
-  return {...agent,send,origin,mismatchedSettings,restart,stop:()=>bind(true),signIn,owner:(...request)=>client(cookie)(...request),claimed:client(cookies(claimed)),database,operator,unsigned:client('')}
+  /** The hourly job. */
+  const hour = async () => (await worker.getWorker()).scheduled({cron:deploy.crons[0]})
+  return {...agent,hour,send,origin,mismatchedSettings,restart,stop:()=>bind(true),signIn,owner:(...request)=>client(cookie)(...request),claimed:client(cookies(claimed)),database,operator,unsigned:client('')}
 }
 
 export async function policySnapshot(database) {
