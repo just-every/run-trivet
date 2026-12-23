@@ -5,7 +5,9 @@ import type { AgentArtifactMap } from '../modules/agent-door/erasure.ts'
 import { permit } from './authority.ts'
 import { quote } from './adbuy/review.ts'
 import { compare } from './decision.ts'
-import { parseCsv } from './csv.ts'
+import { csvFile, parseCsv } from './csv.ts'
+import { staging } from './staged.ts'
+import { inPages } from './store.ts'
 import { personColumns, writeRows } from './evidence/source.ts'
 import { reconcileRows } from './evidence/reconcile.ts'
 import type { Report, Submission } from './model.ts'
@@ -62,17 +64,17 @@ function without(target: Who, text: string | undefined, found: Set<string>) {
 
 type Row = {id: string; month: string; account: string; snapshot: string; sources: string}
 async function* comparisons(db: D1Database) {
-  const {results} = await db.prepare('SELECT id FROM trivet_decisions ORDER BY month,rowid').all<{id: string}>()
-  // One row can hold 1.8 MB, so read a few at a time.
-  for (let i = 0; i < results.length; i += 6) {
+  const {results} = await db.prepare('SELECT id,length(snapshot)+length(sources) AS size FROM trivet_decisions ORDER BY month,rowid').all<{id: string; size: number}>()
+  for (const some of inPages(results)) {
     const page = await db.prepare('SELECT id,month,account,snapshot,sources FROM trivet_decisions WHERE id IN (SELECT value FROM json_each(?)) ORDER BY month,rowid')
-      .bind(JSON.stringify(results.slice(i,i+6).map(row => row.id))).all<Row>()
+      .bind(JSON.stringify(some.map(row => row.id))).all<Row>()
     for (const row of page.results) yield row
   }
 }
 
-type Change = {table: 'trivet_decisions'|'trivet_campaign_decisions'|'trivet_budget_drafts'; id: string; from: string[]; to: string[]}
-const stored = {trivet_decisions:['snapshot','sources'],trivet_campaign_decisions:['reasons'],trivet_budget_drafts:['proposal']}
+type Change = {table: 'trivet_campaign_decisions'|'trivet_budget_drafts'; id: string; from: string; to: string}
+const stored = {trivet_campaign_decisions:'reasons',trivet_budget_drafts:'proposal'}
+type Cleaned = NonNullable<ReturnType<typeof cleaned>>
 
 type Theirs = {contacts: Set<string>; links: Set<string>; found: Set<string>; named: Set<string>}
 /** The contact IDs, deals and receipts of these people in every saved sales row. */
@@ -124,26 +126,27 @@ function cleaned(target: Who, {contacts,links,found}: Theirs, row: Pick<Row,'sna
     ...(base.review ? {review:{...base.review,reasons}} : {}),...(base.imported ? {imported:{...base.imported,source:source!,...(notes ? {notes} : {})}} : {})})}
 }
 
-/** Every place that holds these people, and what it says once they are gone. Reads only. */
-async function search(db: D1Database, target: Who) {
+/** Every place that holds these people, and what it says once they are gone. Reads only, and hands each comparison to use,
+ * because all of them together do not fit in memory. */
+async function search(db: D1Database, target: Who, use?: (row: Row, next: Cleaned) => Promise<void>) {
   target.read = 0
   const theirs = await identify(db,target), {contacts,found,named} = theirs
   const changes: Change[] = [], places: {id: string; month: string; account: string; rows: number; text: boolean}[] = []
   for await (const row of comparisons(db)) {
     const next = cleaned(target,theirs,row)
     if (!next) continue
-    changes.push({table:'trivet_decisions',id:row.id,from:[row.snapshot,row.sources],to:[next.snapshot,next.sources]})
+    await use?.(row,next)
     places.push({id:row.id,month:row.month,account:row.account,rows:next.rows,text:next.text})
   }
   const decisions = await db.prepare('SELECT id,reasons FROM trivet_campaign_decisions').all<{id: string; reasons: string}>()
   for (const {id,reasons} of decisions.results) {
     const next = without(target,reasons,found)
-    if (next !== reasons) changes.push({table:'trivet_campaign_decisions',id,from:[reasons],to:[next!]})
+    if (next !== reasons) changes.push({table:'trivet_campaign_decisions',id,from:reasons,to:next!})
   }
   const drafts = await db.prepare('SELECT id,proposal FROM trivet_budget_drafts').all<{id: string; proposal: string}>()
   for (const {id,proposal} of drafts.results) {
     const draft = JSON.parse(proposal) as {rationale: string}, rationale = without(target,draft.rationale,found)
-    if (rationale !== draft.rationale) changes.push({table:'trivet_budget_drafts',id,from:[proposal],to:[JSON.stringify({...draft,rationale})]})
+    if (rationale !== draft.rationale) changes.push({table:'trivet_budget_drafts',id,from:proposal,to:JSON.stringify({...draft,rationale})})
   }
   // The page of a request shows typed text in quotes, which writes a quotation mark or an unusual space differently.
   const needles = JSON.stringify([...new Set([...target.known,...found,...contacts].flatMap(value => [value,quote(value).slice(1,-1)]))].filter(value => value.length > 2)
@@ -170,7 +173,7 @@ const holding = ({places,campaignDecisions,budgets,answers,waiting,restoreCopy}:
   comparisons:places.map(({id,month,account,rows,text}) => ({id,month,account,salesRows:rows,inReasons:text})),campaignDecisions,budgets,
   storedAnswers:answers.length,waitingApprovals:waiting,restoreCopy,
 })
-const empty = (found: Found) => !found.changes.length && !found.answers.length && !found.waiting.length && !found.restoreCopy
+const empty = (found: Found) => !found.places.length && !found.changes.length && !found.answers.length && !found.waiting.length && !found.restoreCopy
 
 async function deletions(db: D1Database) {
   const {results} = await db.prepare(`SELECT subject||'.'||json_extract(planned,'$.words') AS entry FROM rer_erasure_operations
@@ -191,9 +194,11 @@ export async function withoutDeleted(db: D1Database) {
 export async function deletedRows(db: D1Database, evidenceCsv: string) {
   const known = await deletions(db), rows: number[] = []
   if (!known.length) return rows
-  const target = who([],known), grid = parseCsv(evidenceCsv), columns = personColumns(grid[0] ?? [])
-  for (const [index,cells] of grid.slice(1).entries()) for (const i of [...columns.contact,...columns.other])
-    if (cells[i] && is(target,cells[i])) { rows.push(index+2); break }
+  const target = who([],known), file = csvFile(evidenceCsv), columns = personColumns(file.length ? file.row(0) : [])
+  for (let row = 1; row < file.length; row++) {
+    const cells = file.row(row)
+    if ([...columns.contact,...columns.other].some(i => cells[i] && is(target,cells[i]))) rows.push(row+1)
+  }
   return rows
 }
 
@@ -216,8 +221,31 @@ const door: AgentArtifactMap = {artifacts:[
 ]}
 
 const must = (condition: string) => `SELECT CASE WHEN ${condition} THEN 1 ELSE json_extract('[]','$[person_changed') END`
-async function remove(ctx: ToolContext, found: Found, target: Who, secret: string) {
-  const {db,person} = ctx, id = crypto.randomUUID(), at = new Date(ctx.now()).toISOString()
+const changed = "person_changed: a comparison was changed while it was read"
+/** Works out every comparison without the person and saves them all at once. Beside each one the database keeps a copy as it was
+ * read, so that nothing somebody else wrote meanwhile is lost. */
+async function remove(ctx: ToolContext, target: Who, secret: string) {
+  const {db} = ctx, id = crypto.randomUUID()
+  try {
+    return await staging(db,id,ctx.now(),async stage => {
+      const found = await search(db,target,async (row,next) => {
+        const {meta} = await db.prepare(`INSERT INTO trivet_staged(job,id,at,month,snapshot,sources) SELECT ?,'was:'||id,?,month,snapshot,sources
+          FROM trivet_decisions WHERE id=? AND snapshot=? AND sources=?`).bind(id,ctx.now(),row.id,row.snapshot,row.sources).run()
+        if (!meta.changes) throw Error(changed)
+        await stage({id:row.id,month:row.month,snapshot:next.snapshot,sources:next.sources})
+      })
+      await erase(ctx,id,found,target,secret)
+      return found
+    })
+  } catch (error) {
+    if (!String(error).includes('person_changed') && !String(error).includes('agent_erasure_scope_changed')) throw error
+    if (await db.prepare(`SELECT 1 FROM agent_door_state WHERE id=1 AND (local_paused=1 OR json_extract(envelope,'$.paused')=1)`).first())
+      throw new ToolRefusal('agents_paused','Agents are paused in Trivet. Nothing was deleted.')
+    throw new ToolRefusal('records_changed','Nothing was deleted, because a record changed meanwhile or your access ended. Send the same request again.')
+  }
+}
+async function erase(ctx: ToolContext, id: string, found: Found, target: Who, secret: string) {
+  const {db,person} = ctx, at = new Date(ctx.now()).toISOString()
   // A CRM number found on the way identifies this person too. Look for it in rows only, because it can be any number in a text.
   const keys = [...new Map([...found.contacts.map(value => [hash(plain(value)),0] as const),...target.kept,
     ...[...target.known].map(value => [hash(value),words(value)] as const)])]
@@ -232,19 +260,19 @@ async function remove(ctx: ToolContext, found: Found, target: Who, secret: strin
   id,entity,'Person deleted','complete','{"words":0}',done,'[]',at,at,at,person.id,ctx.consent ?? null)
   const rest = [db.prepare(must("EXISTS(SELECT 1 FROM rer_erasure_operations WHERE id=?||':start')")).bind(id),
     ...values.map(row => db.prepare(columns+' WHERE 1'+again).bind(...row)),
+    ...found.places.flatMap(place => [
+      db.prepare(`UPDATE trivet_decisions SET snapshot=next.snapshot,sources=next.sources FROM trivet_staged next JOIN trivet_staged was ON was.job=next.job AND was.id='was:'||next.id
+        WHERE next.job=? AND next.id=? AND trivet_decisions.id=next.id AND trivet_decisions.snapshot=was.snapshot AND trivet_decisions.sources=was.sources`).bind(id,place.id),
+      db.prepare(must('changes()=1'))]),
+    // An import that is still being prepared, or stopped halfway, can hold the person too. It has to start again.
+    db.prepare('DELETE FROM trivet_staged'),
     ...found.changes.flatMap(({table,id:row,from,to}) => [
-      db.prepare(`UPDATE ${table} SET ${stored[table].map(column => column+'=?').join(',')} WHERE id=? AND ${stored[table].map(column => column+'=?').join(' AND ')}`).bind(...to,row,...from),
+      db.prepare(`UPDATE ${table} SET ${stored[table]}=? WHERE id=? AND ${stored[table]}=?`).bind(to,row,from),
       db.prepare(must('changes()=1'))]),
     // Nothing reads the pieces of a finished restore again.
     db.prepare("DELETE FROM rer_portability_segments WHERE job IN (SELECT id FROM rer_portability_jobs WHERE kind='import' AND phase='complete')"),
     ...found.answers.length ? await agentErasureStatements({db,map:door,subject:{answers:JSON.stringify(found.answers)},secret,tombstone:{erasure_id:id,at},checkpoint:async () => []}) : []]
-  try { await (ctx.approvalBatch ? ctx.approvalBatch(effect,rest) : db.batch([effect,...rest])) }
-  catch (error) {
-    if (!String(error).includes('person_changed') && !String(error).includes('agent_erasure_scope_changed')) throw error
-    if (await db.prepare(`SELECT 1 FROM agent_door_state WHERE id=1 AND (local_paused=1 OR json_extract(envelope,'$.paused')=1)`).first())
-      throw new ToolRefusal('agents_paused','Agents are paused in Trivet. Nothing was deleted.')
-    throw new ToolRefusal('records_changed','Nothing was deleted, because a record changed meanwhile or your access ended. Send the same request again.')
-  }
+  await (ctx.approvalBatch ? ctx.approvalBatch(effect,rest) : db.batch([effect,...rest]))
 }
 
 const list = {type:'array',minItems:1,maxItems:20,items:{type:'string',minLength:1,maxLength:300},
@@ -300,8 +328,7 @@ export function personTools(secret: string) {
     async run(args,ctx) {
       permit(ctx.person)
       if (!ctx.idempotencyKey) throw new ToolRefusal('idempotency_key_required','Deleting a person needs an idempotency_key.')
-      const {person,deletions:sent} = given(args), target = who(person,sent), found = await search(ctx.db,target)
-      await remove(ctx,found,target,secret)
+      const {person,deletions:sent} = given(args), target = who(person,sent), found = await remove(ctx,target,secret)
       const {waitingApprovals:_waiting,...deleted} = holding(found), left = await search(ctx.db,target)
       return {result:{deleted,left:{none:empty(left),...holding(left)},
         ...(left.waiting.length ? {next:'These requests still wait for a yes and hold the person. Reject them in Agents, then send this request again with a new idempotency_key.'} : {}),
