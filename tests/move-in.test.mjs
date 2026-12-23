@@ -474,6 +474,10 @@ test('an import waits for approval, stops with Pause and says what is wrong with
   const outside = {source:'Agency',through:today,spentMicros:usd(5000),promisedMicros:usd(700),limitMicros:usd(9000)}
   const draft = {month:'2032-04',newSpendMicros:usd(100),currency:'USD',rationale:'One test.',outside}
   const {id} = await worker.call('budgets:write','budget.save',{proposal:draft,idempotency_key:'draft'})
+  // Next month's fees are known today. Nothing of that month can be spent yet.
+  const next = spentMicros => worker.call('budgets:write','budget.save',{proposal:{...draft,month:'2032-05',outside:{...outside,spentMicros}},idempotency_key:'next-'+spentMicros})
+  assert.equal((await next(0)).revision,1)
+  assert.deepEqual([(await next(1)).code,(await next(1)).field],['invalid_arguments','proposal'])
   await worker.policy(false,heldPolicy())
   const {outside:_,...without} = draft, money = 'the money recorded outside Trivet: USD 5000.00 spent, USD 700.00 promised', limit = 'the company limit for the month of USD 9000.00'
   for (const [key,proposal,told] of [['same',draft,[]],['lower',{...draft,outside:{...outside,spentMicros:usd(1),promisedMicros:0}},['Replaces '+money]],
