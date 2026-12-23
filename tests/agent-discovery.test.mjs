@@ -136,7 +136,7 @@ test('a held monthly decision rechecks the sponsor on approval after restart',as
   assert.deepEqual(await list(buyer),['trivet.events.list'])
   const refused = await first()
   assert.equal(refused.state,'refused')
-  assert.equal(refused.code,'execution_failed')
+  assert.equal(refused.code,'forbidden')
   const db = await database()
   const count = () => db.prepare('SELECT count(*) AS total FROM trivet_decisions').first('total')
   assert.equal(await count(),1)

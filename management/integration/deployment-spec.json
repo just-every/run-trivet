@@ -204,6 +204,12 @@
       "name": "0033_orders.sql",
       "sha256": "4c0f7c87a92068201f3fcfbe7c798848cfc85d5a2cf80a3a3163baf8de28fa22",
       "sql": "CREATE TABLE trivet_orders (\n  id TEXT PRIMARY KEY,\n  paid_at TEXT,\n  currency TEXT NOT NULL CHECK(length(currency)=3),\n  amount_minor INTEGER CHECK(amount_minor>0),\n  refunded_minor INTEGER NOT NULL DEFAULT 0 CHECK(refunded_minor>=0),\n  source TEXT,\n  campaign TEXT,\n  first_order TEXT,\n  received_at TEXT NOT NULL,\n  CHECK((paid_at IS NULL)=(amount_minor IS NULL)),\n  CHECK(amount_minor IS NULL OR refunded_minor<=amount_minor),\n  CHECK(campaign IS NULL OR source IS NOT NULL)\n);\nCREATE INDEX trivet_orders_paid ON trivet_orders(paid_at);\nCREATE INDEX trivet_orders_received ON trivet_orders(received_at);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0034_business_open.sql",
+      "sha256": "e29badeca151e4680e8613a6c7838f0064b1db3bff8085209fae579249fdc161",
+      "sql": "-- Installation-local, short-lived authorizations, never owner sign-in links.\n-- Older erasure plans reject new FK dependents even when empty. Check the\n-- owner in the redemption transaction and forget grants on owner deletion.\nCREATE TABLE IF NOT EXISTS oa_business_opens (\n id TEXT PRIMARY KEY NOT NULL, token_hash TEXT NOT NULL UNIQUE,\n operator_id TEXT NOT NULL, operator_version INTEGER NOT NULL,\n created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, consumed_at INTEGER,\n issuer_origin TEXT NOT NULL, tool_origin TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS oa_business_opens_operator ON oa_business_opens(operator_id);\nCREATE TRIGGER IF NOT EXISTS oa_forget_business_opens AFTER DELETE ON oa_operators\n BEGIN DELETE FROM oa_business_opens WHERE operator_id=OLD.id; END;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

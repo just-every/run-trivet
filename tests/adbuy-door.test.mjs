@@ -13,6 +13,7 @@ import { splitSqlStatements } from '../scripts/delivery/base/sql-statements.mjs'
 import spec from '../management/integration/deployment-spec.json' with {type:'json'}
 import setup from '../rer-setup.json' with {type:'json'}
 import network from './ad-network.mjs'
+import { openFromBusiness } from './business-open.mjs'
 import { paired, person } from './paired.mjs'
 
 // The only fake is the ad network, served over loopback HTTP as a real broker would be.
@@ -80,7 +81,6 @@ test('an agent buys, changes, reads back and stops paid campaigns under the owne
     headers:{origin,'cf-connecting-ip':'192.0.2.4',host:new URL(origin).host,'content-type':'application/json'},
     body:JSON.stringify({token:claimToken,displayName:'Lee',returnTo:'/app'})}),env())
   assert.equal(claimed.status,303)
-  const cookie = claimed.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ')
   const handle = req => new URL(req.url).pathname==='/api/rer/business-settings' ? business(env()).handle(req) : agentDoor(env(),[],req).handle(req)
   const {call,policy,bind} = paired(handle,origin,keys)
   await bind()
@@ -131,7 +131,8 @@ test('an agent buys, changes, reads back and stops paid campaigns under the owne
   const held = await call('campaigns:write','campaign.apply',launchArgs)
   assert.equal(held.code,'approval_required')
   assert.equal(network.count(),1)
-  const owner = (url,init={}) => handle(new Request(origin+url,{...init,headers:{cookie,origin,'content-type':'application/json'}}))
+  const opened = await openFromBusiness({db:proxy.env.DB,keys,origin,send:(path,init) => authResponse(new Request(origin+path,init),env())})
+  const owner = (url,init={}) => handle(new Request(origin+url,{...init,headers:{cookie:opened,origin,'content-type':'application/json'}}))
   const approve = async (approvalId,value) => {
     const {approval} = await (await owner('/agents/api/approvals/'+approvalId)).json()
     assert.deepEqual(approval.summary.amount,{value,currency:'USD'})

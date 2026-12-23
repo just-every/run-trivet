@@ -7,6 +7,8 @@ import { createBusinessSettings } from './modules/business-settings/index.ts'
 import { workspace } from './trivet/routes.ts'
 import { fontDocumentResponse } from './base/font-response'
 import { createOperatorAuth, createAuthHandler, createSignInHandler, type AuthConfig } from './modules/operator-auth/index.mjs'
+import { businessOpenProof } from './modules/owner-claim/business-open.mjs'
+import type { Trust } from './modules/agent-door/index.ts'
 import { operatorMail } from './mail.server.mjs'
 import branding from './branding.json'
 
@@ -89,8 +91,17 @@ export function business(env: Bindings) {
  return createBusinessSettings({db:env.DB,trust:env.RER_BUSINESS_TRUST,team:createOperatorAuth(options(env)).businessTeam,
   business:{settings:1,values:['display_name','brand_color','logo','timezone'],team:{roles:{admin:'admin',member:'member'}}}})
 }
+/** What the Business signs with, or null for an installation that is not linked to one. */
+export function businessTrust(env: Bindings): Trust | null {
+ const issuer = env.RER_OWNER_CLAIM_ISSUER, installationId = env.RER_OWNER_CLAIM_INSTALLATION_ID, keys = env.RER_OWNER_CLAIM_PUBLIC_KEYS
+ return issuer && installationId && keys
+  ? {issuer,installationId,appOrigin:env.RER_OWNER_CLAIM_APP_ORIGIN ?? env.AUTH_ORIGIN,publicKeys:JSON.parse(keys)} : null
+}
 export function operatorAuth(env: Bindings, waitUntil?: (work: Promise<unknown>) => void) {
- return createOperatorAuth({...options(env,waitUntil), businessSettings:business(env)})
+ const trust = businessTrust(env)
+ return createOperatorAuth({...options(env,waitUntil), businessSettings:business(env),
+  // An owner who opens Trivet from the Business shows that they are there, so a first yes needs no mail.
+  ...(trust ? {businessOpenProof:businessOpenProof({db:env.DB,trust})} : {})})
 }
 
 const privateHeaders = { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex, nofollow' }
@@ -124,7 +135,7 @@ async function handleAuthResponse(request: Request, original: Bindings, waitUnti
   if (!session) return new Response(null, { status: 303, headers: { ...privateHeaders, location: '/signin' } })
   if (!['owner','admin'].includes(session.operator.role)) return new Response('Forbidden',{status:403,headers:privateHeaders})
   const brand = await business(env).publicBrand()
-  return workspace(request,env,{id:session.operator.id,name:session.operator.displayName},brand.displayName ?? branding.name)
+  return workspace(request,env,{id:session.operator.id,name:session.operator.displayName},brand.displayName ?? branding.name,session.operator.role === 'owner')
  }
  return null
 }

@@ -195,7 +195,7 @@ test('changes compare intent, refuse stale decisions and drift, and keep the com
 
 test('the daily money ceiling is rechecked at execution and lost purchases keep counting',async t=>{
   let lookup
-  const {policy,request,decide,apply,read,raw,owner,database,reads,writes,restart} = await desk(t,async req=>{
+  const {policy,request,decide,post,apply,read,raw,owner,database,reads,writes,restart} = await desk(t,async req=>{
     const response = await network.fetch(req)
     if (!lookup || req.method!=='GET') return response
     const {campaigns:[match]} = await response.json()
@@ -228,8 +228,10 @@ test('the daily money ceiling is rechecked at execution and lost purchases keep 
   assert.equal((await decide(first)).state,'executed')
   await restart()
   // The yes is decided again against today's spend, which the second purchase would now exceed.
-  const denied = await decide(later)
-  assert.deepEqual([denied.state,denied.code],['refused','policy_blocked'])
+  // Nothing ran, so the yes is given back and the request waits for the next day's limit.
+  const denied = await post(later), tomorrow = new Date(Math.floor(Date.now()/864e5+1)*864e5).toISOString()
+  const {code,again_from,approval} = await denied.json()
+  assert.deepEqual([denied.status,code,again_from,approval.state],[409,'policy_blocked',tomorrow,'pending'])
   assert.equal(writes.length,1)
   assert.equal((await apply(create('another'))).code,'policy_blocked')
   // The matching receipt counts its own charge once. A new revision cannot

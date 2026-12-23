@@ -9,7 +9,7 @@ import { account, february, march, name, reporting } from './google-reporting.mj
 test('a delegated reader crosses expiry, loses a reply and reads closed and provisional windows',async t=>{
   const {checked,rpc,read,queries,issued,edge,audit,call} = await reporting(t)
   const listing = await rpc(checked,'tools/list')
-  assert.deepEqual(listing.tools.map(tool=>tool.name),[name])
+  assert.deepEqual(listing.tools.map(tool=>tool.name),[name,'trivet.results.read'])
   const [tool] = listing.tools
   assert.match(tool.description,/offline OAuth/)
   assert.equal(tool.annotations.readOnlyHint,true)
