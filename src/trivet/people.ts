@@ -186,6 +186,7 @@ const door: AgentArtifactMap = {artifacts:[
   {table:'agent_door_replay_aliases',columns:['agent','alias','call_id','tombstone'],unrelated},
   {table:'agent_door_retired_refs',columns:['digest','marker'],unrelated},
   {table:'agent_door_installer_grants',columns:['id','token_hash','request_jti','kid','agent','agent_name','job','scopes','sponsor','issued_at','expires_at','revoked_at','revoked_by','revoked_person'],unrelated},
+  {table:'agent_door_standing_approvals',columns:['id','business','installation','owner','native_owner','surface','rule','classes','granted_at','granted_by_approval','revoked_at','revoked_by'],unrelated},
   {table:'agent_door_access_revocations',columns:['issuer','origin','business','installation_id','token_id','token_exp'],unrelated},
 ]}
 
