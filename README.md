@@ -1,6 +1,6 @@
 # Trivet · Paid advertising
 
-**Which campaign earned another dollar?** Compare a closed month of Google Ads spend to qualified leads and net receipts. See what you can trace, what you cannot attribute and what evidence could change your decision. When the owner connects an ad network, an agent can buy, change and stop campaigns within a hard cap, and read their spend by source and campaign.
+**Which campaign earned another dollar?** Compare a closed month of Google Ads or Meta Ads spend to qualified leads and net receipts. See what you can trace, what you cannot attribute and what evidence could change your decision. When the owner connects an ad network, an agent can buy, change and stop campaigns within a hard cap, and read their spend by source and campaign.
 
 ## Start a private installation
 
@@ -24,6 +24,10 @@ Open the private sign-in link printed by the command on this computer. Keep it o
 ## Before the first campaign
 
 Ask your [paired agent](docs/agents.md#save-a-first-budget) to propose a monthly budget and save its reasons. A proposal can recommend zero new spend even when past activity is unknown. Sign in at `/app` and open **Budget drafts** to review the amount, author and earlier revisions. Saving a proposal never starts an ad or authorises a payment.
+
+## Move from another tool, an agency or a spreadsheet
+
+[Move in](docs/move-in.md) names the files to ask for from Google Ads or Meta Ads Manager, how your agent brings up to two years in, what stays where it is, when the old tool can go and how to take everything out again.
 
 ## Reconcile a month
 
