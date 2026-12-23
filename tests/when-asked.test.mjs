@@ -82,6 +82,20 @@ test('a higher cap for an ended campaign that runs on counts the cap its end had
   assert.match(await left(unread.id,'later',{endDate:day(5)}),/^Left after a yes · USD 380\.00 .*new USD 20\.00 .*and USD 100\.00 .*had freed/)
 })
 
+test('a higher cap is held against the month its ad starts in',async t => {
+  const {policy,request,call} = await desk(t)
+  await policy()
+  const now = new Date(), first = new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+2,1)).toISOString().slice(0,10), start = first.slice(0,8)+'10'
+  await call('budgets:write','budget.save',{idempotency_key:'later-month',proposal:{month:first.slice(0,7),newSpendMicros:0,currency:'USD',rationale:'The month.',
+    outside:{source:'Flyers',through:first,spentMicros:0,promisedMicros:0,limitMicros:usd(300)}}})
+  const {campaign:{id}} = await call('campaigns:write','campaign.apply',ad('later',50,{startDate:start,endDate:first.slice(0,8)+'20'}))
+  await policy(false,held)
+  const raised = lines(await request({op:'change',id,revision:1,set:{capMicros:usd(80)},idempotency_key:'raise'}))
+  assert.equal(raised[2],`Limit for ${first.slice(0,7)} · USD 300.00 (300000000 micros)`)
+  assert.equal(raised[4],'Already committed to ads bought here · USD 50.00 (50000000 micros)')
+  assert.match(raised[5],/^Left after a yes · USD 220\.00 .*new USD 30\.00/)
+})
+
 test('an extension shows the last read spend with its time, and a later read does not end the request',async t => {
   const {policy,request,decide,call,read,database} = await desk(t)
   await policy()

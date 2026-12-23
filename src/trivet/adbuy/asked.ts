@@ -59,5 +59,5 @@ export async function figures(i: Intent, ctx: ToolContext) {
   const over = !row.pending && pastEnd(row) || until !== null && until < today.slice(0,8)+'01'
   const freed = over && longer && (next.endDate === null || next.endDate >= today) ? Math.max(0,row.spec.capMicros-(row.observed?.spentMicros ?? 0)) : 0
   return longer || increase > 0 ? whenAsked(ctx,async () => [lastSpend(row),
-    ...(increase > 0 ? await monthLines(ctx,{...next,startDate:null},increase,freed) : [])]) : []
+    ...(increase > 0 ? await monthLines(ctx,next,increase,freed) : [])]) : []
 }
