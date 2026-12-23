@@ -13,3 +13,4 @@ CREATE TABLE trivet_orders (
   CHECK(campaign IS NULL OR source IS NOT NULL)
 );
 CREATE INDEX trivet_orders_paid ON trivet_orders(paid_at);
+CREATE INDEX trivet_orders_received ON trivet_orders(received_at);

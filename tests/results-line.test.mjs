@@ -135,7 +135,7 @@ test('orders posted by any payment tool make one line per advert or letter',asyn
     // Nobody told Trivet what the letter cost, so that and the cost of its buyer stay unknown.
     assert.deepEqual(row(of('spring')),[null,12,0,1,1,0,0,null])
     assert.match(of('spring').says,/^letter \/ spring: spend unknown.*12 visits; 0 requests; 1 paid order \(1 buyer\), received 25\.00 USD\. What one buyer cost is unknown\.$/)
-    assert.equal(of('search').says,`search advert (${source} / search): spent 100.00 USD; 40 visits; 3 requests; 3 paid orders (2 buyers, 1 later payment), received 350.00 USD. One buyer cost 50.00 USD.`)
+    assert.equal(of('search').says,`"search advert" (${source} / search): spent 100.00 USD; 40 visits; 3 requests; 3 paid orders (2 buyers, 1 later payment), received 350.00 USD. One buyer cost 50.00 USD.`)
     assert.deepEqual([answer.unknownSource.paidOrders,answer.unknownSource.buyers,answer.unknownSource.laterPayments,answer.unknownSource.money],[2,1,1,[money('USD','130.45','0.00','130.45')]])
     assert.deepEqual([answer.connect,answer.window.timeZone],[[],'America/Los_Angeles'])
     assert.match(answer.definition,/does not prove that the advert caused it/)

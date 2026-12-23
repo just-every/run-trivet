@@ -31,7 +31,7 @@ Ask your [paired agent](docs/agents.md#save-a-first-budget) to propose a monthly
 
 ## Which advert to keep
 
-[One call](docs/results.md) gives an agent a line for each advert or letter: money spent, visits, requests, paid orders, money back and what one buyer cost. Any payment tool can post the orders, so nobody types them.
+[One call](docs/results.md) gives an agent a line for each advert or letter: money spent, visits, requests, paid orders, money back and what one buyer cost. Any payment tool can post the orders, so nobody types them. Without one that posts, the line shows spend, visits and requests, and orders as unknown.
 
 ## Move from another tool, an agency or a spreadsheet
 

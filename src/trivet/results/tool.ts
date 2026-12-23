@@ -6,7 +6,8 @@ import { spendWindow } from '../adbuy/spend.ts'
 import { allCampaigns } from '../adbuy/store.ts'
 import { ordersConnected, orderSums } from './orders.ts'
 import { readVisits, visitsGoal, visitsMissing } from './visits.ts'
-import { resultLines } from './line.ts'
+import { rankedLabels, resultLines, word } from './line.ts'
+import { savedSpend } from './saved.ts'
 
 const campaignsRead = 500, usualDays = 28
 const later = (day: string, days: number) => new Date(Date.parse(day) + days * 864e5).toISOString().slice(0, 10)
@@ -51,7 +52,8 @@ export function resultsTool(env: Bindings, reader: (ctx: ToolContext) => Promise
     description: 'Start here for which advert to keep or what a buyer cost. Without arguments it answers for the last four weeks, today included. '
       + 'One line per advert or letter: money spent, visits, requests, paid orders, money received and given back, and oneBuyerCost. says puts the line in a sentence. '
       + 'You supply no records: spend comes from the ad network, visits and requests from the connected analytics tool, orders from the payment tool. '
-      + 'Read unknownSource and gaps before you compare lines: orders without a label are counted there with their amount. null is unknown, never zero. '
+      + 'For whole calendar months, with decisions:read, a campaign bought elsewhere takes its spend from the saved months. '
+      + 'Read unknownSource and gaps before you compare lines: orders without a label are counted there, with the date and a reference of each. null is unknown, never zero. '
       + 'An order is on a line because it carries the label. This does not prove that the advert caused it. '
       + 'from and to are the company’s own dates, to exclusive. If something is not connected, connect says what the owner sets once (docs/results.md).',
     scope: 'campaigns:read', readOnly: true, classes: ['sensitive'], clauses: ['ADS-EVIDENCE-001', 'ADS-DECISION-001', 'ADS-AGENT-001'],
@@ -80,8 +82,13 @@ export function resultsTool(env: Bindings, reader: (ctx: ToolContext) => Promise
         spendWindow(adNetwork(env), campaigns, from, to, newest.length > campaigns.length),
         readVisits(env, from, later(to, -1), wanted),
       ])
+      const evidence = {campaigns, from: instants.from, spend, visits, orders}, ranked = rankedLabels(evidence)
+      // Saved months are read with decisions:read everywhere else, so an agent without it does not get their figures here.
+      const saved = ctx.scopes.includes('decisions:read')
+        ? await savedSpend(ctx.db, from, to, ranked.labels.filter(label => !label.bought.length), bought.flatMap(row => row.networkId ? [row.networkId] : [])) : new Map()
       await check()
-      const read = resultLines({campaigns, from: instants.from, spend, visits, orders})
+      const read = resultLines(evidence, ranked, saved)
+      const silent = 'coverage' in spend && spend.coverage && 'not_reported' in spend.coverage ? spend.coverage.not_reported : []
       const noVisits = visitsMissing(env), goal = visitsGoal(env), final = 'coverage' in spend && spend.coverage && 'final_through' in spend.coverage ? spend.coverage.final_through : null
       const connect = [
         ...(ordersConnected(env) ? [] : ['Paid orders: the owner saves TRIVET_ORDERS_KEY and gives the payment tool ' + ctx.origin + '/api/orders.']),
@@ -94,11 +101,13 @@ export function resultsTool(env: Bindings, reader: (ctx: ToolContext) => Promise
         ...(orders?.heldRefunds ? [`${orders.heldRefunds} refunded ${orders.heldRefunds === 1 ? 'order has' : 'orders have'} no payment on record yet and is in no figure.`] : []),
         ...(read.unknownSource?.paidOrders ? [`${read.unknownSource.paidOrders} paid ${read.unknownSource.paidOrders === 1 ? 'order has' : 'orders have'} no known source. See unknownSource.`] : []),
         ...(spend.as_of === null && campaigns.length ? [`The ad network gave no spend (${spend.reasons.join(', ')}).`] : []),
+        ...(silent.length ? [`The ad network gave no figure yet for ${silent.slice(0, 5).map(row => `${word(row.campaign)} on ${row.days.slice(0, 5).join(', ')}${row.days.length > 5 ? ` and ${row.days.length - 5} more days` : ''}`).join('; ')}${silent.length > 5 ? ` and ${silent.length - 5} more` : ''}. Their spend can be short.`] : []),
         ...(final && to > final ? [`Spend from ${final} on can still change.`] : []),
+        ...(read.lines.some(line => line.spentFrom === 'saved_months') ? ['Spend from saved months counts days in the time zone of the ad account.'] : []),
         ...(newest.length > campaigns.length ? [`Only the newest ${campaignsRead} campaigns are here.`] : []),
         ...(!noVisits.length && !visits ? ['The analytics tool gave no usable answer, so visits and requests are unknown.'] : []),
         ...(visits && goal && !visits.requests ? [`The goal ${JSON.stringify(goal)} was not counted once in this window. Requests stay unknown until it is seen, in case its name is wrong.`] : []),
-        ...(visits?.timeZone && visits.timeZone !== timeZone ? [`Visits use the analytics site’s days (${visits.timeZone}).`] : []),
+        ...(visits?.timeZone && visits.timeZone !== timeZone ? [`Visits use the analytics site’s days (${word(visits.timeZone)}).`] : []),
         ...(timeZone !== 'UTC' && spend.as_of !== null ? ['The ad network reports spend in UTC days, so the first and last day can differ by some hours.'] : []),
       ]
       return {result: {window: {...window, end: 'exclusive', timeZone}, asOf: new Date(ctx.now()).toISOString(), spendAsOf: spend.as_of, gaps, ...read, connect}}

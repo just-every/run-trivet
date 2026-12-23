@@ -114,23 +114,31 @@ export async function ordersDoor(request: Request, env: Bindings): Promise<Respo
 }
 
 export interface OrderSum { source: string | null; campaign: string | null; currency: string; later: number; orders: number; undone: number; paid: number; refunded: number }
+export interface LooseOrder { reference: string; paidAt: string; currency: string; amount: number; refunded: number; later: number }
+const looseOrders = 50
 
 /** Paid orders of a window by label. A later payment without a label of its own takes its buyer's first order's. */
 export async function orderSums(db: D1Database, days: {from: string; to: string}, instants: {from: string; to: string}) {
   const own = (field: string) => `CASE WHEN o.source IS NULL THEN f.${field} ELSE o.${field} END`
-  const [sums, held, since] = await db.batch([
+  const inWindow = `FROM trivet_orders o LEFT JOIN trivet_orders f ON f.id=o.first_order
+      WHERE o.paid_at>=min(?1,?3) AND o.paid_at<max(?2,?4) AND CASE WHEN length(o.paid_at)=10
+        THEN o.paid_at>=?1 AND o.paid_at<?2 ELSE o.paid_at>=?3 AND o.paid_at<?4 END`
+  const window = [days.from, days.to, instants.from, instants.to]
+  const [sums, held, since, loose] = await db.batch([
     db.prepare(`SELECT ${own('source')} AS source,${own('campaign')} AS campaign,o.currency,o.first_order IS NOT NULL AS later,
         count(*) AS orders,sum(o.refunded_minor=o.amount_minor) AS undone,sum(o.amount_minor) AS paid,sum(o.refunded_minor) AS refunded
-      FROM trivet_orders o LEFT JOIN trivet_orders f ON f.id=o.first_order
-      WHERE o.paid_at>=min(?1,?3) AND o.paid_at<max(?2,?4) AND CASE WHEN length(o.paid_at)=10
-        THEN o.paid_at>=?1 AND o.paid_at<?2 ELSE o.paid_at>=?3 AND o.paid_at<?4 END
-      GROUP BY 1,2,3,4`).bind(days.from, days.to, instants.from, instants.to),
+      ${inWindow} GROUP BY 1,2,3,4`).bind(...window),
     db.prepare('SELECT count(*) AS orders FROM trivet_orders WHERE paid_at IS NULL AND refunded_minor>0'),
-    db.prepare('SELECT min(received_at) AS received,min(paid_at) AS paid FROM trivet_orders'),
+    // Two reads, so that each takes one row from its index.
+    db.prepare('SELECT (SELECT min(received_at) FROM trivet_orders) AS received,(SELECT min(paid_at) FROM trivet_orders) AS paid'),
+    db.prepare(`SELECT o.id AS reference,o.paid_at AS paidAt,o.currency,o.amount_minor AS amount,o.refunded_minor AS refunded,o.first_order IS NOT NULL AS later
+      ${inWindow} AND ${own('source')} IS NULL ORDER BY o.paid_at DESC,o.id LIMIT ${looseOrders}`).bind(...window),
   ])
   const first = since.results[0] as {received: string | null; paid: string | null}
   return {
     sums: sums.results as unknown as OrderSum[], heldRefunds: (held.results[0] as {orders: number}).orders,
+    /** The newest orders without a label, so that someone can look them up in the payment tool. */
+    loose: loose.results as unknown as LooseOrder[],
     /** First moment orders are known from, or null when none has ever arrived. */
     since: first.received && (first.paid && first.paid < first.received ? first.paid : first.received),
   }
