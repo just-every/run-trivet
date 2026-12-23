@@ -92,8 +92,8 @@ test('private person pages and MCP distinguish two ads through the last characte
   assert.match(activity,/Approved\. The action ran/)
   assert.match(activity,/Declined/)
   assert.doesNotMatch(activity,/Waiting for an approver|Result sent to the agent/)
-  assert.match(done,/unknown delivery outcome/)
-  assert.match(done,/2,501 USD counts minor units.*USD 25\.01/)
+  assert.match(done,/not confirmed until the agent has checked it there/)
+  assert.match(done,/Policy counts it as USD 25\.01, rounded up \(2,501 minor units\)/)
   assert.equal((await decide(b)).state,'executed')
   await restart()
   const {campaign:pending} = await read({createKey:second.idempotency_key})
@@ -118,6 +118,20 @@ test('private person pages and MCP distinguish two ads through the last characte
     ...campaignWithoutKey(),name:'Spring & summer',audience:{...campaign.audience,locations:['US','CA'],languages:['en','fr']},
     creative:{...campaign.creative,headline:'Spring <sale>',body:long+'B',destination:tagged},
   }}])
+})
+
+test('a whole amount is named once in plain figures and stays on the page of the decided purchase',async t=>{
+  const {policy,request,decide,owner} = await desk(t)
+  await policy(false,held)
+  const row = await request({...create('plain'),launch:true,campaign:{...campaign,dailyBudgetMicros:25000000,capMicros:400000000}})
+  const page = async()=>(await owner('/agents/approvals/'+row.id)).text()
+  for (const shown of [items(row),await page()]) {
+    assert.match(shown,/Exact commitment · USD 400\.00\./)
+    assert.doesNotMatch(shown,/micros|is rounded|rounded up|40,000 USD/)
+  }
+  assert.equal((await decide(row)).state,'executed')
+  const done = await page()
+  for (const line of ['Exact commitment · USD 400.00.','Daily budget · USD 25.00','Hard lifetime cap · USD 400.00']) assert.ok(done.includes(line),line)
 })
 
 function campaignWithoutKey() {
