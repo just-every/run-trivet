@@ -124,6 +124,30 @@ Trivet has one job of its own, at minute 23 of every hour. It deletes the stored
 
 Read the ones after the version you have, up to the one you take. A release that is not listed needs nothing but the steps above.
 
+### Trivet 0.1.36
+
+No migration, new setting, new binding or new scope. The store stays at 0032 and rer stays at 0.2.278. Approval pages say more, an ended campaign needs the authority of a resume to start again, and large files need less memory.
+
+Before the update:
+
+1. Decide who may start ads. A later end date that makes an ended campaign run again is now classed `live`, as `resume` is. A policy that holds `live` holds it, and one that lets agents do `live` acts alone lets it through.
+2. Open **Agents** and answer the waiting requests in the first row below. Afterwards they close as `approval_evidence_changed`, because their page now says more. Nothing runs, nothing is bought, and the agent asks again with a new `idempotency_key`. The others wait on and run once when somebody says yes.
+
+| After the update, a yes to a request from before it | Requests |
+| --- | --- |
+| Closes it, and nothing runs | a monthly decision; an import, update or undo of past months; a deletion; a revision of a budget; a campaign decision with inquiries that belong to other sources or lie outside its window; a later end date for an ended campaign; a pause of a Google campaign by its ID; any request whose names or texts hold unusual spaces or invisible characters |
+| Carries it out once | a campaign purchase, resume or other change; a new budget; a campaign decision without such inquiries |
+
+After the update:
+
+1. Reload open pages.
+2. If a purchase at your own broker answered `network_refused` with HTTP 408 before the update, look for the campaign at the broker. It may exist there although Trivet does not count it.
+3. For **Look for lost records**, give `--missing` the name of a new file. The script no longer writes over one.
+
+Undo: 0.1.35 has the same tables, and both versions read each other's records. Answer the waiting requests in the first row above first, because 0.1.35 closes them in the same way. Then follow [Go back](#go-back) without step 4. Hosted, `rer deploy --put-back` works, because both versions have the same tables. On 0.1.35 a later end date starts an ended campaign again without asking for `live`, and the pages show less, so look at the campaign or the month itself before you say yes. Requests that nobody answered meanwhile are good again when 0.1.36 returns.
+
+For the [rehearsal](tests/release-35-return.mjs), keep the built `dist/server` of 0.1.35 outside the checkout, build this version and run `TRIVET_PARENT_35=/path/to/server node --experimental-strip-types --test tests/release-35-return.mjs`.
+
 ### Trivet 0.1.35
 
 Migration `0032_agent_standing_approvals.sql` adds the table of lasting approvals. Apply it before the new Worker serves. The steps of [Update](#update) do that. Trivet sends customers nothing, so the table stays empty. rer goes to 0.2.278. The copy of Agent Door is that of Base `rer-v0.2.278`, commit `8a5c7310c9b7404551e078050b19ea5224831b74`. No new scope. `trivet.history.export` is a new tool under `decisions:read`.
