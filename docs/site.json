@@ -1,19 +1,19 @@
 {
   "sections": [
     { "title": "Start here", "pages": [
-      { "slug": "getting-started", "title": "Run Trivet locally", "file": "getting-started.md" },
-      { "slug": "connect-agent", "title": "Connect your agent", "file": "connect-agent.md" },
-      { "slug": "first-budget", "title": "Your first budget", "file": "first-budget.md" },
-      { "slug": "first-campaign", "title": "One small campaign from start to finish", "file": "first-campaign.md" },
-      { "slug": "move-in", "title": "Move in from another tool", "file": "move-in.md" }
+      { "slug": "getting-started", "title": "Run Trivet locally", "file": "getting-started.md", "about": "One line in a terminal, on your own computer." },
+      { "slug": "connect-agent", "title": "Connect your agent", "file": "connect-agent.md", "about": "Optional. For an AI agent you already run. Trivet has none of its own." },
+      { "slug": "first-budget", "title": "Your first budget", "file": "first-budget.md", "about": "Needs an agent, which writes the draft. You read it." },
+      { "slug": "first-campaign", "title": "One small campaign from start to finish", "file": "first-campaign.md", "about": "Needs an agent and an ad broker that speaks Trivet's interface. None comes with Trivet." },
+      { "slug": "move-in", "title": "Move in from another tool", "file": "move-in.md", "about": "An agent brings in up to two years at once. By hand it is one month at a time." }
     ] },
     { "title": "Month-end close", "pages": [
-      { "slug": "exports", "title": "Prepare the two exports", "file": "exports.md" },
-      { "slug": "exclusions", "title": "Exclusions and exceptions", "file": "exclusions.md" },
-      { "slug": "close", "title": "Close a month", "file": "close.md" },
-      { "slug": "decisions", "title": "Record a decision", "file": "decisions.md" },
-      { "slug": "revisions", "title": "Revisions and CSV export", "file": "revisions.md" },
-      { "slug": "delete-a-person", "title": "See or delete a customer's data", "file": "delete-a-person.md" }
+      { "slug": "exports", "title": "Prepare the two exports", "file": "exports.md", "about": "The ad report and the sales file, column by column." },
+      { "slug": "exclusions", "title": "Exclusions and exceptions", "file": "exclusions.md", "about": "Why an amount is left out or stays unresolved." },
+      { "slug": "close", "title": "Close a month", "file": "close.md", "about": "By hand, in five steps. No agent and no ad login." },
+      { "slug": "decisions", "title": "Record a decision", "file": "decisions.md", "about": "One choice for each campaign, your reasons and a date to look again." },
+      { "slug": "revisions", "title": "Revisions and CSV export", "file": "revisions.md", "about": "Late payments make a new version. The old one stays." },
+      { "slug": "delete-a-person", "title": "See or delete a customer's data", "file": "delete-a-person.md", "about": "An agent does this for you, with access you give it." }
     ] }
   ]
 }

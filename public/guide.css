@@ -19,6 +19,7 @@ h2 a:hover,h2:target a{color:var(--trivet-ground);text-decoration:underline}
 .anchors,article nav{display:flex;gap:8px 24px;flex-wrap:wrap;margin:24px 0;font-size:16px;font-weight:650}
 article nav{justify-content:space-between;margin:44px 0 0;border-top:1px solid #e2cbbb;padding-top:20px}
 .topic{padding:12px 0;border-bottom:1px solid #eeddd0;font-weight:650}
+.topic p{margin:2px 0 0;font-size:16px;font-weight:450}
 code{font: .89em Plex,monospace;background:#fff6ec}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#fff6ec;padding:16px}
 li+li{margin-top:12px}
