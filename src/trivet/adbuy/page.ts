@@ -6,7 +6,7 @@ import type { NetworkStatus } from './network.ts'
 import type { MonthLeft } from '../budget/month-left.ts'
 import { outsideText } from '../budget/outside.ts'
 import { closeFrom } from './lost.ts'
-import type { PersonStop } from './stop.ts'
+import { confirmedStop, type PersonStop } from './stop.ts'
 import { stopLine } from './stop-page.ts'
 import { closedAsLost, foundAgain, pastEnd, type Campaign, type CampaignTag, type Commitment } from './store.ts'
 
@@ -62,7 +62,7 @@ function decision(row: CampaignDecision, tagged: CampaignTag[]) {
 /** What became of a purchase whose answer was lost, and the press that closes it. */
 function lostText(c: Campaign, now: number) {
   const again = foundAgain(c), {search} = c
-  if (again) return `<p><strong>This purchase turned up.</strong> It was closed as lost ${when(again.closedAt)}, and the network named it ${when(again.foundAt)}. Its cap counts again. If you do not want it, ${c.networkId ? 'stop it here' : 'stop it at the network itself. Its answer does not match the purchase, so Trivet cannot stop it'}.</p>`
+  if (again) return `<p><strong>This purchase turned up.</strong> It was closed as lost ${when(again.closedAt)}, and the network named it ${when(again.foundAt)}. ${confirmedStop(c) ? 'It is stopped now.</p>' : `Its cap counts again. If you do not want it, ${c.networkId ? 'stop it here' : 'stop it at the network itself. Its answer does not match the purchase, so Trivet cannot stop it'}.</p>`}`
   if (closedAsLost(c)) return `<p>Closed as lost by ${escape(search!.by)} ${when(search!.closed!)}. Its cap is not counted and what it cost is unknown. Trivet goes on looking, last ${when(search!.last)}. If it turns up, it counts again and you are told here.</p>`
   if (c.networkId || c.pending !== 'create') return ''
   if (search?.found) return '<p>The network named a campaign for this purchase that does not match it. Ask the broker about it. Its cap counts in full.</p>'
@@ -83,7 +83,7 @@ function section(c: Campaign, decisions: CampaignDecision[], tags: CampaignTag[]
   return `<section class="campaign" id="${escape(c.id)}">
     <h2>${escape(c.spec.name)}</h2>
     <p>${escape(c.spec.creative.headline)}<br>${escape(c.spec.creative.body)}</p>
-    <p><strong>${!o ? 'Not confirmed by the network' : c.pending === 'stop' && o.status !== 'stopped' ? 'May still be running' : o.status === 'active' && pastEnd(c) ? 'Ended '+escape(o.endDate) : o.status === 'in_review' && !o.review ? 'The network is still checking the ad, so it does not run yet' : delivery[o.status]}</strong>${pending.map(unsettled).join('')}${o?.uncertainty ? ' · The last network answer conflicts with an earlier one' : ''}
+    <p><strong>${!o ? 'Not confirmed by the network' : (stop || c.pending === 'stop') && !confirmedStop(c) ? 'May still be running' : o.status === 'active' && pastEnd(c) ? 'Ended '+escape(o.endDate) : o.status === 'in_review' && !o.review ? 'The network is still checking the ad, so it does not run yet' : delivery[o.status]}</strong>${pending.map(unsettled).join('')}${o?.uncertainty ? ' · The last network answer conflicts with an earlier one' : ''}
       · ${o ? `${cap(o.spentMicros)} spent of a ${cap(c.spec.capMicros)} cap${asked === undefined ? '' : ` · A ${cap(asked)} cap was requested`}${
         o.capMicros === c.spec.capMicros ? '' : ` · The network has a ${cap(o.capMicros)} cap`} · Last read ${when(c.observedAt!)}`
         : `Cap ${cap(c.spec.capMicros)} · Spend unknown`}</p>

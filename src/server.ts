@@ -69,7 +69,8 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
   // Without this, files in a call nobody decided stay stored until the next agent call.
   async scheduled(_controller, env) {
     // First of all the ads a person told Trivet to stop and the network has not confirmed. Those can still cost money.
-    await stopAgain(runtimeBindings(env), Date.now())
+    // A fault there is reported at the end and keeps nothing below from running.
+    const [stops] = await Promise.allSettled([stopAgain(runtimeBindings(env), Date.now())])
     // A request for an ad whose last day is over can buy nothing any more. It ends before its contents are dropped below.
     await endPassed(env.DB, Date.now())
     await tellEnded(runtimeBindings(env), Date.now())
@@ -82,5 +83,6 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     await lookAgain(runtimeBindings(env), Date.now())
     // Sessions and links that ended over 30 days ago. People, open invitations, the owner's key and the audit record stay.
     await expireSignInRows(env.DB)
+    if (stops.status === 'rejected') throw stops.reason
   },
 } satisfies ExportedHandler<Bindings>)

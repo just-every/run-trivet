@@ -15,7 +15,7 @@ import { figures } from './asked.ts'
 import { refusePassed } from './dates.ts'
 import { closeFrom, closing, lookFor, notClosable, noteEmpty, noteFound } from './lost.ts'
 import { stopIfAsked } from './stop.ts'
-import { needsNewYes, refuseStopped, stoppedByPerson, stoppedLine } from './stopped.ts'
+import { needsNewYes, refuseStopped, stoppedByPerson, stoppedLines } from './stopped.ts'
 import { takeBack, takeBackSummary } from './take-back.ts'
 import { spendWindow } from './spend.ts'
 import { managedSpend, googleSpend } from './paid-spend.ts'
@@ -514,7 +514,7 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
       const admitted = await campaignAuthority(ctx)
       if (!admitted) throw new ToolRefusal('authority_changed', 'Campaign authority is no longer current.')
       reviewed.set(args, {proposal, admitted})
-      return summary(proposal, today(ctx), [...await stoppedLine(ctx, proposal), ...await figures(proposal, ctx)])
+      return summary(proposal, today(ctx), [...await stoppedLines(ctx, proposal), ...await figures(proposal, ctx)])
     },
     async run(args, ctx) {
       permit(ctx.person)

@@ -46,6 +46,8 @@ export const endings = {
   // Campaigns. A purchase that the network refused leaves no row. An ad that was bought paused was never stopped.
   trivet_campaigns:{gone:'an ended purchase',ended:row => when(row.status === 'stopped' || row.pending === 'stop','a stopped campaign'),
     resting:row => when(row.status === 'paused' || row.pending === 'pause','a paused campaign')},
+  // A person can stop an ad before the network has named it. Then only this record says so.
+  trivet_campaign_decisions:{ended:row => when(json(row.evidence)?.stop,'a stopped campaign')},
   trivet_lost_purchases:{key:['campaign'],ended:row => when(row.closed_at && !row.found_at,'a purchase closed as lost')},
   // The network refused these three, so nothing was paused.
   trivet_google_pauses:{key:['request'],ended:row => when(row.confirmed || !['invalid_request','rate_limited','access_denied'].includes(row.response),'a campaign paused at Google')},

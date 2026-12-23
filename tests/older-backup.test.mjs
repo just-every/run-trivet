@@ -39,7 +39,7 @@ const quiet = {
   oa_operators:'Everybody but the owner needs a new invitation after a restore.',
   oc_idp_grants:'Used once at set-up.',oc_owner_claims:'Used once at set-up.',
   rer_dependency_installation:'The name of this installation.',rer_dependency_link:'A connection. Its key is in no backup.',
-  trivet_budget_drafts:'Figures.',trivet_campaign_decisions:'What somebody decided. Stop and pause are at the campaign.',
+  trivet_budget_drafts:'Figures.',
   trivet_decisions:'Figures and what somebody decided.',trivet_orders:'Figures.',
   trivet_staged:'Comparisons that were never saved. The hourly job removes them.',
 }
@@ -128,6 +128,8 @@ test('an older backup is refused beside a newer one that holds an ending it does
     () => apply({op:'pause',id:paused.id}),() => apply({op:'close',id:lost.campaign.id}),
     () => post(`/agents/api/agents/${encodeURIComponent(key.agent)}/revoke`),() => apply({op:'stop',id:stopped.id}),
     () => run("UPDATE agent_door_standing_approvals SET revoked_at=?,revoked_by='n'",at),() => reader.retire())
+  // A person's stop of a purchase that the network has not named yet changes nothing at the campaign.
+  await next(['a stopped campaign'],() => run("INSERT INTO trivet_campaign_decisions(id,campaign,request,recorded,choice,reasons,evidence,actor,actor_id) VALUES('p1',?,'p1',?,'stop','r','{\"stop\":{\"role\":\"owner\"}}','Lee','o')",lost.campaign.id,at))
   // A campaign that runs again takes nothing away. A deleted person does.
   await next(['a deleted person'],() => apply({op:'resume',id:paused.id}),
     () => ok('decisions:write','person.delete',{person:[customer],idempotency_key:'forget'}))

@@ -4,6 +4,7 @@ import { escape } from '../close/format.ts'
 import { NetworkFailure, type AdNetwork } from './network.ts'
 import { adNetwork } from './providers.ts'
 import { money, quote } from './review.ts'
+import { confirmedStop } from './stop.ts'
 import { closedAsLost, loadCampaign, observationIssue, observe, type Campaign } from './store.ts'
 
 // A purchase whose answer was lost, and which the network does not know either. It can be closed after a day of lookups
@@ -104,7 +105,8 @@ async function tellOwner(env: Bindings, at: string) {
     ORDER BY found_at LIMIT 20`).bind(new Date(Date.parse(at)-7*day).toISOString()).all<{campaign: string}>()
   for (const {campaign} of results) {
     const row = await loadCampaign(env.DB,campaign)
-    if (!row) continue
+    // One that was stopped since is not running. Campaigns still says that it turned up.
+    if (!row || confirmedStop(row)) continue
     const says = [`The purchase ${quote(row.spec.name)} was closed as lost on ${row.search!.closed!.slice(0,10)}. The ad network now knows it, so it may be running and costing money.`,
       `Its full cap of ${money(row.spec.capMicros,row.spec.currency)} counts again. Nothing was bought a second time. If you do not want it, ${
         row.networkId ? 'stop it' : 'stop it at the network itself. Its answer does not match the purchase, so Trivet cannot stop it'}.`]

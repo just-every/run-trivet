@@ -155,8 +155,12 @@ export async function insertCampaign(ctx: ToolContext, c: Pick<Campaign, 'id' | 
   return result.meta.changes > 0
 }
 
+/** The network refused this purchase or it was never sent. A stop that a person asked for meanwhile goes with it: there is no ad to stop. */
 export async function deleteCampaign(db: D1Database, id: string) {
-  await db.prepare(`DELETE FROM trivet_campaigns WHERE id=? AND network_id IS NULL`).bind(id).run()
+  await db.batch([
+    db.prepare(`DELETE FROM trivet_campaigns WHERE id=? AND network_id IS NULL`).bind(id),
+    db.prepare(`DELETE FROM trivet_campaign_decisions WHERE campaign=?1 AND json_type(evidence,'$.stop')='object' AND NOT EXISTS(SELECT 1 FROM trivet_campaigns WHERE id=?1)`).bind(id),
+  ])
 }
 
 // Persist the request before dispatch. A matching read can settle it while the
