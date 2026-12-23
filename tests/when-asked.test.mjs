@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import network from './ad-network.mjs'
 import { campaign, desk, held, movedClock } from './campaign-review.mjs'
+import { campaignWorker, Response } from './campaign-worker.mjs'
 
 const usd = amount => amount*1e6
 const day = n => new Date(Date.now()+n*864e5).toISOString().slice(0,10)
@@ -103,6 +104,58 @@ test('a higher cap is held against the month its ad starts in',async t => {
   assert.equal(raised[2],`Limit for ${first.slice(0,7)} · USD 300.00`)
   assert.equal(raised[4],'Already committed to ads bought here · USD 50.00')
   assert.match(raised[5],/^Left after a yes · USD 220\.00, .*new USD 30\.00/)
+})
+
+test('a request ends when the last day of its ad is over, and a first day that passed is said beside the yes',async t => {
+  const clock = movedClock(t), mails = [], bought = []
+  const long = {...held,rules:held.rules.map(rule => rule.do === 'approval' ? {...rule,wait:'P30D'} : rule)}
+  const {call,policy,renew,hour,restart,operator,database,today} = await campaignWorker(t,async request => {
+    if (new URL(request.url).origin === 'https://api.resend.com') { mails.push(await request.json()); return Response.json({id:'mail-'+mails.length}) }
+    if (request.method !== 'GET') bought.push((await request.clone().json()).spec?.name ?? 'change')
+    const answer = await network.fetch(request)
+    return new Response(await answer.text(),{status:answer.status})
+  },clock.instant,true,{settings:{MAIL_PROVIDER:'resend',MAIL_FROM:'Trivet <trivet@example.invalid>',MAIL_API_KEY:'synthetic'}})
+  const ownerId = await (await database()).prepare("SELECT id FROM oa_operators WHERE role='owner'").first('id')
+  let owner = await operator(ownerId)
+  const move = async days => { clock.move(days*864e5); await restart(); owner = await operator(ownerId); await renew() }
+  const apply = args => call('campaigns:write','campaign.apply',args)
+  const get = async id => (await (await owner('/agents/api/approvals/'+id)).json()).approval
+  const decide = async ({id,revision,summary_sha256}) => (await (await owner('/agents/api/approvals/'+id+'/approve',{method:'POST',body:JSON.stringify({revision,summary_sha256})})).json()).approval
+  const page = async path => (await (await owner(path)).text()).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ')
+  const wait = async args => { const answer = await apply(args); assert.equal(answer.code,'approval_required'); return {...await get(answer.approval.id),request:answer.business_request?.arguments} }
+
+  await policy()
+  const running = (await apply(ad('running',50,{endDate:day(2)}))).campaign
+  await policy(false,{...long,rules:[...long.rules,{id:'standard',class:'standard',do:'approval',approver:['sponsor'],wait:'P30D'}]})
+  const last = day(1), short = ad('short',20,{startDate:day(1),endDate:last}), a = await wait(short), b = await wait(ad('late-start',20,{startDate:day(1),endDate:day(6)}))
+  const c = await wait({op:'change',id:running.id,revision:1,set:{endDate:day(3)},idempotency_key:'extend'}), open = await wait(ad('no-end',20,{startDate:day(1),endDate:undefined}))
+  // The last day still counts, and the first day has not passed.
+  await move(1); await hour()
+  assert.equal((await get(a.id)).state,'pending')
+  assert.doesNotMatch(await page('/agents/approvals/'+b.id),/was to start on/)
+
+  // The day after: the request is over for the owner, for the agent and for the Business, before anybody looks for it by the hour.
+  await move(2)
+  const [ended,again] = [await decide(a),await apply(short)]
+  assert.deepEqual([ended.state,ended.code,again.code,again.last_day],['refused','last_day_passed','last_day_passed',last])
+  assert.match(await page('/agents/approvals/'+a.id),new RegExp(`Refused: last day passed.*The last day of the ad .*short.* was ${last} \\(UTC\\), and it is over\\. Nothing was bought\\.`))
+  assert.match(again.next,/ask again with new dates and a new idempotency_key/)
+  assert.notEqual((await today(a.request)).state,'pending')
+  assert.match(await page('/agents'),/Ended without your answer The last day of the ad/)
+  // The others still wait. The page says that the first day is over, and the yes buys what was asked.
+  assert.match(await page('/agents/approvals/'+b.id),/This ad was to start on \d{4}-\d\d-\d\d\. That day has passed\. A yes now buys it with the dates as asked, so it can still run for 5 days/)
+  assert.equal((await decide(b)).state,'executed')
+  assert.equal((await get(c.id)).state,'pending')
+  await hour(); await hour()
+  assert.deepEqual(mails.map(mail => mail.subject),['A request for an ad has ended'])
+
+  // The extension ends after its own new last day. A request without a last day waits on.
+  await move(4); await hour(); await hour()
+  assert.deepEqual([(await get(c.id)).state,(await get(c.id)).code,(await get(open.id)).state,mails.length],['refused','last_day_passed','pending',2])
+  assert.deepEqual(bought,['running','late-start'])
+
+  // A yes on the last day counts.
+  assert.equal((await decide(await wait(ad('edge',20,{startDate:day(0),endDate:day(0)})))).state,'executed')
 })
 
 test('an extension shows the last read spend with its time, and a later read does not end the request',async t => {

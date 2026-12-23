@@ -12,7 +12,8 @@ import { expireSignInRows } from './modules/operator-auth/index.mjs'
 import { agentDoor } from './trivet/agent.ts'
 import { boundedBody } from './trivet/bounded-body.ts'
 import { lookAgain } from './trivet/adbuy/lost.ts'
-import { withAdNotes } from './trivet/adbuy/door-notes.ts'
+import { endPassed, tellEnded } from './trivet/adbuy/dates.ts'
+import { endBefore, withAdNotes } from './trivet/adbuy/door-notes.ts'
 import { stopAgain } from './trivet/adbuy/stop.ts'
 import { ordersDoor, ordersPath } from './trivet/results/orders.ts'
 import { dropAbandoned } from './trivet/staged.ts'
@@ -49,6 +50,7 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
       if (settings) return rejectedResponse(request,settings)
     }
     if (isAgentDoorPath(path)) {
+      await endBefore(path, bindings)
       const response = await agentDoor(bindings, [], request).handle(request)
       if (response) return rejectedResponse(request,await withAdNotes(request,bindings,response))
     }
@@ -68,6 +70,9 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
   async scheduled(_controller, env) {
     // First of all the ads a person told Trivet to stop and the network has not confirmed. Those can still cost money.
     await stopAgain(runtimeBindings(env), Date.now())
+    // A request for an ad whose last day is over can buy nothing any more. It ends before its contents are dropped below.
+    await endPassed(env.DB, Date.now())
+    await tellEnded(runtimeBindings(env), Date.now())
     await expireReplayCalls({ options: { db: env.DB }, now: Date.now })
     // An import or a deletion that stopped halfway leaves customer rows it never saved.
     await dropAbandoned(env.DB, Date.now())

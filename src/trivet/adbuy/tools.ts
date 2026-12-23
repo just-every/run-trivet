@@ -12,6 +12,7 @@ import { adNetwork } from './providers.ts'
 import { audienceSchema, creativeSchema, campaignSchema, changeSchema, changed, FieldError, minorUnits, newCampaign, publicUrl } from './spec.ts'
 import { pendingReduction, quote, restarts, statuses, summary, money, type Intent } from './review.ts'
 import { figures } from './asked.ts'
+import { refusePassed } from './dates.ts'
 import { closeFrom, closing, lookFor, notClosable, noteEmpty, noteFound } from './lost.ts'
 import { stopIfAsked } from './stop.ts'
 import { needsNewYes, refuseStopped, stoppedByPerson, stoppedLine } from './stopped.ts'
@@ -485,7 +486,9 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
         return [...completed]
       }
       try {
-        const found = classes(await intent(env, args, ctx), today(ctx))
+        const proposal = await intent(env, args, ctx)
+        await refusePassed(ctx, proposal)
+        const found = classes(proposal, today(ctx))
         live.set(args, live.get(args) !== false && found.some(item => item.class === 'live'))
         return found
       } catch (error) {

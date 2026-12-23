@@ -163,7 +163,7 @@ test('a late yes is announced on the page and buys nothing once the end date is 
   assert.equal((await yes(late)).state,'executed')
   assert.deepEqual(writes.map(w=>w.spec.startDate),[start])
   const refused = await yes(over)
-  assert.deepEqual([refused.state,refused.code,writes.length],['refused','approval_evidence_changed',1])
+  assert.deepEqual([refused.state,refused.code,writes.length],['refused','last_day_passed',1])
 })
 
 function campaignWithoutKey() {
