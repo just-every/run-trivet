@@ -1,4 +1,5 @@
 import { escape, startLine, type RunData } from '../base/run-site'
+import { networks } from './networks'
 import { row } from './paper'
 import { site } from './shell'
 
@@ -45,11 +46,11 @@ const tie = `<section class="tie">
 
 const call = `<section class="call">
   <div class="side right"><h2>A decision with a name and a date.</h2>
-  <p>You choose for each campaign: retain, pause, a bounded experiment, or collect better data. Trivet keeps your reasons, who decided and when to look again, and exports it all as a CSV. Recording it changes no ads.</p></div>
+  <p>You choose for each campaign: retain, pause, a bounded experiment, or collect better data. Trivet keeps your reasons, who decided and when to look again. You can export the comparison as a CSV. Recording it changes no ads.</p></div>
   <strong class="stamp">DECISION · Thu Dec 3, 2026</strong>
   <p class="choice"><b>Retain</b>Payroll integrations · 1.60× return</p>
   <p class="choice"><b>Pause</b>Free templates · no match in sales</p>
-  <p><b>Reasons</b>One paid back its cost. The other brought nobody we can find.</p>
+  <p><b>Reasons</b>$800.00 came back on $500.00 of ads. For the other we found no buyer.</p>
   <mark>Revisit Mon Jan 11, 2027</mark>
   <div class="signature"><span aria-hidden="true">Dana Ortiz</span>Recorded by Dana Ortiz</div>
 </section>`
@@ -59,6 +60,7 @@ export function homeHtml(data: RunData) {
     <section class="hero"><h1>Which campaign<br>earned another<br>dollar?</h1>
     <div class="pitch"><p>${support}</p>${actions}</div>${book}</section>
     <article class="strip" aria-label="November close">${gap}${sale}${tie}${call}</article>
+    ${networks(escape(data.repository))}
     <section class="install"><div><h2>Two files,<br>no ad login.</h2>
       <p>A month’s report from Google Ads or Meta Ads, and your sales as a CSV.</p></div>
       <div><div class="tape"><code tabindex="0">${escape(startLine(data))}</code><button class="start" hidden>Copy</button><span class="sr" role="status"></span></div>
