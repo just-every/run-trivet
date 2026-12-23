@@ -186,6 +186,12 @@ test('failed and contested GETs withhold configuration, Stop and changed authori
   assert.deepEqual([later.read,later.campaign.uncertainty],['complete',null])
   assert.equal(later.campaign.network_state.review,bought.campaign.network_state.review)
   assert.equal((await apply({op:'resume',id:bought.campaign.id,idempotency_key:'go'})).state,'applied')
+  // A note longer than a read allows is not kept either, and the write still counts.
+  echo = 'n'.repeat(4001)
+  const long = await apply({op:'pause',id:bought.campaign.id,idempotency_key:'long'})
+  assert.deepEqual([long.state,long.campaign.network_state.review],['applied','Withheld: the note was too long.'])
+  echo = 'A shorter note.'
+  assert.equal((await call('campaigns:read','campaign.read',{id:bought.campaign.id})).read,'complete')
   echo = undefined
   network.revise(networkId,{creative:{...original.creative,body:'withheld'}})
   revoke = true

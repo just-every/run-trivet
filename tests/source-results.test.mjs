@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import network from './ad-network.mjs'
+import { held, hold } from './campaign-review.mjs'
 import { campaignWorker, Response } from './campaign-worker.mjs'
 
 const usd = amount => amount * 1e6
@@ -124,7 +125,7 @@ test('mid-month, cost and results by paid source, with unattributed and unknown 
 })
 
 test('a first campaign is judged and stopped mid-month, with the decision and its figures saved',async t=>{
-  const {call,policy,restart,database} = await campaignWorker(t,req=>network.fetch(req),'2027-05-08T09:00:00.000Z',true)
+  const {call,policy,restart,database,owner} = await campaignWorker(t,req=>network.fetch(req),'2027-05-08T09:00:00.000Z',true)
   const read = args => call('campaigns:read','campaign.read',args)
   const write = (name,args) => call('campaigns:write','campaign.'+name,args)
   const buy = async key => (await write('apply',{op:'create',launch:true,idempotency_key:key,campaign:{key,name:key,currency:'USD',
@@ -175,6 +176,14 @@ test('a first campaign is judged and stopped mid-month, with the decision and it
     assert.deepEqual([refused.code,refused.field],[code,field])
   }
   assert.equal((await call('campaigns:read','campaign.decide',keep)).code,'insufficient_scope')
+  // The approval page adds up the inquiries the saved evidence counts: this campaign's own, inside the window.
+  await policy(false,{...held,rules:[...held.rules,hold('sensitive')]})
+  const page = await write('decide',{...stop,results:{through:'2027-05-07',inquiries:[...inquiries,
+    {id:'private-5',day:'2027-04-20',source,campaign:'first',outcome:'funded',contributionMicros:usd(999),currency:'USD'}]},idempotency_key:'page'})
+  assert.equal(page.code,'approval_required',JSON.stringify(page))
+  const {items} = (await (await owner('/agents/api/approvals/'+page.approval.id)).json()).approval.summary
+  assert.deepEqual(items.filter(item => /^(Inquiries|Outside|Not tagged|Contribution)/.test(item)),['Inquiries supplied: 5 through 2027-05-07 (1 funded, 1 lost)',
+    'Outside the window: 1 of them, left out of the outcomes here','Not tagged with this campaign: 2 of them, left out of the outcomes here','Contribution supplied: EUR 70.00 (70000000 micros)'])
   await policy(true)
   assert.equal((await write('decide',{...keep,idempotency_key:'paused'})).code,'agents_paused')
   const saved = await (await database()).prepare('SELECT * FROM trivet_campaign_decisions').all()

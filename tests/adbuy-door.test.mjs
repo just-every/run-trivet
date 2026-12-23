@@ -261,6 +261,17 @@ test('an agent buys, changes, reads back and stops paid campaigns under the owne
     assert.match(unseen.next,/Read the id, then send the change again/)
     await read({id:cut.id})
     await page(later(cut.id),day(-2))
+    // This one ends while the read before the change is on its way. Policy was asked for an everyday change, so nothing is sent.
+    await policy()
+    const midnight = (Math.floor(Date.now()/864e5)+1)*864e5, last = await buy('last',day(0))
+    t.mock.timers.enable({apis:['Date'],now:midnight-5000})
+    await policy(false,held)
+    replies.GET.push(() => t.mock.timers.setTime(midnight+5000))
+    const passed = await send(later(last.id)), next = await send(later(last.id))
+    t.mock.timers.reset()
+    replies.GET.length = 0
+    assert.deepEqual([passed.code,next.code,network.campaign(last.networkId).endDate],['campaign_unconfirmed','approval_required',day(0)],JSON.stringify([passed,next]))
+    assert.equal((await apply({op:'stop',id:last.id})).campaign.status,'stopped')
     await policy()
     for (const {id} of [over,running,cut,known]) assert.equal((await apply({op:'stop',id})).campaign.status,'stopped')
   })

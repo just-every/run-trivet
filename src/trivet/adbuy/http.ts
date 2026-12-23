@@ -1,6 +1,6 @@
 import { validateSchema } from '../../modules/agent-door/json-schema.ts'
 import { audienceSchema, campaignSchema, creativeSchema, publicUrl } from './spec.ts'
-import { NetworkFailure, tokenRefused, withheldNote, type AdNetwork, type CampaignSpec, type NetworkCampaign, type SpendDay, type SpendReport } from './network.ts'
+import { longestNote, longNote, NetworkFailure, tokenRefused, withheldNote, type AdNetwork, type CampaignSpec, type NetworkCampaign, type SpendDay, type SpendReport } from './network.ts'
 
 const statuses = ['active', 'paused', 'stopped', 'in_review', 'rejected']
 const day = /^\d{4}-\d{2}-\d{2}$/
@@ -42,7 +42,7 @@ function connection(base: URL, token: string) {
 function inspection(value: unknown, base: URL, token: string) {
   const raw = row(value)
   const c = campaign(raw)
-  if (!c.version.trim() || !c.id.trim() || c.version.length > 256 || c.id.length > 256 || (c.review?.length ?? 0) > 4000
+  if (!c.version.trim() || !c.id.trim() || c.version.length > 256 || c.id.length > 256 || (c.review?.length ?? 0) > longestNote
     || (raw.review != null && typeof raw.review !== 'string')) malformed()
   // A request lookup can settle a lost create. Validate the budget before
   // accepting that evidence or exposing headroom.
@@ -112,11 +112,12 @@ export function httpNetwork(base: URL, token: string): AdNetwork {
     const answer = await call(method, path, body)
     if (!answer) throw new NetworkFailure('refused', 'The ad network has no such campaign.', { code: 'not_found' })
     if (purpose === 'inspection') return inspection(answer.campaign, base, token)
-    // The write may have happened, so keep the answer and drop only what repeats the connection.
+    // The write may have happened, so keep the answer and drop only a note that repeats the connection or is too long.
     const found = campaign(answer.campaign)
     const repeats = connection(base, token)
     if (repeats(found.id) || repeats(found.version)) malformed()
-    return found.review !== null && repeats(found.review) ? { ...found, review: withheldNote } : found
+    if (found.review === null) return found
+    return { ...found, review: repeats(found.review) ? withheldNote : found.review.length > longestNote ? longNote : found.review }
   }
   return {
     name: 'http', source: base.hostname, missing: [],

@@ -165,7 +165,7 @@ function checkSettings(current: NetworkCampaign, expected: CampaignSpec) {
     throw new ToolRefusal('campaign_unconfirmed', 'Broker settings differ from the proposal. Read the campaign and reconcile drift before proceeding.')
 }
 
-async function apply(i: Intent, ctx: ToolContext, admitted: string) {
+async function apply(i: Intent, ctx: ToolContext, admitted: string, live: boolean) {
   if (!ctx.idempotencyKey) throw new ToolRefusal('idempotency_key_required', 'A campaign write needs an idempotency_key.')
   if (await campaignAuthority(ctx) !== admitted) throw new ToolRefusal('authority_changed','Campaign authority is no longer current.')
   const requestId = await hash('trivet.campaign.apply', ctx.person.id, ctx.agent.id, ctx.idempotencyKey)
@@ -214,9 +214,9 @@ async function apply(i: Intent, ctx: ToolContext, admitted: string) {
     const authorised = Math.max(0, i.next.capMicros - row.spec.capMicros)
     if (i.set.capMicros !== undefined && i.set.capMicros - Math.min(base.spec.capMicros,current.capMicros) > authorised)
       throw new ToolRefusal('revision_conflict','Reconcile the lower limit before requesting an increase.', {next: checkRevision})
-    // The preflight can be the first to see that the campaign is over. Classed as an everyday change, it must not start again.
-    if (restarts(i, today(ctx), current) && !restarts(i, today(ctx))) throw new ToolRefusal('campaign_unconfirmed',
-      'The network says this campaign has ended, so a later end date makes its ads run again.', {next: 'Read the id, then send the change again. It then asks for the authority a resume needs.'})
+    // The campaign can be over since policy was asked, or the preflight can be the first to see it. An everyday change must not start it again.
+    if (!live && restarts(i, today(ctx), current)) throw new ToolRefusal('campaign_unconfirmed',
+      'This campaign has ended, so a later end date makes its ads run again.', {next: 'Read the id, then send the change again. It then asks for the authority a resume needs.'})
     // PATCH replaces just the named fields. Everything it leaves in place
     // must agree with the reviewed result, including delivery intent.
     const next = i.next
@@ -379,13 +379,16 @@ function decideTool(env: Bindings) {
     },
     async summary(args, ctx) {
       const {window, results, choice, reasons, revisit} = decisionInput(args), row = await campaign(ctx, args.id)
-      // Only inquiries that carry this campaign's own tags speak for it. The page counts the others and adds up none of them.
-      const own = results?.inquiries.filter(item => item.source?.trim() === row.source && item.campaign?.trim() === row.key) ?? []
-      const elsewhere = (results?.inquiries.length ?? 0) - own.length
+      // Only inquiries of the window that carry this campaign's own tags speak for it, as in the saved evidence. The page counts
+      // the others and adds up none of them.
+      const inside = results?.inquiries.filter(item => item.day >= window.from && item.day < window.to) ?? []
+      const own = inside.filter(item => item.source?.trim() === row.source && item.campaign?.trim() === row.key)
+      const outside = (results?.inquiries.length ?? 0) - inside.length, elsewhere = inside.length - own.length
       const outcomes = (['funded', 'refunded', 'lost', 'open', undefined] as const)
         .map(outcome => `${own.filter(item => item.outcome === outcome).length} ${outcome ?? 'unknown'}`).filter(line => !line.startsWith('0 '))
       return {target: {id: row.id, name: quote(row.spec.name)}, items: ['Decision: ' + choice, 'Window: ' + window.from + ' to ' + window.to + ' (exclusive)',
         'Inquiries supplied: ' + (results ? `${results.inquiries.length} through ${results.through}${outcomes.length ? ` (${outcomes.join(', ')})` : ''}` : 'none, results unknown'),
+        ...(outside ? [`Outside the window: ${outside} of them, left out of the outcomes here`] : []),
         ...(elsewhere ? [`Not tagged with this campaign: ${elsewhere} of them, left out of the outcomes here`] : []),
         ...resultsOnly(own).contribution.map(({currency, contributionMicros: micros}) =>
           'Contribution supplied: ' + (micros < 0 ? 'minus ' : '') + money(Math.abs(micros), currency)),
@@ -420,6 +423,8 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
   // admission (including the fresh approval check). Keep that exact snapshot
   // for the conditional store update, never rebuild it from a later revision.
   const reviewed = new WeakMap<Record<string, unknown>, {proposal: Intent; admitted: string}>()
+  // Whether policy was asked for live authority every time it looked at this call. The day and the saved campaign can move after that.
+  const live = new WeakMap<Record<string, unknown>, boolean>()
   const apply_ = defineTool({
     name: 'trivet.campaign.apply', title: 'Buy, change, pause or stop a paid campaign',
     description: 'Create a campaign at the connected ad network with budget, hard lifetime cap, audience and creative (op create; launch true requests active delivery), '
@@ -440,8 +445,11 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
         if (args.op !== 'create') await campaign(ctx, args.id)
         return [...completed]
       }
-      try { return classes(await intent(env, args, ctx), today(ctx)) }
-      catch (error) {
+      try {
+        const found = classes(await intent(env, args, ctx), today(ctx))
+        live.set(args, live.get(args) !== false && found.some(item => item.class === 'live'))
+        return found
+      } catch (error) {
         if (ctx.approvers.length && error instanceof ToolRefusal && error.code === 'revision_conflict')
           throw new ToolRefusal('approval_evidence_changed', 'The reviewed campaign changed before approval.')
         throw error
@@ -464,7 +472,7 @@ export function campaignTools(env: Bindings, reader: (ctx:ToolContext)=>Promise<
       const snapshot = reviewed.get(args)
       if (!snapshot) throw new ToolRefusal('approval_evidence_changed', 'Campaign review evidence is unavailable.')
       reviewed.delete(args)
-      return {result: await apply(snapshot.proposal, ctx, snapshot.admitted)}
+      return {result: await apply(snapshot.proposal, ctx, snapshot.admitted, live.get(args) === true)}
     },
   })
   const read = defineTool({

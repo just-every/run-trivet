@@ -35,8 +35,11 @@ export interface CampaignSpec {
   creative: Creative
 }
 
-/** Stands in for a note that repeated a connection detail. What it replaced is unknown, so it is no evidence of a changed campaign. */
-export const withheldNote = 'Withheld: the note repeated a connection detail.'
+/** The longest note Trivet keeps, in characters. */
+export const longestNote = 4000
+/** These stand in for a note that repeated a connection detail or was too long. What they replaced is unknown, so they are no evidence of a changed campaign. */
+export const withheldNote = 'Withheld: the note repeated a connection detail.', longNote = 'Withheld: the note was too long.'
+export const isWithheld = (note: string | null | undefined) => note === withheldNote || note === longNote
 
 export interface NetworkCampaign extends CampaignSpec {
   id: string

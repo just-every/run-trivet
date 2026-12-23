@@ -7,7 +7,7 @@ An agent with `campaigns:write` creates, changes, pauses, resumes and stops paid
 The owner sets these as deployment secrets (`--env-file`, never Git):
 
 - `TRIVET_AD_NETWORK`: `http` to buy and change ads through a network or broker, or `google` to read one Google Ads account. `meta` and `microsoft` are recognised and connect nothing: this version has no direct connection to them, and the answer says what is missing.
-- `TRIVET_AD_NETWORK_URL` and `TRIVET_AD_NETWORK_TOKEN`, for `http` only. These are the https address of a network or broker that speaks [the network interface](#the-network-interface) and the bearer token it issued for one ad account.
+- `TRIVET_AD_NETWORK_URL` and `TRIVET_AD_NETWORK_TOKEN`, for `http` only. These are the https address of a network or broker that speaks [the network interface](#the-network-interface) and the bearer token it issued for one ad account. Keep every key in the token and none in the address.
 
 The no-argument campaign list’s `connected` flag describes HTTP broker management. [Direct Google pause](google-pause.md) requires separate access. Google reporting stays read-only. Meta and Microsoft need an HTTP broker. Without one, run those ads at the network and [bring its reports in](move-in.md).
 
@@ -417,11 +417,11 @@ An HTTP network or broker answers JSON under its base URL. Every request carries
 | `GET /spend` | `campaigns` (comma-separated ids), `from`, `to` | `{asOf, finalThrough, days:[{campaign, day, spendMicros, impressions, clicks, conversions}]}` |
 
 - `spec` is `{name, currency, dailyBudgetMicros, capMicros, startDate, endDate, audience, creative}`, as in the create call. The destination is already tagged.
-- `campaign` is the spec plus `id`, `status` (`active`, `paused`, `stopped`, `in_review` or `rejected`), `review` (a note or null), `version` and `spentMicros`. Keep connection details out of every field. A note on a write answer that repeats the token, or the broker's address with its path, is saved as withheld, and the write still counts.
+- `campaign` is the spec plus `id`, `status` (`active`, `paused`, `stopped`, `in_review` or `rejected`), `review` (a note or null), `version` and `spentMicros`. Keep connection details out of every field. A note on a write answer that repeats the token, or the broker's address with its path, or that is longer than 4,000 characters, is saved as withheld, and the write still counts. A read with a longer note fails.
 - For managed changes use a monotonically increasing, per-campaign `version` encoded as a canonical unsigned decimal string (for example `"9"` then `"10"`). Increment it on changes to settings, status, review or a downward spend correction. Spend can accumulate at the same version. Trivet compares counters exactly, even beyond JavaScript safe integers. Different opaque or mixed-format versions have no provable order. Reconcile with the broker before relying on such a connection.
 - The network must:
   - answer a repeated `requestId` with the result it already made, never a second campaign or change;
   - stop delivery once `spentMicros` reaches `capMicros`;
-  - send a `rejected` campaign for review again when its settings change, and answer `in_review`;
+  - send a `rejected` campaign for review again when its settings change, answer `in_review`, and once it is approved return it to the delivery last asked for, so a paused one stays paused;
   - report spend by UTC day. Days before `finalThrough` are final, and a missing one among them is zero. A later day that is missing has no figure yet.
 - A 4xx answer refuses that request with `{error:{code, message, field?}}`. It says nothing about earlier effects. A 5xx answer, a timeout (408 included) or a malformed body leaves the outcome unknown until it is read back.
