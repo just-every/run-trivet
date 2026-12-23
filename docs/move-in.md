@@ -1,6 +1,6 @@
 # Move in from another tool
 
-Your agent can bring up to two years of Google Ads history, sales and money received into Trivet in one sitting. It starts, pauses and buys nothing. Keep the old tool and its files until [the last check](move-in.md#when-the-old-tool-can-go) passes.
+Your agent can bring up to two years of Google Ads or [Meta Ads Manager](move-in.md#if-you-run-your-own-meta-ads-and-keep-a-spreadsheet) history, sales and money received into Trivet in one sitting. It starts, pauses and buys nothing. Keep the old tool and its files until [the last check](move-in.md#when-the-old-tool-can-go) passes.
 
 ## What to ask the agency for
 
@@ -19,6 +19,30 @@ The owner can send this as it is:
 Google Ads Help describes the download formats (`support.google.com/google-ads/answer/7498572`), automated rules (`answer/2472728`) and manager access (`answer/7456531`). Rules have no download that we know of, so expect a typed list.
 
 From your own side the agent needs the sheet of inquiries, jobs and payments, the rule for a qualified inquiry, and the most this month may cost in all.
+
+### If you run your own Meta ads and keep a spreadsheet
+
+Nobody has to leave here, and Meta Ads Manager cannot be cancelled while your ads run in it. Trivet has no connection to Meta: it reads, starts, pauses and stops nothing there. What moves is the monthly comparison of spend and sales, the look back, the budget for the month and your decisions. The spreadsheet stays for what Trivet has no place for: names and phone numbers, inquiries of the month that is not over, and money still owed.
+
+The owner downloads these once:
+
+1. **Campaigns by month.** In Ads Manager, the Campaigns table with every campaign, also the ones that are off, for the full months to bring in. Choose Breakdown, By time, Month. Show Campaign name, Campaign ID, Amount spent, Results, Link clicks and Impressions. Export the table data as .csv.
+2. **The account's own total for each of these months**, not added up from file 1.
+3. **This month by day**, the same table broken down by day.
+4. **The lead forms** as .csv. Meta keeps leads for download for 90 days only, so keep each download. A newer one no longer has the older leads.
+5. **What changes the ads without a person:** automated rules, end dates, daily budgets, and people or partners with access. Expect a typed list or pictures of the screen.
+6. **The sheet** of inquiries, orders and payments, the rule for a qualified inquiry, and the most this month may cost.
+
+What to know about them:
+
+- Files 1 and 2 go in as downloaded: see [the columns](exports.md#meta-ads-manager).
+- **Campaign IDs in the sheet are often damaged.** A spreadsheet shows them as `1.20210E+17` or ends them in zeros. Take the right one from the lead file if it names the campaign of that person. Two campaigns can look the same once their IDs are rounded, so leave the ID blank if the lead file does not settle it. Say in `notes` how many you repaired.
+- **The last day or two can still rise.** Meta says that recent spend is an estimate. Name the last day when you say what is left of the month, and read it again before you call the month over.
+- Meta's help pages describe the export (`facebook.com/business/help/205067636197240`), the breakdown (`help/264160060861852`) and the lead download (`help/734933888443065`).
+
+Each week the agent sends the new files with `"update":true`, as described below, and saves the budget for the month again. Nothing in Trivet sees whether an ad is on, so check a pause or a new budget in the next file.
+
+The sheet no longer has to work out results by month and ad once all of these are true: every month is in and its total agrees with file 2, or the difference is explained. The person who keeps the sheet has read the rows in `withheld` and `leftOut`. This month is saved with its limit.
 
 ## Bring the history in
 
