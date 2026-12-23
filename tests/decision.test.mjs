@@ -71,6 +71,7 @@ test('compares a controlled month with immature and unresolved outcomes', () => 
   assert.match(reasons, /Net receipt coverage in EUR micros: 0 matched, -20000000 unresolved/)
   assert.match(reasons, /variance of 50000000/)
   assert.match(reasons, /102 reports conversions at the ad network and has no matched qualified leads/)
+  assert.match(reasons, /credits those conversions to its ads, which does not show that the ads caused them/)
   assert.match(reasons, /Immature cohort until 2026-05-30/)
 })
 
@@ -83,6 +84,7 @@ test('exports the saved snapshot with formula-safe text and native amounts', () 
   const saved = exportComparison(decision)
   assert.ok(saved.includes('"decision","decision_id","\'+decision-1"'))
   assert.ok(saved.includes('"decision","actor","\'@reviewer"'))
+  assert.match(saved, /"google_conversions_note","Conversions are what the ad platform credits to its ads by its own count, not what the ads caused/)
   assert.ok(saved.includes('"campaign",,,"102","\' \uFEFF=1+1, ""Search""\r\nform fills","USD"'))
   assert.ok(saved.includes('"decision","extracted","2026-05-01"'))
   // No sales record names campaign 102, so its sales cells are blank. Nobody counted zero.

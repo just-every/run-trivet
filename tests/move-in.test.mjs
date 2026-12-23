@@ -327,6 +327,9 @@ test('a Meta Ads Manager export goes in as downloaded, and a row that fits no mo
   assert.equal(saved.saved,2)
   const again = await worker.call('decisions:read','decision.list',{from:'2032-02',to:'2032-02'})
   assert.deepEqual(again.months[0].campaigns.map(c => [c.campaign,c.clicks,c.reportedConversions]),[[id,120,4],[other,200,200]])
+  // Agent and owner both read whose count this is.
+  assert.match(again.reportedConversionsNote,/credits to its ads by its own count, not what the ads caused/)
+  assert.match(await (await worker.owner(`/app?id=${again.months[0].id}&step=4`)).text(),/credits to its ads by its own count, not what the ads caused/)
   // The balance of a February order is paid in April. Only February gets a new version, and the first one can still be read.
   const write = change => worker.call('decisions:write','history.import',{...args,...change})
   const month = async m => (await worker.call('decisions:read','decision.list',{from:m,to:m})).months.map(row => [row.id,row.receivedMicros])

@@ -151,6 +151,7 @@ test('an agent buys, changes, reads back and stops paid campaigns under the owne
   const closed = await read({from:'2027-03-01',to:'2027-03-03'})
   assert.equal(closed.status,'complete')
   assert.equal(closed.as_of,'2027-03-04T08:00:00.000Z')
+  assert.match(closed.definition,/what the ad platform credits to its ads by its own count, not what the ads caused/)
   const row = key => closed.rows.find(r=>r.campaign===key)
   assert.deepEqual([row('spring-social').source,row('spring-social').spendMicros,row('spring-social').clicks,row('spring-social').conversions,row('spring-social').spend],
     ['127.0.0.1',39504321,71,5,'39.50'])

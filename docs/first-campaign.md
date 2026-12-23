@@ -68,7 +68,7 @@ Set `through` to the last day the sign-up list is known to be complete for. Ask 
 Tell the owner four things:
 
 1. **Cost.** `totals`, and whether it can still change. Under `partial`, `coverage.not_final` lists the days that can still change and `coverage.not_reported` the finished days for which the network has sent no figure yet. Their cost is unknown, not zero, and neither `totals` nor `network_state.spentMicros` includes it. Give the cost as "so far", and name the missing days. A `null` cost means that nothing is known yet.
-2. **What it brought.** `sourceResults` counts sign-ups from the company's own records. `conversions` is what the network claims, and is often higher. Do not add the two.
+2. **What it brought.** `sourceResults` counts sign-ups from the company's own records. `conversions` is what the network credits to its own ads, and is often higher. It is [not what the ads caused](close.md#what-the-ad-platform-counts-for-itself), and neither is a cost per sign-up made from it. Do not add the two.
 3. **What nobody knows.** `unattributed` are sign-ups without a matching tag. They may or may not come from the ad.
 4. **Whether it paid.** Compare what customers paid so far with the cost. What they may pay later is an estimate, so call it one.
 

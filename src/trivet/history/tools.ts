@@ -3,6 +3,7 @@ import { defineTool, prepareBearerWrite, ToolRefusal, type JsonSchemaObject, typ
 import { retire } from '../../modules/agent-door/retired-refs.ts'
 import { quote } from '../adbuy/review.ts'
 import { facts, invalid, permit } from '../authority.ts'
+import { credited } from '../credited.ts'
 import { deletedRows } from '../people.ts'
 import type { Imported, Report, Submission } from '../model.ts'
 import { fileLimit, lineOf, mostMonths, yearOf, type Month } from './year.ts'
@@ -99,13 +100,14 @@ function answer(year: Year, held: Map<string,Held>) {
     totals:{months:months.length,spendMicros:total('spendMicros'),accountMicros:total('accountMicros'),differenceMicros:total('differenceMicros'),
       qualified:total('qualified'),won:total('won'),
       receivedMicros:months.reduce((sum,row) => sum+row.received.find(({currency}) => currency === year.currency)!.micros,0)},
+    ...(months.some(row => row.reportedConversions) ? {reportedConversionsNote:credited} : {}),
     leftOut:{months:year.left,noInquiryDate:year.undated},providerWrites:0,
   }
 }
 
 export const historyPreview = defineTool({
   ...shared,name:'trivet.history.preview',scope:'decisions:read',readOnly:true,title:'Preview past months from another tool',
-  description:'Check up to 24 closed months of Google Ads or Meta Ads Manager files and sales at once, without saving. Returns one line a month to set beside the old tool’s totals, the rows it could not use by their row number in your file, and what it left out: months that are not over, and inquiries nobody dated, which count in no month. reportedConversions is the network’s own count. Google can count one web form twice, so say it in notes. Meta’s Results can be leads for one campaign and link clicks for another, so they are null for a month with several campaigns. trivet.decision.list shows them per campaign after the import. status is new, already_saved or differs. For differs, was holds the saved figures, and canUpdate says whether trivet.history.import with update can bring the month up to date, for example after a late payment. Then send the same arguments to trivet.history.import. Guide: docs/move-in.md.',
+  description:'Check up to 24 closed months of Google Ads or Meta Ads Manager files and sales at once, without saving. Returns one line a month to set beside the old tool’s totals, the rows it could not use by their row number in your file, and what it left out: months that are not over, and inquiries nobody dated, which count in no month. reportedConversions is the network’s own count, what it credits to its ads and not what the ads caused. Google can count one web form twice, so say it in notes. Meta’s Results can be leads for one campaign and link clicks for another, so they are null for a month with several campaigns. trivet.decision.list shows them per campaign after the import. status is new, already_saved or differs. For differs, was holds the saved figures, and canUpdate says whether trivet.history.import with update can bring the month up to date, for example after a late payment. Then send the same arguments to trivet.history.import. Guide: docs/move-in.md.',
   inputSchema:schema,
   classify(args,ctx) { return measure(read(args,ctx)) },
   async run(args,ctx) {

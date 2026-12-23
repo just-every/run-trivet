@@ -1,4 +1,5 @@
 import type { Imported, Report } from '../model.ts'
+import { credited } from '../credited.ts'
 import { coverage } from './coverage.ts'
 import { unreplaced } from './revisit.ts'
 
@@ -33,5 +34,5 @@ export async function lookBack(db: D1Database, from: string, to: string) {
       }),
     }
   })
-  return {from,to,complete:results.length<37,...(imports.size ? {imports:[...imports.values()]} : {}),months}
+  return {from,to,complete:results.length<37,...(months.some(month => month.campaigns.some(c => c.reportedConversions)) ? {reportedConversionsNote:credited} : {}),...(imports.size ? {imports:[...imports.values()]} : {}),months}
 }

@@ -40,7 +40,7 @@ An authorised agent can use the [agent tools](docs/agents.md) for this entire jo
 1. Retrieve Google Ads campaign statistics and the account total for one closed calendar month. Include paused and removed campaigns. Use the provider's currency, time zone and numeric customer ID. Keep the extraction date.
 2. Retrieve the corresponding first-party contact, deal and payment evidence. Remove names, email addresses, addresses and unrelated columns before import. Leave missing evidence blank. Keep source identifiers intact.
 3. Enter the interaction month, total spend, evidence cutoff and attribution window. Name the qualification rule with its version. Supply the two [CSV exports](docs/exports.md). Choose **Reconcile and save**.
-4. Check the difference from provider spend. Open unresolved rows and each campaign to follow a click to a receipt. Compare provider conversions with the qualified count, cost per qualified lead and net return. Export the comparison or revise it when sales records change.
+4. Check the difference from provider spend. Open unresolved rows and each campaign to follow a click to a receipt. Compare provider conversions with the qualified count, cost per qualified lead and net return. Provider conversions are [what the platform credits to its ads](docs/close.md#what-the-ad-platform-counts-for-itself), not what the ads caused. Export the comparison or revise it when sales records change.
 
 The comparison has no ad-network credentials and sends no signals. A missing match leaves the sale unresolved. Attribution does not establish incremental lift. Use **Revise sources** to save an amended comparison alongside the old one.
 

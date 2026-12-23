@@ -4,7 +4,7 @@ Open **Record decision** to compare spend, reported conversions, qualified leads
 
 ## Check the evidence
 
-Read **Why this decision** and **Attribution and limits**. If a row is open, follow its link to **Match sales evidence**. A $100 receipt and a $20 refund contribute $80 net. Matched return measures observed receipts against campaign cost. Margin and incremental lift are separate questions.
+Read **Why this decision** and **Attribution and limits**. If a row is open, follow its link to **Match sales evidence**. A $100 receipt and a $20 refund contribute $80 net. Matched return measures observed receipts against campaign cost. Margin and incremental lift are separate questions. Reported conversions are [what the ad platform credits to its ads](close.md#what-the-ad-platform-counts-for-itself), not what the ads caused.
 
 ## Save a recommendation
 

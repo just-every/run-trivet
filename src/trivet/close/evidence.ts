@@ -1,3 +1,4 @@
+import { credited } from '../credited.ts'
 import { coverage, share } from '../decision/coverage.ts'
 import { idText, type Decision, type Match, type Report } from '../model.ts'
 import { amount, escape, fold, ranges } from './format.ts'
@@ -49,7 +50,7 @@ export function comparison({report,id}:Decision) {
         `<td data-label="${labels[n]}">${v}</td>`).join('')}</tr>`
     }).join('')}</tbody></table></div>
     ${tieOut(report)}
-    <p class="note">Return divides matched net by campaign spend. A dash means unavailable. Missing evidence can hide sales.</p>`
+    <p class="note">Return divides matched net by campaign spend. A dash means unavailable. Missing evidence can hide sales.${campaigns.some(c=>c.conversions)?' '+credited:''}</p>`
 }
 
 export function findings({campaigns,history,evidence}:Report) {

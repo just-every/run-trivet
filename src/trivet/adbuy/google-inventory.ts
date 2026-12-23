@@ -1,6 +1,7 @@
 import type { Bindings } from '../../auth.server'
 import { defineTool, ToolRefusal, type ToolContext } from '../../modules/agent-door/index.ts'
 import { campaignAuthority, permit } from '../authority.ts'
+import { credited } from '../credited.ts'
 import { googleReporting, ReadFailure, version } from './google-access.ts'
 
 const date = {type:'string',pattern:'^[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}$'}
@@ -153,7 +154,7 @@ async function discover(env:Bindings, ctx:ToolContext, input:ReturnType<typeof i
     const days = 1 + (Date.parse(through)-Date.parse(from))/86400000
     const result = {...source,pages,currency,timeZone,accountStatus,inventoryAsOf,asOf:new Date(ctx.now()).toISOString(),
       status:campaigns.size ? 'complete' : 'empty',campaigns:[...campaigns.values()].map(c=>reconcile(c,days)),
-      limitations:'Missing dates are unobserved. Status is at read time. Google attributed conversions can change and do not establish profit or savings.'}
+      limitations:'Missing dates are unobserved. Status is at read time. Google attributed conversions can change and do not establish profit or savings. '+credited}
     // Check after the last page, including tokens and refreshed credentials learned late.
     const cursors = [...tokens]
     if (sensitive(JSON.stringify(result)) || result.campaigns.some(({name})=>

@@ -21,7 +21,7 @@ A campaign table exported as .csv can stay as it is, by month or by day. It need
 | Campaign name, Campaign ID | Campaign, Campaign ID |
 | Amount spent (USD) | Cost, in the currency named in the heading |
 | Link clicks, Impressions | Clicks, Impressions |
-| Results | Conversions. Meta counts a different thing for each kind of campaign, so they are kept per campaign and never added up. |
+| Results | Conversions. Meta counts a different thing for each kind of campaign, so they are kept per campaign and never added up. They are [what Meta credits to its ads](close.md#what-the-ad-platform-counts-for-itself), not what the ads caused. |
 | Reporting starts, Reporting ends | One day, or one whole calendar month. Rows for two weeks or part of a closed month are refused, because they cannot be put in a month safely. |
 
 The account ID can be given with or without `act_`. Meta's help pages name these figures and the time breakdown but publish no sample file or column order, so compare the headings of your own export first.

@@ -1,10 +1,12 @@
+import { credited } from '../credited.ts'
 import { NetworkFailure, tokenRefused, type AdNetwork } from './network.ts'
 import { decimal, historyCost } from './spec.ts'
 import type { Campaign } from './store.ts'
 
 const definition = 'Spend, impressions, clicks and network-counted conversions the ad network reports for campaigns Trivet created, '
   + 'by UTC day in [from,to). Rows key on utm_source and utm_campaign, the tags Trivet puts on every destination, so they join '
-  + 'visit and paid-join rows read by the same source and campaign. Spend in other campaigns or accounts is not counted.'
+  + 'visit and paid-join rows read by the same source and campaign. Spend in other campaigns or accounts is not counted. '
+  + credited
 
 type Metrics = { spendMicros: number; impressions: number; clicks: number; conversions: number }
 const zero = (): Metrics => ({ spendMicros: 0, impressions: 0, clicks: 0, conversions: 0 })
