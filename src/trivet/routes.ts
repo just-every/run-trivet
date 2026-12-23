@@ -22,7 +22,7 @@ const headers = {
   'content-security-policy':"default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
 }
 
-export async function workspace(request: Request, env: Bindings, actor: {id:string;name:string}, name: string) {
+export async function workspace(request: Request, env: Bindings, actor: {id:string;name:string}, name: string, owner: boolean) {
   const params = new URL(request.url).searchParams
   const html = (body: string, status = 200) => new Response(body,{ status, headers:{...headers,'content-type':'text/html; charset=utf-8'} })
   if (request.method === 'POST') {
@@ -78,7 +78,7 @@ export async function workspace(request: Request, env: Bindings, actor: {id:stri
     if (id !== null && !draft) return new Response('Unknown budget proposal',{status:404,headers})
     const saved = await draftChains(env.DB)
     return html(saved.length ? workspacePage(name,budgetView(saved,draft,(await allCampaigns(env.DB)).length > 0),'drafts',list.length > 0)
-      : workspacePage(name,entry(drafts),'entry',list.length > 0))
+      : workspacePage(name,entry(drafts,owner),'entry',list.length > 0))
   }
   const id = params.get('id') ?? (params.has('new') ? undefined : list[0]?.id)
   const record = id ? await load(env.DB,id) : null
