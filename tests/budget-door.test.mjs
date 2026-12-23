@@ -95,6 +95,9 @@ test('paired planning, private revisions and history keep distinct authority acr
   const revision = await write({...revised,idempotency_key:crypto.randomUUID()})
   assert.equal(revision.revision,2)
   assert.deepEqual((await read(revision.id)).proposal,revised.proposal)
+  // Another session has no IDs. It finds the current version of the budget, with the one before named.
+  const {drafts:latest,complete} = await call('budgets:read','budget.read',{})
+  assert.deepEqual([complete,latest.map(row => [row.id,row.previousId,row.proposal])],[true,[[revision.id,saved.id,revised.proposal]]])
   assert.equal((await write({...revised,idempotency_key:crypto.randomUUID()})).code,'revision_conflict')
   assert.deepEqual(JSON.parse((await rpc('budgets:read','resources/read',{uri})).contents[0].text).proposal,proposal)
   await policy(true)
