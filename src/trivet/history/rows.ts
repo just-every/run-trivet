@@ -1,5 +1,5 @@
 import { accountId } from '../account.ts'
-import type { Period } from '../model.ts'
+import { idText, type Period } from '../model.ts'
 
 const columns = {
   campaign: ['campaign id'], name: ['campaign', 'campaign name'],
@@ -192,8 +192,8 @@ export function readRows(input: Period, table: string[][], findings: string[], g
       if ([cost, clicks, impressions, conversions].every(value => value === null)) {
         throw new Error('all performance metrics are missing')
       }
-      if (!name && !total) findings.push(`Row ${row} is missing a campaign name for ${id}.`)
-      if (!group && groupName) findings.push(`Row ${row} identifies ad group ${groupName} by name within the campaign.`)
+      if (!name && !total) findings.push(`Row ${row} is missing a campaign name for ${idText(id)}.`)
+      if (!group && groupName) findings.push(`Row ${row} identifies ad group ${JSON.stringify(groupName)} by name within the campaign.`)
       rows.push({
         row, cells, campaign: total ? '' : id, name, account, currency, timeZone, extracted, month, day,
         group, groupName, action: get('action'), actionId: get('actionId'), total,

@@ -1,5 +1,6 @@
 import { costNumber, metricNames } from './rows.ts'
 import type { Gap, Metrics, SourceRow } from './rows.ts'
+import { idText } from '../model.ts'
 
 type Metric = typeof metricNames[number]
 
@@ -155,7 +156,7 @@ function groupMetrics(rows: SourceRow[], label: string, findings: string[], gap:
 export function rollup(rows: ActiveRow[], label: string, findings: string[], gap: Gap): Metrics & { costIncomplete: boolean } {
   const groups = grouped(rows, row => row.groupKey)
   const campaign = groups.get('')
-  const groupTotals = [...groups].flatMap(([id, group]) => id ? [groupMetrics(group, `${label} ad group ${id.slice(id.indexOf(':') + 1)}`, findings, gap)] : [])
+  const groupTotals = [...groups].flatMap(([id, group]) => id ? [groupMetrics(group, `${label} ad group ${idText(id.slice(id.indexOf(':') + 1))}`, findings, gap)] : [])
   const fallback = totals(groupTotals)
   const base = campaign ? groupMetrics(campaign, label, findings, gap) : null
   if (base && groupTotals.length) {

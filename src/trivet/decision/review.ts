@@ -1,4 +1,7 @@
-import { choices, type Choice, type Report } from '../model.ts'
+import { choices, type Choice, type Comparison, type Report } from '../model.ts'
+
+// A name comes from the ad account. Quoted, it cannot read as part of Trivet's own advice.
+export const named = ({ name, campaign }: Comparison) => JSON.stringify(name || campaign)
 
 export interface ReviewInput {
   calls: { campaign: string; choice: string }[]
@@ -25,7 +28,7 @@ export function applyReview(report: Report, input: ReviewInput): Report {
     return { campaign, choice }
   })
   const phrases = calls.map(({ choice }, i) => {
-    const name = report.campaigns[i].name || calls[i].campaign
+    const name = named(report.campaigns[i])
     if (choice === 'Collect better data') return 'Collect better data on ' + name
     if (choice === 'Bounded experiment') return 'Propose a bounded experiment for ' + name
     return choice + ' ' + name

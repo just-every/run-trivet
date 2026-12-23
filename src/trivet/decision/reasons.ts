@@ -1,4 +1,4 @@
-import type { Comparison, Evidence, History, Period } from '../model.ts'
+import { idText, type Comparison, type Evidence, type History, type Period } from '../model.ts'
 import { share } from './coverage.ts'
 import type { coverage } from './coverage.ts'
 
@@ -54,17 +54,17 @@ export function decisionReasons(
   if (unresolvedQualified > 0 || evidence.unresolved.length > 0) {
     reasons.push('Resolving campaign links for known leads and amounts may change campaign costs per lead and matched returns.')
   }
-  for (const campaign of data.withoutSpend) reasons.push(`Campaign ${campaign} has outcomes but no comparable spend row.`)
+  for (const campaign of data.withoutSpend) reasons.push(`Campaign ${idText(campaign)} has outcomes but no comparable spend row.`)
   for (const [campaign, outcome] of data.attributed) {
-    if (outcome.currency === null) reasons.push(`Campaign ${campaign} has mixed-currency monetary evidence. Its combined value is excluded from coverage and return.`)
-    else if (outcome.currency !== period.currency) reasons.push(`Campaign ${campaign} has outcomes in ${outcome.currency} and spend in ${period.currency}. A return needs a documented exchange rate.`)
+    if (outcome.currency === null) reasons.push(`Campaign ${idText(campaign)} has mixed-currency monetary evidence. Its combined value is excluded from coverage and return.`)
+    else if (outcome.currency !== period.currency) reasons.push(`Campaign ${idText(campaign)} has outcomes in ${outcome.currency} and spend in ${period.currency}. A return needs a documented exchange rate.`)
   }
   for (const campaign of campaigns) {
     if (campaign.grain === 'daily' && campaign.missingDays.length) {
-      reasons.push(`Campaign ${campaign.campaign} has ${campaign.missingDays.length} missing spend dates. Recovering them may change its cost and return.`)
+      reasons.push(`Campaign ${idText(campaign.campaign)} has ${campaign.missingDays.length} missing spend dates. Recovering them may change its cost and return.`)
     }
     if ((campaign.conversions ?? 0) > 0 && campaign.qualified === 0) {
-      reasons.push(`Campaign ${campaign.campaign} reports Google conversions and has no matched qualified leads. Verify downstream outcomes before another test.`)
+      reasons.push(`Campaign ${idText(campaign.campaign)} reports Google conversions and has no matched qualified leads. Verify downstream outcomes before another test.`)
     }
   }
   return reasons

@@ -89,6 +89,9 @@ export interface Comparison extends Spend, Outcomes {
   returnOnSpend: number | null
 }
 
+/** A campaign ID as text inside a sentence. Google's are digits. Anything else came from a cell, so it is quoted. */
+export const idText = (id: string) => /^[\w-]+$/.test(id) ? id : JSON.stringify(id)
+
 export const choices = ['Retain','Pause','Bounded experiment','Collect better data'] as const
 export type Choice = typeof choices[number]
 

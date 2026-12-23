@@ -1,6 +1,6 @@
 import { calendar, costNumber, headings, metricNames, readRows } from './rows.ts'
 import { difference, grouped, newer, reconcileCosts, revisions, rollup, sum, totals } from './rollup.ts'
-import type { History, Spend, Submission } from '../model.ts'
+import { idText, type History, type Spend, type Submission } from '../model.ts'
 import type { Metrics, SourceRow } from './rows.ts'
 
 interface Overlap {
@@ -48,7 +48,7 @@ export function reconcileHistory(input: Submission, table: string[][]): HistoryS
     const dailyDates = dates.filter(day => byDate.has(day))
     const missingDates = dates.filter(day => !byDate.has(day))
     const days = dailyDates.map(day => {
-      const metrics = rollup(byDate.get(day)!, `Campaign ${campaign} on ${day}`, findings, gap)
+      const metrics = rollup(byDate.get(day)!, `Campaign ${idText(campaign)} on ${day}`, findings, gap)
       const costs = dailyCosts.get(day) ?? []
       costs.push(metrics.costIncomplete ? null : metrics.cost)
       dailyCosts.set(day, costs)
@@ -56,7 +56,7 @@ export function reconcileHistory(input: Submission, table: string[][]): HistoryS
     })
     const daily = totals(days)
     const monthlyRows = byDate.get('')
-    const monthly = monthlyRows && rollup(monthlyRows, `Campaign ${campaign} in ${input.month}`, findings, gap)
+    const monthly = monthlyRows && rollup(monthlyRows, `Campaign ${idText(campaign)} in ${input.month}`, findings, gap)
     const dominated = monthly && metricNames.every(field => {
       const d = daily[field]
       const m = monthly[field]
@@ -81,9 +81,9 @@ export function reconcileHistory(input: Submission, table: string[][]): HistoryS
       })
       const deltas = metricNames.map(field =>
         `${field === 'cost' ? 'cost micros' : field} ${monthlyLessDaily[field] ?? 'unavailable'}`)
-      findings.push(`Campaign ${campaign} uses ${grain} figures. Monthly less daily is ${deltas.join(', ')}. Daily dates are ${dailyDates.join(', ')}. Missing daily dates are ${missingDates.join(', ') || 'none'}.`)
+      findings.push(`Campaign ${idText(campaign)} uses ${grain} figures. Monthly less daily is ${deltas.join(', ')}. Daily dates are ${dailyDates.join(', ')}. Missing daily dates are ${missingDates.join(', ') || 'none'}.`)
     } else if (missingDates.length) {
-      findings.push(`Campaign ${campaign} has no daily figures for ${missingDates.join(', ')}.`)
+      findings.push(`Campaign ${idText(campaign)} has no daily figures for ${missingDates.join(', ')}.`)
     }
     const selected = monthSelected ?? daily
     if (monthSelected ? monthSelected.costIncomplete : days.some(day => day.costIncomplete)) incompleteSelectedCost = true

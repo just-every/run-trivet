@@ -114,7 +114,7 @@ test('paired planning, private revisions and history keep distinct authority acr
   const decided = {...month,review,idempotency_key:crypto.randomUUID()}
   const call321 = (await call('decisions:write','decision.record',decided)).report
   assert.deepEqual([call321.recommendation,call321.revisit,call321.review.reasons],
-    ['Pause Payroll integrations. Pause Free templates.',review.revisit,review.reasons])
+    ['Pause "Payroll integrations". Pause "Free templates".',review.revisit,review.reasons])
   const reread = (await call('decisions:read','decision.list',{recordKey:decided.idempotency_key})).id
   assert.deepEqual(JSON.parse((await rpc('decisions:read','resources/read',{uri:'trivet://decision/'+reread})).contents[0].text).report.review,call321.review)
   const changed = {...decided,review:{...review,calls:[{campaign:'321',choice:'Retain'},{campaign:'455',choice:'Pause'}]}}

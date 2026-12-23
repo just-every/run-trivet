@@ -1,5 +1,5 @@
 import { coverage, share } from '../decision/coverage.ts'
-import type { Decision, Match, Report } from '../model.ts'
+import { idText, type Decision, type Match, type Report } from '../model.ts'
 import { amount, escape, fold, ranges } from './format.ts'
 
 export function measures({period:p,history,evidence,campaigns,unmatchedSpend}:Report) {
@@ -52,8 +52,8 @@ export function comparison({report,id}:Decision) {
 }
 
 export function findings({campaigns,history,evidence}:Report) {
-  const compact = new Map(campaigns.map(c=>[`Campaign ${c.campaign} has no daily figures for ${c.missingDays.join(', ')}.`,
-    `Campaign ${c.campaign} has no daily figures for ${ranges(c.missingDays)}.`]))
+  const compact = new Map(campaigns.map(c=>[`Campaign ${idText(c.campaign)} has no daily figures for ${c.missingDays.join(', ')}.`,
+    `Campaign ${idText(c.campaign)} has no daily figures for ${ranges(c.missingDays)}.`]))
   return fold('Source findings',[...history.findings.map(line=>compact.get(line)??line),...evidence.findings])
 }
 

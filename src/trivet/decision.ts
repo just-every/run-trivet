@@ -2,9 +2,7 @@ import type { Comparison, Decision, Evidence, History, Period, Report } from './
 import { cohortDates, decisionReasons } from './decision/reasons.ts'
 import { coverage } from './decision/coverage.ts'
 import { comparisonCsv } from './decision/export.ts'
-
-// A name comes from the ad account. Quoted, it cannot read as part of Trivet's own advice.
-const named = ({ name, campaign }: Comparison) => JSON.stringify(name || campaign)
+import { named } from './decision/review.ts'
 
 export function compare(period: Period, history: History, evidence: Evidence): Report {
   const data = coverage(period.currency, history, evidence)
