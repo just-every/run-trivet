@@ -1,4 +1,4 @@
-import { amount, escape } from '../close/format.ts'
+import { amount, escape, ranges } from '../close/format.ts'
 import { proposedAmount } from '../budget/proposal.ts'
 import type { Revision } from '../budget/drafts.ts'
 import { decisionsKept, type CampaignDecision } from './decisions.ts'
@@ -24,6 +24,7 @@ function open({spend,results}: CampaignDecision['evidence'], sharing: number) {
   const unmatched = sum('inquiries'), won = (['funded','refunded'] as const).filter(sum).map(key => `, ${sum(key)} ${key}`).join('')
   return [
     ...(!spend.totals ? ['The network gave no cost for this decision'] : spend.reasons.includes('provisional') ? ['Recent cost can still change'] : []),
+    ...(spend.totals && spend.notReported ? [`Cost leaves out ${ranges(spend.notReported)}, because the network has not reported it yet`] : []),
     ...(spend.reasons.includes('campaign_unconfirmed') ? ['Cost leaves out a campaign the network has not confirmed'] : []),
     ...(sharing > 1 ? [`Cost and results cover all ${sharing} campaigns that share this tag, so count them once`] : []),
     ...(!results ? ['No inquiry records were supplied'] : ['Inquiries counted through '+results.through]),
