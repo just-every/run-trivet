@@ -337,6 +337,9 @@ test('a Meta Ads Manager export goes in as downloaded, and a row that fits no mo
   assert.deepEqual(good.months?.map(row => [row.month,row.spendMicros,row.differenceMicros,row.reportedConversions,row.qualifiedWithCampaign,row.received[0].withCampaignMicros]),
     [['2032-02',usd(400),0,null,1,usd(580)],['2032-03',usd(320),0,null,0,0]],JSON.stringify(good))
   assert.deepEqual(good.leftOut.months.map(row => [row.month,row.reason]),[['2032-04','month_not_over']])
+  // The breakdown can come with its own column, which names a month by its first and last day.
+  const broken = csv => csv.split('\n').map((line,i) => line+(i ? ','+line.split(',').slice(-2).join(' - ') : ',Month')).join('\n')
+  assert.deepEqual((await preview({accountCsv:broken(args.accountCsv),historyCsv:broken(args.historyCsv)})).months,good.months)
   const saved = await worker.call('decisions:write','history.import',{...args,idempotency_key:'meta'})
   assert.equal(saved.saved,2)
   const again = await worker.call('decisions:read','decision.list',{from:'2032-02',to:'2032-02'})

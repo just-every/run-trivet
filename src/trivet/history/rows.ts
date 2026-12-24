@@ -184,11 +184,13 @@ export function readRows(input: Period, table: string[][], findings: string[], g
       if (account !== accountId(input.account)) throw new Elsewhere('customer differs from the selected account')
       if (currency !== input.currency.toUpperCase()) throw new Error(`currency ${idText(currency)} differs from ${input.currency}`)
       if (timeZone !== input.timeZone) throw new Error(`time zone ${idText(timeZone)} differs from ${idText(input.timeZone)}`)
-      const named = googleDate(get('day')) || googleDate(get('month'))
+      // A breakdown by month can write a month as its first and last day. The reporting dates say the same, so they decide.
+      const written = googleDate(get('month')), inMonth = indexes.has('starts') && !calendar(written).length && !date(written) ? '' : written
+      const named = googleDate(get('day')) || inMonth
       const reported = named || !indexes.has('starts') ? '' : span(get('starts'), get('ends'), input.extracted.slice(0, 7))
       if (!named && indexes.has('starts') && !reported) throw new Error('its dates are neither one day nor one whole month')
       const day = googleDate(get('day')) || (reported.length === 10 ? reported : null)
-      const monthValue = googleDate(get('month')) || (reported.length === 7 ? reported : '')
+      const monthValue = inMonth || (reported.length === 7 ? reported : '')
       if (day && !date(day)) throw new Error(`invalid Day ${idText(day)}`)
       if (monthValue && !calendar(monthValue).length && !date(monthValue)) {
         throw new Error(`invalid Month ${idText(monthValue)}`)
