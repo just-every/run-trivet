@@ -18,7 +18,7 @@ td,th{text-align:right;padding:11px 9px;border-bottom:1px solid #e3d7cf}
 th:first-child{text-align:left}
 td{white-space:nowrap}
 thead{background:#f6f0ec}
-thead th{font-size:14px;font-weight:650}
+thead th{font-size:14px;font-weight:650;overflow-wrap:normal}
 td[data-label="Reported conversions"]::before,td[data-label="Net"]::before{content:"";display:inline-block;height:10px;width:10px;vertical-align:middle;margin-right:7px;border-radius:50%;background:#e8592c}
 td[data-label="Reported conversions"]::before{width:13px;background:radial-gradient(circle,#d39928 1.7px,transparent 2px) left/4.4px 5px;border-radius:0}
 .control{font-weight:550}
