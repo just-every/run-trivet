@@ -83,6 +83,7 @@ export async function workspace(request: Request, env: Bindings, actor: {id:stri
       if (back.length) throw new SourceError('evidenceCsv',deletedNotice(back)+'. Nothing was saved, because it would bring them back. Take these rows out and send the file again.')
       const previous = params.has('revise') ? await load(env.DB,params.get('id') ?? '') : null
       sameMonth = previous?.input.account === input.account && previous.input.month === input.month
+      if (sameMonth && previous?.input.sheet) input = {...input,sheet:previous.input.sheet}
       report = keepOrigin(reconcile(input),previous?.decision.report)
     } catch (failure) {
       const error = failure instanceof Error ? failure.message : 'Check the source exports.'

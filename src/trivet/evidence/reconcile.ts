@@ -1,7 +1,7 @@
 import type { Evidence, History, Match, Outcomes, Period } from '../model.ts'
 import { attribution, scope } from './scope.ts'
 import type { ScopedRow } from './scope.ts'
-import { day, readSource } from './source.ts'
+import { day, micros, readSource } from './source.ts'
 import type { Source } from './source.ts'
 import { accountId } from '../account.ts'
 import { mostStored, tooLarge } from '../source-error.ts'
@@ -16,12 +16,15 @@ export const cameToNothing = (reason: string|null) => reason !== null && reason.
 const empty = (): Outcomes => ({ qualified: 0, won: 0, booked: 0, net: 0 })
 type Field = keyof Outcomes
 
+/** A sheet can write 0 for a customer who bought nothing. That is no order and no payment that lacks its number. */
+const says = ({ source }: ScopedRow, key: keyof Source) => (key === 'booked' || key === 'amount') && micros(source[key]) === 0 ? false : !!source[key]
+
 function groups(rows: ScopedRow[], field: 'contact' | 'deal' | 'receipt', ...data: (keyof Source)[]): ScopedRow[][] {
   const indexed = new Map<string, ScopedRow[]>()
   for (const row of rows) {
     const id = row.source[field]
     if (!id) {
-      if (data.some(key => row.source[key])) row.notes.add('Withheld or missing ' + field + ' ID')
+      if (data.some(key => says(row, key))) row.notes.add('Withheld or missing ' + field + ' ID')
       continue
     }
     const bucket = indexed.get(id) ?? []
@@ -114,9 +117,9 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
   for (const row of sameAccount) {
     if (row.cohort === 'outside') continue
     const paid = day(row.source.paid)
-    if (!row.source.receipt && (row.source.amount || row.source.paid) && !(paid > asOf))
+    if (!row.source.receipt && (says(row, 'amount') || row.source.paid) && !(paid > asOf))
       withhold(exceptions,[row],'amount','Withheld or missing receipt ID')
-    if (!row.source.deal && row.source.booked)
+    if (!row.source.deal && says(row, 'booked'))
       withhold(exceptions,[row],'booked','Withheld or missing deal ID')
   }
   type Credit = Outcomes & { campaign: string | null; currency: string }
@@ -173,7 +176,7 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
     if (won) credit(rows, won.row, 'won', 1, currency, won.reason)
     if (won && booked) credit(rows, booked.row, 'booked', booked.amount, booked.currency, won.reason)
     if (won && rows.every(row => !row.source.booked)) withhold(exceptions,rows,'booked','Missing booked amount for a won deal')
-    if (!won && booked && !rows.some(row => day(row.source.won) > asOf))
+    if (!won && booked?.amount && !rows.some(row => day(row.source.won) > asOf))
       withhold(exceptions, rows, 'booked', 'Booked value requires an eligible won date')
   }
   for (const rows of groupsInPeriod('receipt', 'amount', 'paid')) {
@@ -222,7 +225,7 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
 
   // Campaigns that inquiries name and that got nothing from them. That is a count of zero, if the file says at all who qualified.
   // A row in doubt that names the campaign could still be its first result, so then it stays unknown.
-  const named = new Set<string>(), inDoubt = new Set<string>(), stages = rows.some(row => row.qualified)
+  const named = new Set<string>(), inDoubt = new Set<string>(period.sheet?.undated), stages = !!period.sheet?.qualified || rows.some(row => row.qualified)
   for (const row of scoped) {
     const { source, notes } = row
     if (row.foreign) {

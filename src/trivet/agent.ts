@@ -17,7 +17,7 @@ import { checkSize, decisionPage, load, reconcile } from './store.ts'
 import { detailMeasure, revisitDetail, revisitPage } from './decision/revisit.ts'
 import { parseCsv } from './csv.ts'
 import { asCommas } from './semicolons.ts'
-import { choices } from './model.ts'
+import { choices, type Period } from './model.ts'
 import { credited } from './credited.ts'
 import { reportFigures } from './history/figures.ts'
 import { historyImport, historyPreview } from './history/tools.ts'
@@ -50,10 +50,11 @@ const review = {
 const decisionId = {type:'string',pattern:'^[a-f0-9]{64}$'}
 const inputSchema: JsonSchemaObject = {type:'object',properties:{...properties,review},additionalProperties:false,required:Object.keys(properties)}
 const clauses = ['ADS-HISTORY-001','ADS-EVIDENCE-001','ADS-DECISION-001','ADS-AGENT-001']
-function analyze(args: Record<string,unknown>,ctx: ToolContext) {
+/** An imported month knows from its whole sheet what the rows sent for one month cannot show. The decision on it keeps that. */
+function analyze(args: Record<string,unknown>,ctx: ToolContext,{sheet}: Pick<Period,'sheet'> = {}) {
   permit(ctx.person)
   let input, report
-  try { input = submission(args); report = reconcile(input) }
+  try { input = {...submission(args),...(sheet ? {sheet} : {})}; report = reconcile(input) }
   catch (error) { throw invalid(error) }
   if (!args.review) return {input,report}
   try {
@@ -98,13 +99,13 @@ function monthly(record: boolean) {
         ...(predecessor(args) ? ['Supersedes '+predecessor(args)] : [])]}
     },
     async run(args,ctx) {
-      const {input,report:compared} = analyze(args,ctx)
+      const supersedes = record ? predecessor(args) : undefined, before = supersedes ? (await load(ctx.db,supersedes))?.decision.report : undefined
+      const {input,report:compared} = analyze(args,ctx,before?.period)
       if (!record) return {result:{report:compared,unlinked:unlinked(compared)}}
       if (!ctx.idempotencyKey) throw new ToolRefusal('idempotency_key_required','Recording a monthly decision needs an idempotency_key.')
       await keepDeleted(input,ctx)
       const id = await agentDecisionId(ctx.person.id,ctx.agent.id,ctx.idempotencyKey)
-      const supersedes = predecessor(args)
-      const report = supersedes ? keepOrigin(compared,(await load(ctx.db,supersedes))?.decision.report) : compared
+      const report = keepOrigin(compared,before)
       if (supersedes) {
         report.revision = {id,supersedes}
         try { checkSize(report,input) } catch (error) { throw invalid(error) }

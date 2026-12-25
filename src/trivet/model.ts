@@ -12,6 +12,9 @@ export interface Period {
   windowDays: number
   qualification: string // definition and version
   controlMicros: number // provider account spend total
+  /** What the sales file of many months says and the rows of this month do not show: that it dates qualified leads at all, and the
+   * campaigns of leads and orders without an inquiry date, which can belong to this month. */
+  sheet?: { qualified?: true; undated?: string[] }
 }
 
 export interface Submission extends Period {

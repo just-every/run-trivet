@@ -26,6 +26,8 @@ A campaign table exported as .csv can stay as it is, by month or by day. It need
 
 The account ID can be given with or without `act_`. Meta's help pages name these figures and the time breakdown but publish no sample file or column order, so compare the headings of your own export first.
 
+Use no other breakdown than time. With age, device, placement, ad set or ad, Meta writes several rows for one campaign and month. Trivet does not guess whether they add up, leaves the spend of that campaign out and says so.
+
 A campaign ID has up to 18 digits. A spreadsheet that opens the file as numbers keeps 15 and fills up with zeros, and the last digits are then lost. Take IDs from the file that Meta made, never from one that was opened and saved. An import refuses a campaign report in which one number of that kind stands for two names in a month, or twice for the same days. Two campaigns with the same name cannot be told apart that way.
 
 ## Sales and payments

@@ -10,12 +10,13 @@ export const tooLarge = () => new TooLarge('The comparison is too large. Limit b
 export type Source = 'historyCsv'|'evidenceCsv'|'accountCsv'
 
 /** These name our own columns and record numbers. Any other finding can quote a private cell. */
-const names = /^(Missing columns — |History CSV (is empty|has headers)|Ambiguous history header for |Duplicate evidence CSV headers|Supply a recognized |A payment date column |Record \d+ has (the wrong number of columns|conflicting columns for|an invalid) ?|Invalid CSV quoting in record \d+$|A quoted CSV field is incomplete)/
+const names = /^(Missing columns — |History CSV (is empty|has headers)|Ambiguous history header for |Duplicate evidence CSV headers|Supply a recognized |A payment date column |Record \d+ has (the wrong number of columns|conflicting columns for|an invalid) ?|Invalid CSV quoting in record \d+$|A quoted CSV field is incomplete|Rows [\d, ]+ (give one campaign different figures|have ambiguous [\w ()]+ segments) )/
+export const quotesNothing = (finding: string) => names.test(finding)
 
 export class SourceError extends Error {
   source: Source
   plain: boolean
-  constructor(source: Source, message: string, plain = names.test(message)) {
+  constructor(source: Source, message: string, plain = quotesNothing(message)) {
     super(message)
     this.source = source
     this.plain = plain

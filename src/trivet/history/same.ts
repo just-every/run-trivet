@@ -35,7 +35,7 @@ export function later(saved: Submission, sent: Submission) {
  * written do not matter. Both are read as of the day of the first. */
 export function same(a: Submission, b: Submission) {
   if (!(['controlMicros','currency','timeZone','windowDays','qualification'] as const).every(key => a[key] === b[key])) return false
-  if (a.historyCsv === b.historyCsv && a.evidenceCsv === b.evidenceCsv) return true
+  if (a.historyCsv === b.historyCsv && a.evidenceCsv === b.evidenceCsv && JSON.stringify(a.sheet) === JSON.stringify(b.sheet)) return true
   if (sold(a) !== sold(b)) return false
   const one = reconcile(a), other = reconcile({...b,asOf:a.asOf,extracted:a.extracted})
   return spent(one) === spent(other) && earned(one) === earned(other)

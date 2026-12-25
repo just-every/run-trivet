@@ -115,6 +115,9 @@ export const totalLabel = (...cells: string[]) => cells.map(cell => cell.trim())
 /** Meta can add one row for all campaigns. It has no campaign ID and no name, or a name that counts the rows. */
 export const summaryRow = (id: string, name: string) => !id && (!name.trim() || /^results from \d/i.test(name.trim()))
 
+/** 1.20210E+17, which some countries write with a comma. */
+export const rounded = (id: string) => /^\d[.,]?\d*e\+?\d+$/i.test(id)
+
 export function unknown(value: string): string {
   return /^(--|—|n\/a)$/i.test(value) ? '' : value
 }
@@ -220,6 +223,7 @@ export function readRows(input: Period, table: string[][], findings: string[], g
       if (extracted > input.asOf) throw new Elsewhere('extraction is after the as-of date')
       const name = cell('name')
       if (!id && !total) throw new Error('Campaign ID is missing')
+      if (rounded(id)) throw new Error('a spreadsheet has shortened its campaign ID')
       const group = get('group')
       const groupName = get('groupName')
       const cost = metric(get('cost'), 'cost')

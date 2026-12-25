@@ -106,6 +106,13 @@ export function revisions(rows: SourceRow[], headers: string[], findings: string
     }
     group.sort((a, b) => newer(a.row, b.row))
     const last = group[group.length - 1]
+    // One download names a campaign once for a time. Two rows that differ are parts of it, split by a column that Trivet does not read,
+    // or two campaigns under one damaged ID. Neither row is the whole.
+    const parts = group.filter(({ row }) => row.extracted === last.row.extracted)
+    if (!last.row.total && parts.some(({ row }) => row.cells.some((cell, i) => cell.trim() !== last.row.cells[i].trim()))) {
+      gap(`Rows ${parts.map(({ row }) => row.row).join(', ')} give one campaign different figures for the same time, so its spend is not counted. Download the report without a breakdown by device, placement, age, ad set or ad, and never from a file that a spreadsheet has saved.`)
+      continue
+    }
     // Use the resolved group to match independently exported ID and name rows.
     active.push({ ...last.row, groupKey: last.group })
     for (let i = 1; i < group.length; i++) {
