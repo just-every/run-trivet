@@ -191,6 +191,10 @@ export async function withoutDeleted(db: D1Database) {
 }
 
 /** The rows of a sales file, as it numbers them, that are about somebody deleted earlier. */
+/** Rows of the sheet about somebody who was deleted here. Whoever saves them has to know, because it brings the person back. */
+export const deletedNotice = (rows: number[]) => `Sales row${rows.length > 1 ? 's' : ''} ${rows.slice(0,20).join(', ')}${rows.length > 20 ? ` and ${rows.length-20} more` : ''}`
+  +` ${rows.length > 1 ? 'are' : 'is'} about somebody deleted earlier`
+
 export async function deletedRows(db: D1Database, evidenceCsv: string) {
   const known = await deletions(db), rows: number[] = []
   if (!known.length) return rows

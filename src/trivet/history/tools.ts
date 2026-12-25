@@ -5,7 +5,7 @@ import { quote } from '../adbuy/review.ts'
 import { facts, invalid, permit } from '../authority.ts'
 import { credited } from '../credited.ts'
 import { stagesOf } from '../evidence/source.ts'
-import { deletedRows } from '../people.ts'
+import { deletedNotice, deletedRows } from '../people.ts'
 import type { Imported, Report, Submission } from '../model.ts'
 import { staging } from '../staged.ts'
 import { inPages, reconcile } from '../store.ts'
@@ -102,9 +102,6 @@ function named(withheld: Month['line']['withheld']) {
   return {withheld:shown,...(withheld.length > shown.length ? {moreWithheld:withheld.length-shown.length} : {})}
 }
 
-/** Rows of the sheet about somebody who was deleted here. Whoever imports them has to know, because it brings the person back. */
-const deletedNotice = (rows: number[]) => `Sales row${rows.length > 1 ? 's' : ''} ${rows.slice(0,20).join(', ')}${rows.length > 20 ? ` and ${rows.length-20} more` : ''}`
-  +` ${rows.length > 1 ? 'are' : 'is'} about somebody deleted earlier`
 const deletedPeople = (rows: number[]) => rows.length ? {deletedPeople:{...first(rows,5000),next:deletedNotice(rows)+'. An import brings them back. Take these rows out of the sheet first.'}} : {}
 
 /** The same sheet comes again every week. An update must not undo a deletion on the way, so nobody is asked for a yes to one. */

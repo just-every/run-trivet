@@ -21,7 +21,7 @@ import { credited } from './credited.ts'
 import { reportFigures } from './history/figures.ts'
 import { historyImport, historyPreview } from './history/tools.ts'
 import { historyExport } from './history/take-out.ts'
-import { personTools } from './people.ts'
+import { deletedNotice, deletedRows, personTools } from './people.ts'
 import { unlinked } from './decision/coverage.ts'
 import { lookBack } from './decision/look-back.ts'
 import { keepOrigin } from './revisions.ts'
@@ -66,6 +66,11 @@ function analyze(args: Record<string,unknown>,ctx: ToolContext) {
 function predecessor(args:Record<string,unknown>) {
   return (args.review as {supersedes?:string} | undefined)?.supersedes
 }
+/** A saved month keeps its sales file, so a decision made from an older sheet must not bring a deleted customer back. */
+async function keepDeleted({evidenceCsv}: {evidenceCsv: string}, {db}: ToolContext) {
+  const rows = await deletedRows(db,evidenceCsv)
+  if (rows.length) throw new ToolRefusal('person_deleted',deletedNotice(rows)+'. Nothing was saved, because it would bring them back. Take these rows out and send the files again.',{field:'evidenceCsv'})
+}
 function monthly(record: boolean) {
   return defineTool({
     name:record?'trivet.decision.record':'trivet.decision.compare',
@@ -80,8 +85,9 @@ function monthly(record: boolean) {
       try { return facts(parseCsv(String(args.evidenceCsv)).length + parseCsv(String(args.historyCsv)).length) }
       catch (error) { throw invalid(error) }
     },
-    summary(args,ctx) {
+    async summary(args,ctx) {
       const {input,report} = analyze(args,ctx), {review,campaigns} = report
+      if (record) await keepDeleted(input,ctx)
       return {target:{name:'Ad account '+input.account},items:[input.month, input.currency,'Historical comparison only',
         ...reportFigures(report,input.evidenceCsv),`Ads file of ${input.extracted}, sales records of ${input.asOf}, ${quote(input.timeZone)}`,
         `Qualified within ${input.windowDays} days: ${quote(input.qualification)}`,
@@ -93,6 +99,7 @@ function monthly(record: boolean) {
       const {input,report:compared} = analyze(args,ctx)
       if (!record) return {result:{report:compared,unlinked:unlinked(compared)}}
       if (!ctx.idempotencyKey) throw new ToolRefusal('idempotency_key_required','Recording a monthly decision needs an idempotency_key.')
+      await keepDeleted(input,ctx)
       const id = await agentDecisionId(ctx.person.id,ctx.agent.id,ctx.idempotencyKey)
       const supersedes = predecessor(args)
       const report = supersedes ? keepOrigin(compared,(await load(ctx.db,supersedes))?.decision.report) : compared

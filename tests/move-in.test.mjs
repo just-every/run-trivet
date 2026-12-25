@@ -425,6 +425,12 @@ test('a Meta Ads Manager export goes in as downloaded, and a row that fits no mo
   const asked = args => odd.call('decisions:write','history.import',args)
   assert.equal((await asked({...named,update:true,idempotency_key:'c1-back'})).code,'person_deleted')
   const told = async args => (await (await odd.owner('/agents/api/approvals/'+(await asked(args)).approval.id)).json()).approval.summary.items
+  // A decision made from the old sheet would bring them back as well.
+  await odd.policy()
+  const again2 = await odd.call('decisions:write','decision.record',{...Object.fromEntries(['account','currency','timeZone','extracted','asOf','qualification','windowDays','historyCsv','evidenceCsv'].map(key => [key,named[key]])),
+    month:'2032-02',controlMicros:usd(400),review,idempotency_key:'c1-decided'})
+  assert.equal(again2.code,'person_deleted',JSON.stringify(again2))
+  await odd.policy(false,heldPolicy())
   const idle = await told({...named,idempotency_key:'c1-idle'}), fresh = JSON.parse(JSON.stringify(named).replaceAll('1048837261940277','5048837261940277'))
   assert.match(idle[0],/^Nothing to save/)
   assert.ok(!JSON.stringify(idle).includes('deleted earlier'),JSON.stringify(idle))
