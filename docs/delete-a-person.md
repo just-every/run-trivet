@@ -20,7 +20,7 @@ Call `trivet.person.delete` (`decisions:write`) with the same `person` and a new
 
 - Their sales rows leave every version of every month. Rows that name only their deal, receipt or click go too. A deal, receipt or click that also stands on another customer's row stays theirs. A number of up to six digits counts as the person only in the contact column, because elsewhere it can be a score or a number of staff.
 - The money and leads of those months go down by what they bought. Spend, decisions, dates and other customers stay.
-- Their name in typed reasons, and in the notes and source name of an import, becomes `[deleted]`.
+- Their name in typed reasons, and in the notes and source name of an import, becomes `[deleted]`. So does a contact ID or phone number of three or more digits, wherever it stands in such a text.
 - A restore leaves a copy of the whole backup in the database. `restoreCopy: true` means the person can be in it. Any deletion removes that copy.
 - Policy can ask the owner for a yes first, or block deleting. The person who sets the policy decides. The page that asks shows only the start of each name or number, the months, and until it is answered the days the customer first wrote and ordered. Tell the owner who it is and these days beforehand, so that they can compare them with their own papers.
 
@@ -52,4 +52,4 @@ Without such a backup, take the payment and refund lines of these people out of 
 
 `trivet.history.preview` and `trivet.history.import` name the rows of your sheet that are about somebody deleted earlier, in `deletedPeople.rows`, and in `moreRows` how many there are beyond the first 5,000. Take them out before you import. A payment line that was forgotten and names only their deal, receipt or click is named too. `trivet.decision.record` and the page **New comparison** save nothing while such a row is in the file. With `update: true` nothing is saved while such a row is in the sheet, and the answer is `person_deleted`.
 
-`trivet.history.export` leaves deleted people out of its files, also when an older backup has brought them back. `leftOutDeleted` then says that they are back, so do both steps above.
+`trivet.history.export` leaves deleted people out of its files, also when an older backup has brought them back. `leftOutDeleted` then says that they are back, so do both steps above. It does not look through what somebody typed into a budget draft. `trivet.person.find` with `{}` does, so call it before you hand the files on.

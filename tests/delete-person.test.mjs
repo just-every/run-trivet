@@ -30,10 +30,12 @@ test('the payments go with the customer when they are linked by another heading,
 })
 
 test('a number that means something else for another customer deletes nothing of theirs',async t => {
-  const rows = [wrote('12','O1',{'Receipt ID':'1','Payment date':'2032-02-21',Amount:'100',Employees:'3'}),wrote('57','O3',{Employees:'12'}),paid('O3','1',50),paid('O3','2',60)]
+  const rows = [wrote('12','O1',{'Receipt ID':'1','Payment date':'2032-02-21',Amount:'100',Employees:'3'}),wrote('57','O3',{Employees:'12'}),paid('O3','1',50),paid('O3','2',60),
+    // This payment names no contact, and the 12 beside it is not one.
+    paid('O3','4',70,{Employees:'12'})]
   const place = await saved(t,rows,'Employees'), gone = await place.delete('12')
   assert.equal(gone.deleted.comparisons[0].salesRows,1)
-  assert.equal(await place.received(),usd(110))
+  assert.equal(await place.received(),usd(180))
   assert.equal(await place.named(rows.slice(1),'Employees'),undefined)
 })
 

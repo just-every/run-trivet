@@ -81,8 +81,8 @@ type Theirs = {contacts: Map<string,string>; links: Set<string>; others: Set<str
 type Columns = ReturnType<typeof personColumns>
 const idsOf = (columns: Columns, cells: string[]) => columns.contact.map(i => cells[i]?.trim()).filter(Boolean)
 const linksOf = (columns: Columns, cells: string[]) => columns.links.flatMap(({at,kind}) => cells[at]?.trim() ? [kind+'\0'+plain(cells[at])] : [])
-/** The columns of this row that name the person. Beside a contact ID a short number elsewhere is a count or a score. */
-const names = (target: Who, columns: Columns, cells: string[], ids: string[]) => [...columns.contact,...columns.other.filter(i => !ids.length || !/^\d{1,6}$/.test(cells[i]?.trim() ?? ''))]
+/** The columns of this row that name the person. Outside the contact ID a short number is a count or a score. */
+const names = (target: Who, columns: Columns, cells: string[]) => [...columns.contact,...columns.other.filter(i => !/^\d{1,6}$/.test(cells[i]?.trim() ?? ''))]
   .filter(i => cells[i] && is(target,cells[i]))
 /** A row without a contact is theirs by any of its numbers, unless one of them is another customer's. */
 const loose = ({links,others}: Pick<Theirs,'links'|'others'>, own: string[]) => own.some(link => links.has(link)) && !own.some(link => others.has(link))
@@ -97,7 +97,7 @@ async function identify(files: () => AsyncIterable<{head: string[]; rows: Iterab
     for await (const {head,rows} of files()) {
       const columns = personColumns(head)
       for (const cells of rows) {
-        const ids = idsOf(columns,cells), own = linksOf(columns,cells), by = names(target,columns,cells,ids)
+        const ids = idsOf(columns,cells), own = linksOf(columns,cells), by = names(target,columns,cells)
         for (const i of by) { found.add(cells[i].trim()); named.add(head[i].trim()) }
         const match = by.length > 0 || ids.some(id => contacts.has(plain(id)))
         if (match) for (const id of ids) contacts.set(plain(id),contacts.get(plain(id)) ?? id)
@@ -113,7 +113,7 @@ async function identify(files: () => AsyncIterable<{head: string[]; rows: Iterab
 }
 const isTheirs = (target: Who, theirs: Theirs, columns: Columns, cells: string[]) => {
   const ids = idsOf(columns,cells)
-  return ids.some(id => theirs.contacts.has(plain(id))) || !ids.length && loose(theirs,linksOf(columns,cells)) || names(target,columns,cells,ids).length > 0
+  return ids.some(id => theirs.contacts.has(plain(id))) || !ids.length && loose(theirs,linksOf(columns,cells)) || names(target,columns,cells).length > 0
 }
 const saved = (db: D1Database) => async function* () {
   for await (const {sources} of comparisons(db)) { const [head = [],...rows] = parseCsv((JSON.parse(sources) as Submission).evidenceCsv); yield {head,rows} }
