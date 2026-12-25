@@ -50,7 +50,7 @@ export function resultsTool(env: Bindings, reader: (ctx: ToolContext) => Promise
   const day = {type: 'string', format: 'date'}
   return defineTool({
     name: 'trivet.results.read', title: 'What each advert or letter cost and brought in',
-    description: 'Start here for which advert to keep or what a buyer cost. Without arguments it answers for the last four weeks, today included. '
+    description: 'Start here for which advert to keep or what a buyer cost. If the past months came from files, such as Meta Ads Manager and a sales sheet, use trivet.decision.list with from and to instead: byAd adds them up. Without arguments it answers for the last four weeks, today included. '
       + 'One line per advert or letter: money spent, visits, requests, paid orders, money received and given back, and oneBuyerCost. says puts the line in a sentence. '
       + 'You supply no records: spend comes from the ad network, visits and requests from the connected analytics tool, orders from the payment tool. '
       + 'For whole calendar months, with decisions:read, a campaign bought elsewhere takes its spend from the saved months. '
