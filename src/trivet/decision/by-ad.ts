@@ -17,7 +17,8 @@ export interface Ad {
   says: string
 }
 export interface NoAd { qualified: number; won: number; receivedMicros: number; owedMicros: number; inDoubt: number }
-export interface Account { account: string; currency: string; from: string; to: string; months: number; nameNoAd: NoAd; ads: Ad[]; says: string }
+/** noAdBrought holds the customers whose Campaign ID is "none": somebody asked, and no ad can claim them. */
+export interface Account { account: string; currency: string; from: string; to: string; months: number; nameNoAd: NoAd; noAdBrought?: SavedMonth['noAdBrought']; ads: Ad[]; says: string }
 
 const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`
 const sum = (values: (number | null)[]) => values.every(value => value === null) ? null : values.reduce<number>((total, value) => total + (value ?? 0), 0)
@@ -30,6 +31,11 @@ function noAd(months: SavedMonth[]): NoAd {
     owedMicros: months.reduce((total, { uncredited }) => total + uncredited.owedMicros, 0),
     inDoubt: months.reduce((total, { withheld }) => total + withheld, 0),
   }
+}
+
+function without(months: SavedMonth[]) {
+  const some = months.flatMap(month => month.noAdBrought ?? [])
+  return some.length ? some.reduce((a, b) => ({ qualified: a.qualified + b.qualified, won: a.won + b.won, receivedMicros: a.receivedMicros + b.receivedMicros, owedMicros: a.owedMicros + b.owedMicros })) : undefined
 }
 
 /** What stands without an ad, in words, or nothing. */
@@ -58,7 +64,7 @@ function adOver(campaign: string, months: SavedMonth[], currency: string): Ad {
     spendMicros, ...(incomplete ? { spendIncomplete: true } : {}),
     qualified: sum(rows.map(row => row.qualified)), won, receivedMicros, owedMicros: sum(rows.map(row => row.owedMicros)),
     returnOnSpend: back(receivedMicros), nameNoAd, returnAtMost: back((receivedMicros ?? 0) + Math.max(0, nameNoAd.receivedMicros)),
-    says: [known ? open && 'At least.' : 'Nobody knows: no sales row names it.', open || (known ? 'Every order in its months names an ad.' : ''),
+    says: [known ? open && 'At least.' : 'Nobody knows: no sales row names it.', open || (known ? 'No order in its months is without a known source.' : ''),
       unfinished ? `${unfinished === 1 ? 'One' : unfinished} of its months can still get leads and orders.` : ''].filter(Boolean).join(' '),
   }
 }
@@ -77,12 +83,13 @@ export function byAd(all: SavedMonth[]): Account[] {
     const ads = [...campaigns].map(campaign => adOver(campaign, months.filter(month => month.campaigns.some(row => row.campaign === campaign)), currency))
       .sort((a, b) => (b.receivedMicros ?? -1) - (a.receivedMicros ?? -1) || b.spendMicros - a.spendMicros)
     const missing = noAd(months), best = ads.filter(ad => ad.returnOnSpend).sort((a, b) => b.returnOnSpend! - a.returnOnSpend!)[0]
-    const open = !best || ads.some(ad => ad !== best && ad.returnAtMost! > best.returnOnSpend!), none = nameless(missing, currency)
+    const open = !best || ads.some(ad => ad !== best && ad.returnAtMost! > best.returnOnSpend!), none = nameless(missing, currency), noAdBrought = without(months)
     return {
-      account, currency, from: months[0].month, to: months.at(-1)!.month, months: months.length, nameNoAd: missing, ads,
+      account, currency, from: months[0].month, to: months.at(-1)!.month, months: months.length, nameNoAd: missing, ...(noAdBrought ? { noAdBrought } : {}), ads,
       says: none ? `${none}. Every figure of an ad is the least it can be.${
         open ? ' These figures do not show which ad paid back most. Find out which ads those customers came from before you stop, keep or raise one.' : ''}`
-        : missing.inDoubt ? 'Some figures are in doubt and not counted, so an ad can have brought more than it shows.' : 'Every order names an ad.',
+        : missing.inDoubt ? 'Some figures are in doubt and not counted, so an ad can have brought more than it shows.'
+          : noAdBrought ? 'Every order names an ad, or is known to have come without one.' : 'Every order names an ad.',
     }
   })
 }

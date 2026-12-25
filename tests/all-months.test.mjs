@@ -21,14 +21,14 @@ const historyCsv = ['Campaign name,Campaign ID,Results,Impressions,Link clicks,A
 const accountCsv = ['Account name,Account ID,Amount spent (USD),Reporting starts,Reporting ends',...months.map(month => `Yard,${account},${month === '2032-02' ? 612.5 : 600},${month}-01,${last(month)}`)].join('\n')
 const head = ['Contact ID','Deal ID','Receipt ID','Click ID','Campaign ID','Account ID','Interaction date','Qualified date','Won date','Payment date','Booked','Amount','Currency']
 const order = (n,ad,day,booked,paid) => ['C'+n,'O'+n,'P'+n,'',ad,account,day,day,day,day,String(booked),String(paid),'USD']
-const evidenceCsv = writeRows([head,
+const sales = [head,
   order(1,gates,'2032-01-10',900,900),order(2,'','2032-01-12',4000,4000),
   // Half of this one is paid.
   order(3,gates,'2032-02-10',1000,400),order(4,'','2032-02-12',3500,3500),
   order(5,fences,'2032-03-10',500,500),order(6,'','2032-03-15',2500,2500),
   // Nothing is still to come on an order that was given back.
   order(7,gates,'2032-04-10',800,800),['C7','O7','R7','',gates,account,'2032-04-10','','','2032-04-20','','-800','USD'],
-])
+], evidenceCsv = writeRows(sales)
 
 test('all months stand in one table by ad, and an ad says what can still be its own',async t => {
   const worker = await campaignWorker(t,undefined,() => shift)
@@ -66,4 +66,18 @@ test('all months stand in one table by ad, and an ad says what can still be its 
   assert.deepEqual(out.budgets.map(draft => [draft.month,draft.outside]),[['2032-04',outside]])
   const without = await worker.call('decisions:read','history.export',{from:'2032-04',to:'2032-04'})
   assert.deepEqual([without.budgets,/no budgets:read/.test(without.budgetsLeftOut)],[undefined,true])
+
+  // Somebody asked two of the three customers: one was recommended and one came from the decks ad. Only the third keeps the question open.
+  const found = {C2:'none',C4:decks}, asked = writeRows(sales.map(row => row.with(4,found[row[0]] ?? row[4])))
+  await worker.call('decisions:write','history.import',{...files,evidenceCsv:asked,notes:'One customer rang line 44.',update:true,idempotency_key:'asked'})
+  const {byAd:[later],months:[january,,march]} = await worker.call('decisions:read','decision.list',{from:'2032-01',to:'2032-04'})
+  assert.deepEqual([later.noAdBrought,later.nameNoAd.won,later.nameNoAd.receivedMicros],[{qualified:1,won:1,receivedMicros:usd(4000),owedMicros:0},1,usd(2500)])
+  assert.deepEqual([january.receivedMicros,january.uncredited],[usd(4900),{qualified:0,won:0,owedMicros:0,received:[]}])
+  assert.equal(later.ads.find(ad => ad.name === 'Decks').receivedMicros,usd(3500))
+  const answered = await page('/app?ads')
+  assert.match(answered,/Came without an ad [^$]+ — 1 1 \$4,000\.00 \$0\.00/)
+  assert.match(answered,/Noted with the files: One customer rang line 44\./)
+  // Nothing is left to find out in January. In March one customer is still open.
+  assert.doesNotMatch(await page('/app?id='+january.id),/unmatched row/)
+  assert.match(await page('/app?id='+march.id),/Step 3 has 1 unmatched row · \$2,500\.00 unresolved net/)
 })

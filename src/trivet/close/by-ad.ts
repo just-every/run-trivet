@@ -15,21 +15,24 @@ function row(ad: Ad, label: string, money: (micros: number) => string) {
     `<td data-label="${labels[i]}">${cell}</td>`).join('')}</tr>`
 }
 
-function table({ account, currency, from, to, months, nameNoAd, ads, says }: Account, several: boolean) {
+function table({ account, currency, from, to, months, nameNoAd, noAdBrought, ads, says }: Account, several: boolean) {
   const money = rounded(currency), label = campaignLabel(ads)
-  const none = ['—', String(nameNoAd.qualified), String(nameNoAd.won), money(nameNoAd.receivedMicros), money(nameNoAd.owedMicros), '—']
+  const rest = (name: string, note: string, row: typeof noAdBrought) => row && (row.qualified || row.won || row.receivedMicros) ? `<tr><th scope="row">${name} <small>${note}</small></th>${
+    ['—', String(row.qualified), String(row.won), money(row.receivedMicros), money(row.owedMicros), '—'].map((cell, i) => `<td data-label="${labels[i]}">${cell}</td>`).join('')}</tr>` : ''
   return `${several ? `<h2>Account ${escape(account)} · ${escape(currency)}</h2>` : ''}
     <p>${monthLabel(from)} to ${monthLabel(to)}, ${months} saved ${months === 1 ? 'month' : 'months'}.</p>
     <p class="warning"><strong>${escape(says)}</strong></p>
     <div class="scroll" tabindex="0"><table class="by-ad"><thead><tr><th>Ad</th>${labels.map(name => `<th>${name}</th>`).join('')}</tr></thead><tbody>
     ${ads.map(ad => row(ad, label(ad), money)).join('')}
-    ${nameNoAd.qualified || nameNoAd.won || nameNoAd.receivedMicros ? `<tr><th scope="row">No ad named <small>These belong to an ad above, or to none.</small></th>${none.map((cell, i) => `<td data-label="${labels[i]}">${cell}</td>`).join('')}</tr>` : ''}
+    ${rest('No ad named', 'These belong to an ad above, or to none.', nameNoAd)}
+    ${rest('Came without an ad', 'Recommended, for example. The sales file says so.', noAdBrought)}
     </tbody></table></div>`
 }
 
 /** Every saved month as it stands now, added up for each ad. */
-export function byAdView({ from, to, complete, months }: Awaited<ReturnType<typeof lookBack>>) {
-  const accounts = byAd(months)
+export function byAdView({ from, to, complete, months, imports }: Awaited<ReturnType<typeof lookBack>>) {
+  // Each import repeats what is still true of the files, so the newest one speaks for them.
+  const accounts = byAd(months), notes = imports?.at(-1)?.notes
   return `<h1>All months by ad</h1>
     <p class="lede">What each ad cost and brought over the saved months, as they stand now. The month that is still running is not in it.</p>
     <article class="panel"><form class="months" method="get" action="/app"><input type="hidden" name="ads">
@@ -37,5 +40,6 @@ export function byAdView({ from, to, complete, months }: Awaited<ReturnType<type
       <button class="secondary">Show these months</button></form>
     ${complete ? '' : '<p class="warning"><strong>There are more saved months than this page can add up. Choose fewer.</strong></p>'}
     ${!accounts.length ? '<p>No saved month in this time.</p>' : complete ? accounts.map(account => table(account, accounts.length > 1)).join('') : ''}
+    ${notes ? `<p><strong>Noted with the files:</strong> ${escape(notes)}</p>` : ''}
     <p class="note">Orders and money count in the month in which the customer first wrote. Received is less refunds. Still owed is what those customers have not paid yet, as far as the sales file shows. Return divides received by spend. “Up to” is the return if every order without an ad in those months were this ad’s. A dash means nobody knows.</p></article>`
 }

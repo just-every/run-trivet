@@ -1,5 +1,5 @@
 import type { Evidence, History, Match, Outcomes, Period } from '../model.ts'
-import { attribution, scope } from './scope.ts'
+import { attribution, noAdBrought, scope } from './scope.ts'
 import type { ScopedRow } from './scope.ts'
 import { day, micros, readSource } from './source.ts'
 import type { Source } from './source.ts'
@@ -10,9 +10,10 @@ import { currencyCode, money, withhold } from './values.ts'
 const notQualified = 'Missing historical qualification date', notWon = 'Missing historical won date'
 /** On an inquiry of somebody who became a qualified lead through one in another month. One person is one lead. */
 export const countedElsewhere = 'This customer also wrote in another month and counts there as a qualified lead'
-const settled = new Set([notQualified,notWon,countedElsewhere])
-/** All that is said of an inquiry whose campaign is known and that has not met the rule or brought an order so far, also when the sheet gives it a job number. */
-export const cameToNothing = (reason: string|null) => reason !== null && reason.split('. ').every(note => settled.has(note))
+const settled = new Set([notQualified,notWon,countedElsewhere,noAdBrought])
+/** All that is said of a row that leaves nothing to repair: its campaign is known, or known to be none, and it has perhaps not met the rule or brought an order so far, also when the sheet gives it a job number. */
+export const nothingOpen = (reason: string|null) => reason !== null && reason.split('. ').every(note => settled.has(note))
+export const withoutAd = ({ campaign, reason }: Pick<Match, 'campaign' | 'reason'>) => campaign === null && !!reason?.split('. ').includes(noAdBrought)
 const empty = (): Outcomes => ({ qualified: 0, won: 0, booked: 0, net: 0 })
 type Field = keyof Outcomes
 
@@ -238,7 +239,7 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
       if (reason) notes.add(reason)
       else if (campaign && stages && source.contact && row.cohort === 'selected') named.add(campaign)
     }
-    if (row.cohort !== 'outside' && [...notes].some(note => !cameToNothing(note))) for (const pair of row.pairs) inDoubt.add(pair.campaign)
+    if (row.cohort !== 'outside' && [...notes].some(note => !nothingOpen(note))) for (const pair of row.pairs) inDoubt.add(pair.campaign)
     const reason = [...notes].join('. ') || null
     if (reason) result.findings.push('Evidence CSV record ' + source.row + ' — ' + reason)
     for (const item of entries ?? [{ campaign: null, currency: source.currency.toUpperCase(), ...empty() }]) {

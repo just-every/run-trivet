@@ -6,7 +6,7 @@ Open **Record decision** to compare spend, reported conversions, qualified leads
 
 Read **Why this decision** and **Attribution and limits**. If a row is open, follow its link to **Match sales evidence**. A $100 receipt and a $20 refund contribute $80 net. Matched return measures observed receipts against campaign cost, so an order paid in parts counts only with what was paid. **Still owed** beside it is what is booked and not paid yet. An order that was refunded is left out of it. Margin and incremental lift are separate questions. Reported conversions are [what the ad platform credits to its ads](close.md#what-the-ad-platform-counts-for-itself), not what the ads caused.
 
-One month says little about an ad. **All months by ad** under **Saved comparisons** adds up every saved month as it stands now. Orders and money that name no ad stand in a line of their own, and each ad says how much of them can be its own. Find out where those customers came from before you stop, keep or raise an ad.
+One month says little about an ad. **All months by ad** under **Saved comparisons** adds up every saved month as it stands now. Orders and money that name no ad stand in a line of their own, and each ad says how much of them can be its own. Find out where those customers came from before you stop, keep or raise an ad. If one is known to have come without an ad, the sales file can [say so](exports.md#sales-and-payments).
 
 ## Save a recommendation
 

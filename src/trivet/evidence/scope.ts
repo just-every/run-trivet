@@ -132,6 +132,9 @@ export function scoping(rows: Source[], period: Pick<Period,'account'|'month'|'a
   }
 }
 
+/** Said of customers whose Campaign ID is "none": somebody asked, and no ad brought them. A blank one means that nobody knows. */
+export const noAdBrought = 'No ad brought this customer'
+
 export function attribution(rows: ScopedRow[], account: string, campaigns: ReadonlySet<string>): Basis {
   const pairs = uniquePairs(rows.flatMap(row => row.pairs))
   const accounts = new Set([...pairs.map(pair => pair.account), ...rows.map(row => row.source.account).filter(Boolean)])
@@ -140,12 +143,13 @@ export function attribution(rows: ScopedRow[], account: string, campaigns: Reado
   }
   if (pairs.length > 1 || accounts.size > 1) return { campaign: null, reason: 'Conflicting candidate campaigns' }
   const pair = pairs[0]
-  if (!pair) return { campaign: null, reason: 'Missing deterministic account and campaign evidence' }
+  if (!pair) return { campaign: null, reason: 'No row of this customer names the ad account and the campaign' }
   if (rows.some(({ source }) => (source.campaign && source.campaign !== pair.campaign) ||
     (source.click && source.mappedCampaign && source.mappedCampaign !== pair.campaign) ||
     (source.click && source.mappedAccount && source.mappedAccount !== pair.account))) {
     return { campaign: null, reason: 'Conflicting candidate campaigns' }
   }
+  if (pair.campaign === 'none') return { campaign: null, reason: noAdBrought }
   if (!campaigns.has(pair.campaign)) {
     return { campaign: null, reason: 'Campaign ID absent from account history' }
   }
