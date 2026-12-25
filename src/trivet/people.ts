@@ -148,8 +148,9 @@ async function search(db: D1Database, target: Who, use?: (row: Row, next: Cleane
   }
   const drafts = await db.prepare('SELECT id,proposal FROM trivet_budget_drafts').all<{id: string; proposal: string}>()
   for (const {id,proposal} of drafts.results) {
-    const draft = JSON.parse(proposal) as {rationale: string}, rationale = without(target,draft.rationale,found)
-    if (rationale !== draft.rationale) changes.push({table:'trivet_budget_drafts',id,from:proposal,to:JSON.stringify({...draft,rationale})})
+    const draft = JSON.parse(proposal) as {rationale: string; outside?: {source: string}}, rationale = without(target,draft.rationale,found), source = without(target,draft.outside?.source,found)
+    if (rationale !== draft.rationale || source !== draft.outside?.source)
+      changes.push({table:'trivet_budget_drafts',id,from:proposal,to:JSON.stringify({...draft,rationale,...(draft.outside ? {outside:{...draft.outside,source}} : {})})})
   }
   // The page of a request shows typed text in quotes, which writes a quotation mark or an unusual space differently.
   const needles = JSON.stringify([...new Set([...target.known,...found,...contacts].flatMap(value => [value,quote(value).slice(1,-1)]))].filter(value => value.length > 2)
