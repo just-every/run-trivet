@@ -17,7 +17,7 @@ export function measures({period:p,history,evidence,campaigns,unmatchedSpend}:Re
   return `<dl class="metrics">
     ${stat(history.incompleteSpend?'Known campaign spend':'Campaign spend',money(history.spend),money(unmatchedSpend)+' without qualified matches')}
     ${stat('Qualified leads',String(data.matchedQualified),won+' won '+(won===1?'deal':'deals')+(withheld?' · '+withheld+' qualified withheld':''))}
-    ${stat('Matched net receipts',evidence.noPayments?'—':money(matched.net),(ratio===null?'Net coverage unavailable':(ratio*100).toFixed(1)+'% of known net cash')+(noAd.net?` · ${money(noAd.net)} came without an ad`:''))}
+    ${stat('Matched net receipts',evidence.noPayments?'—':money(matched.net),(ratio===null?'Net coverage unavailable':(ratio*100).toFixed(1)+(noAd.net?'% of the net cash an ad could have brought':'% of known net cash'))+(noAd.net?` · ${money(noAd.net)} came without an ad`:''))}
   </dl>`
 }
 
@@ -49,7 +49,7 @@ export function comparison({report,id}:Decision) {
       const native = bucket?.currency===p.currency
       const cells = [c.cost===null?'—':money(c.cost),c.conversions??'—',bucket?c.qualified:'—',
         c.costPerQualified==null?'—':unitCost.format(c.costPerQualified/1e6),bucket?c.won:'—',native?money(c.booked):'—',
-        native&&!evidence.noPayments?money(c.net):'—',(!bucket||c.returnOnSpend==null?'—':c.returnOnSpend.toFixed(2)+'×')+(native&&owed?.get(c.campaign)?` <small>${money(owed.get(c.campaign)!)}<br>still owed</small>`:'')]
+        native&&!evidence.noPayments&&!data.paidOtherwise.has(c.campaign)?money(c.net):'—',(!bucket||c.returnOnSpend==null?'—':c.returnOnSpend.toFixed(2)+'×')+(native&&owed?.get(c.campaign)?` <small>${money(owed.get(c.campaign)!)}<br>still owed</small>`:'')]
       return `<tr><th scope="row"><a href="/app?id=${id}&amp;step=4#c${i}">${escape(label(c))}</a></th>${cells.map((v,n)=>
         `<td data-label="${labels[n]}">${v}</td>`).join('')}</tr>`
     }).join('')}</tbody></table></div>
@@ -84,7 +84,7 @@ export function matchSales({id,report:r}:Decision,row:number) {
   const open = openRows(r)
   const focus = e.matches.filter(m=>m.row===(row || open[0]?.row))
   const data = coverage(p.currency,r.history,e)
-  const line = (note:string) => ({currency,totals:t}:typeof data.unresolved[number])=>`<p>${escape(currency)} ${money(t.net,currency)} net · ${t.qualified} qualified · ${t.won} won · ${money(t.booked,currency)} booked${note}</p>`
+  const line = (note:string) => ({currency,totals:t}:typeof data.unresolved[number])=>`<p>${escape(currency)} ${e.noPayments?'—':money(t.net,currency)} net · ${t.qualified} qualified · ${t.won} won · ${money(t.booked,currency)} booked${note}</p>`
   const summary = data.unresolved.map(line(''))
   const lead = r.reasons.find(reason=>reason.startsWith('Qualified-lead coverage'))
   return `<h3>Unmatched business</h3>${summary.join('')||'<p>No unresolved totals in the supplied records.</p>'}${data.noAd.map(line('. These customers came without an ad, so nothing is open.')).join('')}

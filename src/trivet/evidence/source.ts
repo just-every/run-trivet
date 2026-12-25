@@ -1,5 +1,6 @@
 import { accountId } from '../account.ts'
 import { parseCsv } from '../csv.ts'
+import type { Report, Submission } from '../model.ts'
 export { writeRows } from '../csv.ts'
 
 // Canonical CSV headers (case-sensitive, in any order). Cells may be blank.
@@ -89,7 +90,18 @@ export function sourceReader(head: string[]): { finding?: string; read(cells: st
 /** Whether a sales file has a column for money received. Without it nobody can say what a customer still owes. */
 export const hasPayments = (head: string[]) => head.some(cell => cell.trim() === columns.amount[0])
 
-/** The stages a sales file has a column for. Without the column, nobody has counted who reached the stage. */
+/** A comparison as it was saved. One from before Trivet 0.1.41 does not say itself that its sales file had no payments. */
+export function readSaved(snapshot: string, input: () => Submission): Report {
+  const report = JSON.parse(snapshot) as Report, { evidence } = report
+  if (!evidence.noPayments && evidence.matches.length && !evidence.exceptions?.length && evidence.matches.every(match => !match.net) &&
+    !hasPayments(parseCsv(input().evidenceCsv)[0] ?? [])) {
+    evidence.noPayments = true
+    for (const campaign of report.campaigns) campaign.returnOnSpend = null
+  }
+  return report
+}
+
+/** The stages a sales file has a column for.Without the column, nobody has counted who reached the stage. */
 export function stagesOf(csv: string) {
   const names = parseCsv(csv)[0]?.map(cell => cell.trim()) ?? []
   const has = (stage: 'qualified' | 'won') => columns[stage].some(name => names.includes(name))

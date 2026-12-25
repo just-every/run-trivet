@@ -92,7 +92,7 @@ export function comparisonCsv({ id, actor, recorded, report }: Decision): string
       // Blank when no sales record names the campaign. That is not a count of zero.
       matched_qualified: outcome ? campaign.qualified : null, matched_won: outcome ? campaign.won : null,
       matched_booked_micros: native ? campaign.booked : null,
-      matched_net_micros: native && !evidence.noPayments ? campaign.net : null,
+      matched_net_micros: native && !evidence.noPayments && !data.paidOtherwise.has(campaign.campaign) ? campaign.net : null,
       cost_per_qualified_micros: campaign.costPerQualified,
       matched_return_on_spend: outcome ? campaign.returnOnSpend : null,
       history_rows: campaign.rows.join(' '), evidence_rows: sourceRows,

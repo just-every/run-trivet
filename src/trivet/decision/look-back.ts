@@ -1,7 +1,8 @@
-import type { Imported, Match, Report } from '../model.ts'
+import type { Imported, Match, Submission } from '../model.ts'
 import { credited } from '../credited.ts'
 import { stillOwed } from '../evidence/owed.ts'
 import { withoutAd } from '../evidence/reconcile.ts'
+import { readSaved } from '../evidence/source.ts'
 import { coverage } from './coverage.ts'
 import { cohortDates } from './reasons.ts'
 import { unreplaced } from './revisit.ts'
@@ -22,8 +23,8 @@ export async function lookBack(db: D1Database, from: string, to: string, most = 
     WHERE month>=? AND month<=? AND ${unreplaced} ORDER BY month,rowid LIMIT ?`).bind(from,to,most+1).all<{id: string}>()
   // What the old files said about themselves holds for every month of an import, so it is told once for each, the newest last.
   const imports = new Map<string,Imported>()
-  const line = ({id,recorded,snapshot}: {id: string; recorded: string; snapshot: string}) => {
-    const {period,history,evidence,campaigns,imported} = JSON.parse(snapshot) as Report
+  const line = ({id,recorded,snapshot,sources}: {id: string; recorded: string; snapshot: string; sources: string}) => {
+    const {period,history,evidence,campaigns,imported} = readSaved(snapshot,() => JSON.parse(sources) as Submission)
     if (imported) imports.set(imported.id,imported)
     const data = coverage(period.currency,history,evidence), money = data.values.get(period.currency)!
     const other = [...data.values].map(([currency,{matched,unresolved,noAd}]) => ({currency,micros:Number(matched.net+unresolved.net+noAd.net)}))
@@ -62,7 +63,7 @@ export async function lookBack(db: D1Database, from: string, to: string, most = 
   const ids = results.slice(0,most).map(({id}) => id), months: ReturnType<typeof line>[] = []
   for (let i = 0; i < ids.length; i += 4) {
     const some = ids.slice(i,i+4)
-    const rows = await db.prepare(`SELECT id,recorded,snapshot FROM trivet_decisions WHERE id IN (${some.map(() => '?')}) ORDER BY month,rowid`)
+    const rows = await db.prepare(`SELECT id,recorded,snapshot,sources FROM trivet_decisions WHERE id IN (${some.map(() => '?')}) ORDER BY month,rowid`)
       .bind(...some).all<Parameters<typeof line>[0]>()
     months.push(...rows.results.map(line))
   }

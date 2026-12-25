@@ -44,7 +44,36 @@ test('an order goes to its ad after the ad has ended, and money in another curre
   const cut = columns.flatMap((name,i) => ['Receipt ID','Payment date','Amount'].includes(name) ? [] : [i])
   const bare = sales(...later).split('\r\n').map(line => { const cells = line.split(','); return cells.length > 1 ? cut.map(i => cells[i]).join(',') : line }).join('\r\n')
   assert.equal((await write('history.import',{...ran,evidenceCsv:bare,update:true})).code,undefined)
-  const unpaid = (await list('2032-02','2032-03')).byAd[0]
+  const {byAd:[unpaid],months:[,bareMarch]} = await list('2032-02','2032-03')
   assert.deepEqual(unpaid.ads.map(ad => [ad.won,ad.receivedMicros,ad.owedMicros,ad.returnOnSpend,ad.returnAtMost]),[[2,null,null,null,null]])
   assert.match(unpaid.says,/without payments cannot show what an ad paid back/)
+  assert.deepEqual([unpaid.nameNoAd.won,unpaid.nameNoAd.receivedMicros],[2,null])
+  // Beside the version before it, that is no loss.
+  const {after,changes} = await worker.call('decisions:read','decision.list',{cursor:'reviews',decisionId:bareMarch.id})
+  assert.deepEqual([after.campaigns[0].matchedNetMicros,changes.campaigns[0].matchedNetMicros,changes.unresolved.every(row => row.netMicros === null)],[null,null,true])
+})
+
+test('an order in a month without any ad is named with its money, and counts once that month has a row',async t => {
+  const {preview,write,list} = await office(t), only = month => [`Showroom,not_delivering,${showroom},,900,20,${month === '2032-01' ? 300 : 0}.00,${month}-01,${month}-${last[month]}`,
+    `Tables,${account},${month === '2032-01' ? 300 : 0}.00,${month}-01,${month}-${last[month]}`]
+  const [january,february] = ['2032-01','2032-02'].map(only), [ads,totals] = [ran.historyCsv,ran.accountCsv].map(csv => csv.split('\n')[0])
+  const evidenceCsv = sales(order(1,showroom,'2032-01-10',100,100),order(2,showroom,'2032-02-10',900,900))
+  const one = {evidenceCsv,historyCsv:[ads,january[0]].join('\n'),accountCsv:[totals,january[1]].join('\n')}
+  const {leftOut,rowsToCheck} = await preview(one)
+  assert.deepEqual(leftOut.months.map(({month,received}) => [month,received]),[['2032-02',[{currency:'USD',micros:usd(900)}]]])
+  assert.deepEqual(rowsToCheck.map(({rows}) => rows),[[3]])
+  assert.match(rowsToCheck[0].says,/add a row for that month to the campaign report with the ad that ended and 0 spend/)
+  assert.equal((await write('history.import',{...files,...one,historyCsv:one.historyCsv+'\n'+february[0],accountCsv:one.accountCsv+'\n'+february[1]})).saved,2)
+  assert.deepEqual((await list('2032-01','2032-02')).byAd[0].ads.map(ad => [ad.receivedMicros,ad.returnOnSpend]),[[usd(1000),1000/300]])
+})
+
+test('an order that names no ad can also be of the ad that ended the month before',async t => {
+  const {write,list} = await office(t)
+  assert.equal((await write('history.import',{...ran,evidenceCsv:sales(order(1,tables,'2032-01-10',500,500),order(2,'','2032-02-10',900,900)),notes:'All.'})).saved,3)
+  const [yard] = (await list('2032-01','2032-03')).byAd, old = yard.ads.find(ad => ad.name === 'Showroom')
+  assert.deepEqual([old.receivedMicros,old.nameNoAd.receivedMicros,old.returnAtMost],[null,usd(900),3])
+  assert.match(old.says,/1 order and \$900\.00 in its months and the month after name no ad and can be its own/)
+  assert.match(yard.says,/do not show which ad paid back most/)
+  // Changed files without update save nothing, and the answer says what to do.
+  assert.match((await write('history.import',{...ran,evidenceCsv:sales(order(1,tables,'2032-01-10',500,500),order(2,'none','2032-02-10',900,900)),notes:'Asked.'})).notesNotSaved,/again with update true/)
 })

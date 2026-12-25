@@ -23,7 +23,7 @@ function table({ account, currency, from, to, months, nameNoAd, noAdBrought, ads
   const money = rounded(currency), label = campaignLabel(ads), some = (row: typeof noAdBrought) => row && (row.qualified || row.won || row.receivedMicros || row.otherReceived)
   const open = some(nameNoAd) || nameNoAd.inDoubt || ads.some(ad => ad.otherReceived)
   const rest = (name: string, note: string, row: typeof noAdBrought) => row && some(row) ? `<tr><th scope="row">${name} <small>${note}</small></th>${
-    ['—', String(row.qualified), String(row.won), money(row.receivedMicros) + beside(row.otherReceived), row.owedMicros === null ? '—' : money(row.owedMicros), '—'].map((cell, i) => `<td data-label="${labels[i]}">${cell}</td>`).join('')}</tr>` : ''
+    ['—', String(row.qualified), String(row.won), (row.receivedMicros === null ? '—' : money(row.receivedMicros)) + beside(row.otherReceived), row.owedMicros === null ? '—' : money(row.owedMicros), '—'].map((cell, i) => `<td data-label="${labels[i]}">${cell}</td>`).join('')}</tr>` : ''
   return `${several ? `<h2>Account ${escape(account)} · ${escape(currency)}</h2>` : ''}
     <p>${monthLabel(from)} to ${monthLabel(to)}, ${months} saved ${months === 1 ? 'month' : 'months'}.</p>
     <p${open ? ' class="warning"' : ''}><strong>${escape(says)}</strong></p>

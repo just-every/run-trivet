@@ -76,9 +76,12 @@ export function coverage(currency: string, history: History, evidence: Evidence)
     addValue(currency, totals, 'noAd')
   }
 
-  const completeBooked = completeValueCoverage && !evidence.exceptions?.some(item => item.kind==='booked')
+  // Its customers paid, only not in the currency of the spend. Without a payment in that one too, nobody knows its return.
+  const paidOtherwise = new Set(evidence.matches.flatMap(match => match.names && match.net && match.currency !== currency ? [match.names] : [])
+    .filter(campaign => !attributed.get(campaign)?.totals.net))
+  const completeBooked = completeValueCoverage &&!evidence.exceptions?.some(item => item.kind==='booked')
   const completeCash = completeValueCoverage && !evidence.exceptions?.some(item => item.kind==='net')
-  return { attributed, values, unresolved, noAd, withoutSpend, completeBooked, completeCash, matchedQualified, unresolvedQualified, noAdQualified }
+  return { attributed, values, unresolved, noAd, withoutSpend, paidOtherwise, completeBooked, completeCash, matchedQualified, unresolvedQualified, noAdQualified }
 }
 
 /** Campaigns that no sales record names, or only one in doubt. The report's zeros for them are defaults for its totals, not observations. */

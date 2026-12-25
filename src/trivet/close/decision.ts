@@ -30,7 +30,7 @@ export function decisionView(d:Decision,editing:boolean) {
   const shown = /^(Spend without a matched qualified lead: -?\d|Provider spend control: \d|(Booked value|Net receipt) coverage in [A-Z]{3} micros: )/
   const reasons = r.reasons.filter(line=>!notes.has(line)&&!shown.test(line))
   const {review} = r, undecided = !!r.imported && !review
-  const cash = coverage(r.period.currency,r.history,r.evidence).unresolved.map(v=>amount(v.currency)(v.totals.net)+' unresolved net').join(' · ')
+  const cash = r.evidence.noPayments ? '' : coverage(r.period.currency,r.history,r.evidence).unresolved.map(v=>amount(v.currency)(v.totals.net)+' unresolved net').join(' · ')
   return `${count?`<div class="warning"><span>Step 3 has ${count} unmatched ${count===1?'row':'rows'}${cash?' · '+cash:''}.${editing&&!undecided?' You can save now and resolve later.':''}</span>
     <a href="/app?id=${id}&amp;step=3&amp;row=${rows[0].row}#source">Open row ${rows[0].row}</a></div>`:''}
     <div class="between"><h2>Record decision</h2>${editing?'':`<a class="primary" href="/app?id=${id}&amp;edit#review">Edit decision</a>`}</div>

@@ -1,4 +1,5 @@
-import type { Report, Period } from '../model.ts'
+import type { Period, Report, Submission } from '../model.ts'
+import { readSaved } from '../evidence/source.ts'
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
 import { cohortDates } from './reasons.ts'
 import { coverage } from './coverage.ts'
@@ -54,12 +55,12 @@ export async function detailMeasure(db:D1Database,id:string,compareTo?:string) {
 }
 
 async function snapshot(db:D1Database,id:string) {
-  const row = await db.prepare(`SELECT recorded,snapshot,
+  const row = await db.prepare(`SELECT recorded,snapshot,sources,
     (SELECT id FROM trivet_decisions WHERE json_extract(snapshot,'$.revision.id')=id
       AND json_extract(snapshot,'$.revision.supersedes')=?) AS supersededBy
-    FROM trivet_decisions WHERE id=?`).bind(id,id).first<{recorded:string;snapshot:string;supersededBy:string|null}>()
+    FROM trivet_decisions WHERE id=?`).bind(id,id).first<{recorded:string;snapshot:string;sources:string;supersededBy:string|null}>()
   if (!row) throw new ToolRefusal('invalid_arguments','Unknown decision ID.')
-  const report = JSON.parse(row.snapshot) as Report
+  const report = readSaved(row.snapshot,()=>JSON.parse(row.sources) as Submission)
   const {period,review,history,evidence,revision,imported} = report
   const data = coverage(period.currency,history,evidence)
   const calls = new Map(review?.calls.map(c=>[c.campaign,c.choice]))
@@ -68,17 +69,17 @@ async function snapshot(db:D1Database,id:string) {
   const campaigns = report.campaigns.map(c=>({
     campaign:c.campaign,choice:calls.get(c.campaign) ?? null,grain:c.grain,missingDays:c.grain==='daily' ? c.missingDays : [],
     spendMicros:c.cost,qualified:data.attributed.has(c.campaign) ? c.qualified : null,
-    matchedNetMicros:data.attributed.get(c.campaign)?.currency===period.currency ? c.net : null,
+    matchedNetMicros:!evidence.noPayments && data.attributed.get(c.campaign)?.currency===period.currency ? c.net : null,
   }))
   const [unresolved,cameWithoutAd] = [data.unresolved,data.noAd].map(rows=>rows.map(({currency,totals})=>({
-    currency,qualified:totals.qualified,netMicros:totals.net,
+    currency,qualified:totals.qualified,netMicros:evidence.noPayments ? null : totals.net,
   })))
   const {completeOn,immature} = cohortDates(period)
   return {
     id,uri:uri(id),recorded:row.recorded,...(imported ? {imported} : {}),supersedes:revision?.id===id ? revision.supersedes : null,
     supersededBy:row.supersededBy,period,revisit:review ? report.revisit : null,campaigns,unresolved,cameWithoutAd,
     varianceMicros:history.variance,incompleteSpend:!!history.incompleteSpend,
-    withheldQualified:evidence.withheldQualified?.length ?? 0,completeCash:data.completeCash,
+    withheldQualified:evidence.withheldQualified?.length ?? 0,completeCash:data.completeCash && !evidence.noPayments,...(evidence.noPayments ? {noPayments:true} : {}),
     exceptions:evidence.exceptions?.length ?? 0,findings:evidence.findings.length,
     completeOn,immature,evidenceRows:new Set(evidence.matches.map(m=>m.row)).size,
   }

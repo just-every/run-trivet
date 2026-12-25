@@ -2,6 +2,7 @@ import { SourceError, fromSource, mostStored, tooLarge } from './source-error.ts
 import type { Submission, Decision, Report } from './model.ts'
 import { history } from './history.ts'
 import { evidence } from './evidence.ts'
+import { readSaved } from './evidence/source.ts'
 import { compare } from './decision.ts'
 import { unreplaced } from './decision/revisit.ts'
 
@@ -56,6 +57,6 @@ export async function load(db: D1Database, id: string) {
   const row = await db.prepare('SELECT id,recorded,actor,actor_id AS actorId,snapshot,sources FROM trivet_decisions WHERE id=?').bind(id)
     .first<{ id: string; recorded: string; actor: string; actorId: string | null; snapshot: string; sources: string }>()
   if (!row) return null
-  const { snapshot, sources, ...meta } = row
-  return { decision: { ...meta, report: JSON.parse(snapshot) as Report }, input: JSON.parse(sources) as Submission }
+  const { snapshot, sources, ...meta } = row, input = JSON.parse(sources) as Submission
+  return { decision: { ...meta, report: readSaved(snapshot,() => input) }, input }
 }
