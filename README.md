@@ -2,16 +2,22 @@
 
 **Which campaign earned another dollar?** Compare a closed month of Google Ads or Meta Ads spend to qualified leads and net receipts. See what you can trace, what you cannot attribute and what evidence could change your decision. An agent can buy, change and stop campaigns within a hard cap, and read their spend by source and campaign, once the owner connects an ad broker that speaks [Trivet's interface](docs/campaigns.md#the-network-interface). None comes with Trivet, and it cannot buy at Google, Meta or Microsoft directly. You can [stop an ad that was bought through Trivet yourself](docs/stop-an-ad.md), without an agent.
 
-## Start a private installation
+```sh
+curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-trivet
+```
 
-Use Node 22.20.0 and pnpm 10.12.4. From a clean checkout run the following commands.
+This line starts a private Trivet on your own computer. It needs Git and brings its own Node.js and pnpm. To start it again, run it from the same folder.
+
+## Start from a checkout you already have
+
+Use Node 22.20.0 and pnpm 10.12.4.
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm exec rer dev
 ```
 
-Open the private sign-in link printed by the command on this computer. Keep it out of logs and shared messages. Stop the local installation with `pnpm exec rer dev --stop`. To back up, restore, update or mend an installation, follow the numbered steps in [Operations](OPERATIONS.md).
+Either way, open the private sign-in link printed by the command on this computer. Keep it out of logs and shared messages. Stop the local installation from its folder with `pnpm exec rer dev --stop`, or with `~/.local/bin/rer dev --stop` if you used the one line and have no pnpm. To back up, restore, update or mend an installation, follow the numbered steps in [Operations](OPERATIONS.md).
 
 ## Let your agent do it
 
