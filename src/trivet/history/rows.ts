@@ -195,6 +195,10 @@ export function readRows(input: Period, table: string[][], findings: string[], g
       const written = googleDate(get('month')), inMonth = indexes.has('starts') && !calendar(written).length && !date(written) ? '' : written
       const named = googleDate(get('day')) || inMonth
       const reported = named || !indexes.has('starts') ? '' : span(get('starts'), get('ends'), input.extracted.slice(0, 7))
+      if (total && !named && indexes.has('starts') && !reported) {
+        findings.push(`Row ${row} totals the whole file, so it is not compared with ${input.month}.`)
+        continue
+      }
       if (!named && indexes.has('starts') && !reported) throw new Error('its dates are neither one day nor one whole month')
       const day = googleDate(get('day')) || (reported.length === 10 ? reported : null)
       const monthValue = inMonth || (reported.length === 7 ? reported : '')

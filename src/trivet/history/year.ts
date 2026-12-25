@@ -44,8 +44,10 @@ function controls(csv: string, account: string, currency: string, running: strin
   const month = at('month'), starts = at('reporting starts'), ends = at('reporting ends'), cost = at('cost'), customer = at('customer id','account id'), code = at('currency code','currency')
   if (month < 0 && (starts < 0 || ends < 0) || cost < 0) throw refuse('accountCsv','Supply an account report with Month and Cost columns, or from Meta Ads Manager with Reporting starts, Reporting ends and Amount spent.')
   if (inHeading && inHeading !== currency) throw refuse('accountCsv','The account report is in another currency.')
-  const totals = new Map<string,number>()
+  const totals = new Map<string,number>(), holder = [customer,at('account name','account')].filter(index => index >= 0)
   for (const [i,cells] of table.slice(start+1).entries()) {
+    // Meta can add one row for the whole file. It names no account.
+    if (starts >= 0 && holder.length && holder.every(index => !cells[index]?.trim() || /^results from \d/i.test(cells[index].trim()))) continue
     const key = monthOf(cells[month]) || span(cells[starts]?.trim() ?? '',cells[ends]?.trim() ?? '',running).slice(0,7), amount = micros((cells[cost] ?? '').trim().replaceAll(',',''))
     const row = start+i+2
     if (!key && (totalLabel(cells[0]) || /^total/i.test(cells[month]?.trim() ?? '') || starts >= 0 && !cells[0]?.trim())) continue
@@ -70,8 +72,8 @@ export function rowMonth(names: string[], running: string) {
   }}
 }
 
-/** 15 digits and zeros, or 1.20210E+17. */
-const shortened = (id: string) => /^\d\.?\d*e\+?\d+$/i.test(id) || /^\d{15}0{1,}$/.test(id)
+/** 15 digits and zeros, or 1.20210E+17, which some countries write with a comma. */
+const shortened = (id: string) => /^\d[.,]?\d*e\+?\d+$/i.test(id) || /^\d{15}0{1,}$/.test(id)
 
 function historyMonths(csv: string, running: string) {
   const file = fromSource('historyCsv',() => csvFile(csv)), top = Array.from({length:Math.min(10,file.length)},(_,i) => file.row(i))
@@ -79,14 +81,15 @@ function historyMonths(csv: string, running: string) {
   const {names} = columnNames(headers), {dated,reported,read} = rowMonth(names,running)
   if (!dated) throw refuse('historyCsv','Supply a Month or Day column, or Reporting starts and Reporting ends, so that each row can be put in its month.')
   const months = new Map<string,number[]>(), unread: number[] = [], campaign = names.indexOf('campaign id'), title = names.findIndex(name => name === 'campaign' || name === 'campaign name')
-  const period = names.flatMap((name,i) => ['day','date','month','reporting starts','reporting ends'].includes(name) ? [i] : []), met = new Set<string>()
+  const period = names.flatMap((name,i) => ['day','date','month','reporting starts','reporting ends'].includes(name) ? [i] : []), met = new Set<string>(), called = new Map<string,string>()
   for (let i = start+1; i < file.length; i++) {
     const cells = file.row(i), month = read(cells), id = unknown(cells[campaign]?.trim() ?? '')
     if (shortened(id)) {
-      // A spreadsheet that opened the file made these numbers, and two campaigns can now share one. A true number can end in zeros too, and then it stands once for a day or month.
-      const once = JSON.stringify([id,...period.map(index => cells[index]?.trim())])
-      if (/e/i.test(id) || met.has(once)) throw refuse('historyCsv',`History row ${i+1} has a campaign ID that a spreadsheet has shortened, so campaigns can no longer be told apart. Download the report again and send the file unopened.`)
+      // A spreadsheet that opened the file made these numbers, and two campaigns can now share one. A true number can end in zeros too, and then it stands once for a day or month, under one name in that month.
+      const once = JSON.stringify([id,...period.map(index => cells[index]?.trim())]), inMonth = id+' '+month, name = cells[title]?.trim() ?? ''
+      if (/e/i.test(id) || met.has(once) || (called.get(inMonth) ?? name) !== name) throw refuse('historyCsv',`History row ${i+1} has a campaign ID that a spreadsheet has shortened, so campaigns can no longer be told apart. Download the report again and send the file unopened.`)
       met.add(once)
+      called.set(inMonth,name)
     }
     if (month) put(months,month,i)
     // The totals of the whole file belong to no month. The account report is the control. A row with a campaign ID is never one.
