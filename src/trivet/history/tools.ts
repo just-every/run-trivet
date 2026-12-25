@@ -10,6 +10,7 @@ import type { Imported, Report, Submission } from '../model.ts'
 import { staging } from '../staged.ts'
 import { inPages, reconcile } from '../store.ts'
 import { amount, beside, figures, reportFigures } from './figures.ts'
+import { same } from './same.ts'
 import { fileLimit, lineOf, mostMonths, yearOf, type Month } from './year.ts'
 
 const text = {type:'string',minLength:1,maxLength:300}
@@ -50,9 +51,6 @@ type Was = {spendMicros: number; qualified: number; won: number; received: Month
 type Held = {status: Status; saved?: {id: string; imported: string|null}; canUpdate?: boolean; was?: Was; supersedes?: string; figures?: string[]}
 type Kept = {snapshot: string; sources: string}
 const shown = ({snapshot,sources}: Kept) => reportFigures(JSON.parse(snapshot) as Report,(JSON.parse(sources) as Submission).evidenceCsv)
-// The day a file was downloaded does not make it a different file.
-const same = (a: Submission, b: Submission) => (['historyCsv','evidenceCsv','controlMicros','currency','timeZone','windowDays','qualification'] as const)
-  .every(key => a[key] === b[key])
 
 /** Nobody has worked on this imported month: its other versions are earlier imports, each brought up to date by the next. */
 const untouched = `json_extract(snapshot,'$.imported.id') IS NOT NULL AND NOT EXISTS(SELECT 1 FROM trivet_decisions other

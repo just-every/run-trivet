@@ -361,6 +361,8 @@ test('a Meta Ads Manager export goes in as downloaded, and a row that fits no mo
   assert.match(none,/After what was bought here, the month is \$25\.00 over the limit , going by/)
   // The balance of a February order is paid in April. Only February gets a new version, and the first one can still be read.
   const write = change => worker.call('decisions:write','history.import',{...args,...change})
+  // An ad that was switched off since, or a sheet in another order, changes no figure and makes no new version.
+  assert.deepEqual((await preview({historyCsv:[head,...history.slice(1).reverse()].join('\n').replaceAll(',active,',',inactive,')})).months.map(row => row.status),['already_saved','already_saved'])
   const month = async m => (await worker.call('decisions:read','decision.list',{from:m,to:m})).months.map(row => [row.id,row.receivedMicros])
   const [[february,received]] = await month('2032-02'), later = {evidenceCsv:args.evidenceCsv+`\r\nC1,O1,O1-balance,,${id},1048837261940277,2032-02-10,2032-02-12,2032-02-20,2032-04-12,1450,870,USD`}
   assert.equal(received,usd(580))
