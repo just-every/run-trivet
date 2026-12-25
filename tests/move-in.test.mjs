@@ -375,6 +375,9 @@ test('a Meta Ads Manager export goes in as downloaded, and a row that fits no mo
   assert.deepEqual((await preview({historyCsv:[head,...history.slice(1).reverse()].join('\n').replaceAll(',active,',',inactive,')})).months.map(row => row.status),['already_saved','already_saved'])
   const month = async m => (await worker.call('decisions:read','decision.list',{from:m,to:m})).months.map(row => [row.id,row.receivedMicros])
   const [[february,received]] = await month('2032-02'), later = {evidenceCsv:args.evidenceCsv+`\r\nC1,O1,O1-balance,,${id},1048837261940277,2032-02-10,2032-02-12,2032-02-20,2032-04-12,1450,870,USD`}
+  // A column of names that should not have been sent is stored, so a sheet without it is a change.
+  const wide = csv => csv.split('\r\n').filter(Boolean).map((line,i) => line+(i ? ',Vera Moss' : ',Name')).join('\r\n')
+  assert.equal((await preview({evidenceCsv:wide(args.evidenceCsv)})).months[0].status,'differs')
   assert.equal(received,usd(580))
   const seen = (await preview(later)).months
   assert.deepEqual(seen.map(row => [row.status,row.canUpdate,row.was?.received[0].micros,row.received[0].micros]),[['differs',true,usd(580),usd(1450)],['already_saved',undefined,undefined,0]])
