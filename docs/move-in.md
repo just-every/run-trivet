@@ -114,7 +114,7 @@ Keep the old files. Ad copy, keywords and change history stay in Google Ads and 
 
 ## Take everything out again
 
-The months, sales rows and decisions are yours. With `decisions:read` the agent calls `trivet.history.export` with `from` and `to`, up to 24 months at a time, and again from `next` if it is a month. Each entry in `files` covers the months that belong together:
+The months, sales rows, decisions and budgets are yours. With `decisions:read` the agent calls `trivet.history.export` with `from` and `to`, up to 24 months at a time, and again from `next` if it is a month. Each entry in `files` covers the months that belong together:
 
 - `import.accountCsv`: the account total by month.
 - `import.historyCsv`: every campaign row, with the columns of the file that was sent.
@@ -122,7 +122,7 @@ The months, sales rows and decisions are yours. With `decisions:read` the agent 
 
 The files keep every cell as it came in, so that Trivet can take them back. If `formulaCells` is in the answer, some names or IDs can read as formulas in a spreadsheet. Import every column as text, and do not open those files with a double click.
 
-`decisions` has the calls, reasons, author and review date of each month somebody decided on, and `imports` has the notes. `trivet.budget.read` with no arguments returns the latest version of each budget. To check the files, send an `import` to `trivet.history.preview`: its totals must be those of `trivet.decision.list` with the same `from` and `to`.
+`decisions` has the calls, reasons, author and review date of each month somebody decided on, and `imports` has the notes. `budgets` has the latest version of each budget draft for these months, with its limit and what was spent and promised. That needs `budgets:read` as well. Without it `budgetsLeftOut` says so. To check the files, send an `import` to `trivet.history.preview`: its totals must be those of `trivet.decision.list` with the same `from` and `to`.
 
 Not in the files, because Trivet never had it: sales rows with no inquiry date (`imports` says how many and how much money, and repeats the same rows for each import of the sheet, so never add them up), the inquiries of the month that is not over, names and phone numbers, and everything that stayed at the ad network. If the owner pasted other columns into a comparison by hand, `omittedSalesColumns` counts them. The owner finds them under **View source exports**. An ad network takes no past figures from outside, so nothing goes back there and nothing has to.
 

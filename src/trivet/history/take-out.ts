@@ -1,5 +1,6 @@
-import { defineTool, ToolRefusal } from '../../modules/agent-door/index.ts'
+import { defineTool, ToolRefusal, type ToolContext } from '../../modules/agent-door/index.ts'
 import { facts, permit } from '../authority.ts'
+import { latestDrafts } from '../budget/drafts.ts'
 import { parseCsv, readsAsFormula, writeRows } from '../csv.ts'
 import { unreplaced } from '../decision/revisit.ts'
 import { knownColumn } from '../evidence/source.ts'
@@ -77,7 +78,14 @@ async function takeOut(db: D1Database, from: string, to: string) {
     ...(cleaned ? {leftOutDeleted:{comparisons:cleaned,next:'Somebody deleted earlier is back in these saved months and was left out of the files, so the files say less than trivet.decision.list. Send the deletions list from trivet.person.find to trivet.person.delete.'}} : {}),providerWrites:0}
 }
 
-const span = (args: Record<string,unknown>) => {
+/** Budgets have a permission of their own. An agent without it is told that they are missing, not that there are none. */
+async function budgetsOf({db,scopes}: ToolContext, from: string, to: string) {
+  if (!scopes.includes('budgets:read')) return {budgetsLeftOut:'This access has no budgets:read, so the budget drafts are not in this answer. Use one that has it, or trivet.budget.read.'}
+  const {drafts,complete} = await latestDrafts(db,200,from,to)
+  return {budgets:drafts.map(({id,recorded,actor,proposal}) => ({id,recorded,actor,...proposal})),...(complete ? {} : {moreBudgets:'Only the newest 200 are here. Ask for fewer months.'})}
+}
+
+const span = (args:Record<string,unknown>) => {
   const [from,to] = [String(args.from),String(args.to)], at = (value: string) => Number(value.slice(0,4))*12+Number(value.slice(5))
   if (to < from || at(to)-at(from) >= mostMonths) throw new ToolRefusal('invalid_arguments',`Supply from and to, YYYY-MM, covering up to ${mostMonths} months.`)
   return [from,to] as const
@@ -86,13 +94,13 @@ const span = (args: Record<string,unknown>) => {
 export const historyExport = defineTool({
   name:'trivet.history.export',scope:'decisions:read',readOnly:true,title:'Take saved months out as files',
   classes:['sensitive'],clauses:['ADS-HISTORY-001','ADS-EVIDENCE-001','ADS-DECISION-001','ADS-AGENT-001'],outputSchema:{type:'object'},untrusted:true,
-  description:'Get saved months back as CSV files, for a spreadsheet, another tool, a backup or because the company leaves Trivet. For each group of alike months, import holds the account totals, the campaign rows and the inquiry, order and payment rows with their dates, exactly as trivet.history.preview and trivet.history.import take them. decisions holds what was decided, by whom and why. imports holds the source, the notes and the sum of the sales rows with no inquiry date, which Trivet counted but never kept. Imports of the same sheet repeat the same undated rows, so never add them up. A customer deleted with trivet.person.delete is never in the files. formulaCells counts the cells a spreadsheet can take for formulas: tell the owner to import every column as text. Only the current version of each month. Up to 24 months. When next is a month, call again from there. Nothing is removed. Budgets: trivet.budget.read. Guide: docs/move-in.md.',
+  description:'Get saved months back as CSV files, for a spreadsheet, another tool, a backup or because the company leaves Trivet. For each group of alike months, import holds the account totals, the campaign rows and the inquiry, order and payment rows with their dates, exactly as trivet.history.preview and trivet.history.import take them. decisions holds what was decided, by whom and why. imports holds the source, the notes and the sum of the sales rows with no inquiry date, which Trivet counted but never kept. Imports of the same sheet repeat the same undated rows, so never add them up. A customer deleted with trivet.person.delete is never in the files. formulaCells counts the cells a spreadsheet can take for formulas: tell the owner to import every column as text. Only the current version of each month. Up to 24 months. When next is a month, call again from there. Nothing is removed. budgets holds the latest version of each budget draft for these months, with its limit, if this access also has budgets:read. Every answer of a long export repeats them. Guide: docs/move-in.md.',
   inputSchema:{type:'object',properties:{from:monthPattern,to:monthPattern},required:['from','to'],additionalProperties:false},
   async classify(args,ctx) {
     permit(ctx.person)
     const row = await ctx.db.prepare(`SELECT sum(1+json_array_length(snapshot,'$.evidence.matches')) AS measure FROM trivet_decisions WHERE month>=? AND month<=? AND ${unreplaced}`)
-      .bind(...span(args)).first<{measure: number|null}>()
-    return facts(row?.measure ?? 1)
+      .bind(...span(args)).first<{measure: number|null}>(), budgets = await budgetsOf(ctx,...span(args))
+    return facts((row?.measure ?? 0)+('budgets' in budgets ? budgets.budgets!.length : 0) || 1)
   },
-  async run(args,ctx) { permit(ctx.person); return {result:await takeOut(ctx.db,...span(args))} },
+  async run(args,ctx) { permit(ctx.person); return {result:{...await takeOut(ctx.db,...span(args)),...await budgetsOf(ctx,...span(args))}} },
 })
