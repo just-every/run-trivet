@@ -49,7 +49,7 @@ test('all months stand in one table by ad, and an ad says what can still be its 
 
   const all = await page('/app?ads')
   assert.match(all,/January 2032 to April 2032, 4 saved months/)
-  assert.match(all,/Gates 4 months\. At least\. 3 orders and \$10,000\.00 [^$]+ \$1,200\.00 3 3 \$1,300\.00 \$600\.00 1\.08× 1\.58× once all is paid up to 9\.42×/)
+  assert.match(all,/Gates 4 months\. At least\. 3 orders and \$10,000\.00 [^$]+ \$1,200\.00 3 3 \$1,300\.00 \$600\.00 1\.08× 1\.58× once paid up to 9\.42×/)
   assert.match(all,/No ad named [^.]+\. — 3 3 \$10,000\.00 \$0\.00/)
 
   // One month shows what is still owed, and an imported one states its finding with the amount instead of giving an order.

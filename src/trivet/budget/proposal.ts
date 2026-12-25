@@ -33,8 +33,8 @@ export function proposal(value: unknown) {
 
 export type Proposal = ReturnType<typeof proposal>
 
-export function proposedAmount(p: Pick<Proposal,'newSpendMicros'|'currency'>) {
-  if (p.newSpendMicros === 0) return 'No new spend'
+export function proposedAmount(p: Pick<Proposal,'newSpendMicros'|'currency'|'outside'>) {
+  if (p.newSpendMicros === 0) return p.outside ? 'Nothing beyond what is promised' : 'No new spend'
   if (p.newSpendMicros == null || !p.currency) return 'Amount unavailable'
   const units = String(p.newSpendMicros).padStart(7,'0')
   const fraction = units.slice(-6).replace(/0+$/,'')

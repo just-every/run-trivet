@@ -66,7 +66,7 @@ function adOver(campaign: string, months: SavedMonth[], currency: string): Ad {
     spendMicros, ...(incomplete ? { spendIncomplete: true } : {}),
     qualified: sum(rows.map(row => row.qualified)), won, receivedMicros, owedMicros,
     returnOnSpend: back(receivedMicros), returnOncePaid: back(receivedMicros === null ? null : receivedMicros + (owedMicros ?? 0)), nameNoAd, returnAtMost: back((receivedMicros ?? 0) + Math.max(0, nameNoAd.receivedMicros)),
-    says: [known ? open && 'At least.' : 'Nobody knows: no sales row names it.', open || (known ? 'No order in its months is without a known source.' : ''),
+    says: [known ? open && 'At least.' : 'Nobody knows: no sales row names it.', open || (known ? 'Every order in its months has a known source.' : ''),
       unfinished ? `${unfinished === 1 ? 'One' : unfinished} of its months can still get leads and orders.` : ''].filter(Boolean).join(' '),
   }
 }

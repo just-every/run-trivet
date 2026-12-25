@@ -8,7 +8,7 @@ const times = (value: number) => value.toFixed(2) + '×'
 
 function row(ad: Ad, label: string, money: (micros: number) => string) {
   const known = (value: number | null, show: (value: number) => string = String) => value === null ? '—' : show(value)
-  const later = ad.owedMicros && ad.returnOncePaid !== null ? ` <small>${times(ad.returnOncePaid)} once all is paid</small>` : ''
+  const later = ad.owedMicros && ad.returnOncePaid !== null ? ` <small>${times(ad.returnOncePaid)} once paid</small>` : ''
   const could = ad.returnAtMost !== null && ad.returnAtMost > (ad.returnOnSpend ?? 0) ? ` <small>up to ${times(ad.returnAtMost)}</small>` : ''
   const cells = [money(ad.spendMicros) + (ad.spendIncomplete ? ' <small>costs missing</small>' : ''), known(ad.qualified), known(ad.won),
     known(ad.receivedMicros, money), known(ad.owedMicros, money), known(ad.returnOnSpend, times) + later + could]
@@ -17,12 +17,12 @@ function row(ad: Ad, label: string, money: (micros: number) => string) {
 }
 
 function table({ account, currency, from, to, months, nameNoAd, noAdBrought, ads, says }: Account, several: boolean) {
-  const money = rounded(currency), label = campaignLabel(ads)
+  const money = rounded(currency), label = campaignLabel(ads), open = nameNoAd.qualified || nameNoAd.won || nameNoAd.receivedMicros || nameNoAd.inDoubt
   const rest = (name: string, note: string, row: typeof noAdBrought) => row && (row.qualified || row.won || row.receivedMicros) ? `<tr><th scope="row">${name} <small>${note}</small></th>${
     ['—', String(row.qualified), String(row.won), money(row.receivedMicros), money(row.owedMicros), '—'].map((cell, i) => `<td data-label="${labels[i]}">${cell}</td>`).join('')}</tr>` : ''
   return `${several ? `<h2>Account ${escape(account)} · ${escape(currency)}</h2>` : ''}
     <p>${monthLabel(from)} to ${monthLabel(to)}, ${months} saved ${months === 1 ? 'month' : 'months'}.</p>
-    <p class="warning"><strong>${escape(says)}</strong></p>
+    <p${open ? ' class="warning"' : ''}><strong>${escape(says)}</strong></p>
     <div class="scroll" tabindex="0"><table class="by-ad"><thead><tr><th>Ad</th>${labels.map(name => `<th>${name}</th>`).join('')}</tr></thead><tbody>
     ${ads.map(ad => row(ad, label(ad), money)).join('')}
     ${rest('No ad named', 'These belong to an ad above, or to none.', nameNoAd)}
@@ -42,5 +42,6 @@ export function byAdView({ from, to, complete, months, imports }: Awaited<Return
     ${complete ? '' : '<p class="warning"><strong>There are more saved months than this page can add up. Choose fewer.</strong></p>'}
     ${!accounts.length ? '<p>No saved month in this time.</p>' : complete ? accounts.map(account => table(account, accounts.length > 1)).join('') : ''}
     ${notes ? `<p><strong>Noted with the files:</strong> ${escape(notes)}</p>` : ''}
-    <p class="note">Orders and money count in the month in which the customer first wrote. Received is less refunds. Still owed is what those customers have not paid yet, as far as the sales file shows. Return divides received by spend. “Up to” is that return if every order without an ad in those months were this ad’s. A dash means nobody knows.</p></article>`
+    <p class="note">Orders and money count in the month in which the customer first wrote. Received is less refunds. Still owed is what those customers have not paid yet, as far as the sales file shows. Return divides received by spend, and “once paid” adds what is still owed. ${
+      accounts.some(({ ads }) => ads.some(ad => ad.returnAtMost! > (ad.returnOnSpend ?? 0))) ? '“Up to” is the return if every order without an ad in those months were this ad’s. ' : ''}A dash means nobody knows.</p></article>`
 }
