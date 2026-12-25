@@ -11,7 +11,8 @@ const listed = <T>(rows: T[]) => rows.map(row => JSON.stringify(row)).sort()
 const spent = ({history}: Report) => JSON.stringify([history.spend,history.incompleteSpend,history.days,listed(history.campaigns.map(({rows:_rows,...campaign}) => campaign))])
 
 /** What the sales came to, and every amount and lead that is held back. */
-const earned = ({evidence}: Report) => JSON.stringify([listed(evidence.attributed),listed(evidence.unresolved),
+const earned = ({evidence}: Report) => JSON.stringify([listed(evidence.attributed),listed(evidence.unresolved),!!evidence.noPayments,
+  listed(evidence.matches.flatMap(({names,currency,qualified,won,booked,net}) => names ? [{names,currency,qualified,won,booked,net}] : [])),
   ...[evidence.exceptions ?? [],evidence.withheldQualified ?? []].map(held => listed(held.map(({rows:_rows,...item}) => item)))])
 
 /** The sales rows of customers who wrote in this month, as Trivet reads them: 580 is 580.00. Trivet keeps every column of the file,
@@ -29,6 +30,12 @@ export function later(saved: Submission, sent: Submission) {
   if (sent.asOf <= saved.asOf) return {}
   const now = reconcile({...saved,asOf:sent.asOf}), before = reconcile(saved)
   return {figures:earned(now) !== earned(before),finished:cohortDates(before.period).immature && !cohortDates(now.period).immature}
+}
+
+/** Whether an earlier Trivet read these files otherwise than this one does. A month it saved is then brought up to date like one with new sales. */
+export function readOtherwise(saved: Submission, report: Report) {
+  const now = reconcile(saved)
+  return spent(now) !== spent(report) || earned(now) !== earned(report)
 }
 
 /** Whether both files say the same of this month. The day they were downloaded, the order of rows and columns and how a number is

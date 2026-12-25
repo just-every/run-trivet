@@ -10,7 +10,7 @@ import type { Imported, Report, Submission } from '../model.ts'
 import { staging } from '../staged.ts'
 import { inPages, reconcile } from '../store.ts'
 import { amount, beside, figures, reportFigures } from './figures.ts'
-import { later, same } from './same.ts'
+import { later, readOtherwise, same } from './same.ts'
 import { fileLimit, lineOf, mostMonths, yearOf, type Month } from './year.ts'
 
 const text = {type:'string',minLength:1,maxLength:300}
@@ -25,7 +25,7 @@ const files = {
   notes:{type:'string',minLength:1,maxLength:1000,description:'What a later reader must know about the old figures, such as conversions counted twice. Shown beside every month.'},
   accountCsv:{...csv,description:`The ad account’s own report by month: Google Ads with Month and Cost, or Meta Ads Manager with Reporting starts, Reporting ends and Amount spent. Up to ${mostMonths} months.`},
   historyCsv:{...csv,description:`Campaign report as downloaded in .csv. Google Ads: Campaign ID, Campaign, Month or Day, Cost, Clicks, Impr. and Conversions. Title and total rows can stay. Meta Ads Manager, broken down by month or day: Campaign ID, Campaign name, Reporting starts, Reporting ends, Amount spent, Link clicks, Impressions and Results. The three files together can hold ${fileLimit.toLocaleString('en-US')} characters, or about 1,700,000 if a person must approve the import.`},
-  evidenceCsv:{...csv,description:'Inquiries, jobs and money received for the whole time, in the same columns as trivet.decision.compare. Put your Account ID on every row, also when nobody knows the ad: without it the money is withheld. Leave Campaign ID blank if the ad is unknown, write none if somebody asked and no ad brought the customer, and leave a date blank if nobody knows it.'},
+  evidenceCsv:{...csv,description:'Inquiries, jobs and money received for the whole time, in the same columns as trivet.decision.compare. Put your Account ID on every row, also when nobody knows the ad: without it the money is withheld. Leave Campaign ID blank if the ad is unknown, write none if somebody asked and no ad brought the customer, and leave a date blank if nobody knows it. Leave out names, phone numbers and any other column, because Trivet keeps every column you send.'},
 }
 const schema = {type:'object',properties:files,additionalProperties:false,required:Object.keys(files).filter(key => key !== 'notes')} satisfies JsonSchemaObject
 const shared = {classes:['sensitive' as const],clauses:['ADS-HISTORY-001','ADS-EVIDENCE-001','ADS-AGENT-001'],outputSchema:{type:'object'},untrusted:true}
@@ -65,18 +65,18 @@ async function held(db: D1Database, year: Year) {
     .bind(year.account,JSON.stringify(year.months.map(row => row.month))).all<Saved>()
   const matches = new Set<string>(), finished = new Set<string>()
   // Read the saved files a few months at a time, because all of them together can be larger than the ones sent.
-  const pages = async (rows: Saved[], columns: 'sources'|'snapshot,sources', use: (saved: Saved, page: Kept) => void) => {
+  const pages = async (rows: Saved[], use: (saved: Saved, page: Kept) => void) => {
     for (const some of inPages(rows)) {
-      const ids = new Map(some.map(saved => [saved.id,saved])), page = await db.prepare(`SELECT id,${columns} FROM trivet_decisions WHERE id IN (SELECT value FROM json_each(?))`)
+      const ids = new Map(some.map(saved => [saved.id,saved])), page = await db.prepare(`SELECT id,snapshot,sources FROM trivet_decisions WHERE id IN (SELECT value FROM json_each(?))`)
         .bind(JSON.stringify([...ids.keys()])).all<Kept & {id: string}>()
       for (const row of page.results) use(ids.get(row.id)!,row)
     }
   }
   for (const {month,input} of year.months) {
     const versions = results.filter(saved => saved.month === month), sent = versions.length ? input() : null
-    await pages(versions,'sources',(saved,{sources}) => {
+    await pages(versions,(saved,{snapshot,sources}) => {
       const kept = JSON.parse(sources) as Submission
-      if (!same(kept,sent!)) return
+      if (!same(kept,sent!) || saved.untouched && sent!.asOf >= kept.asOf && readOtherwise(kept,JSON.parse(snapshot) as Report)) return
       const now = later(kept,sent!)
       // A month that is over gets one last version that says so. One that somebody decided on keeps theirs until a figure changes.
       if (!now.figures && now.finished && saved.untouched) finished.add(saved.id)
@@ -91,7 +91,7 @@ async function held(db: D1Database, year: Year) {
     const match = last?.untouched ? matches.has(last.id) ? last : undefined : rows.slice(0,by < 0 ? undefined : by+1).some(saved => matches.has(saved.id)) ? last : undefined
     return [row.month,{status:match ? 'already_saved' : last ? 'differs' : 'new',saved:match ?? last} as Held]
   }))
-  await pages(results.filter(saved => found.get(saved.month)!.status === 'differs' && found.get(saved.month)!.saved!.id === saved.id),'snapshot,sources',(saved,kept) => {
+  await pages(results.filter(saved => found.get(saved.month)!.status === 'differs' && found.get(saved.month)!.saved!.id === saved.id),(saved,kept) => {
     const report = JSON.parse(kept.snapshot) as Report, {spendMicros,qualified,won,received} = lineOf(report), now = new Set(year.months.find(row => row.month === saved.month)!.campaigns)
     const campaignsMissing = report.campaigns.map(c => c.campaign).filter(id => !now.has(id)), {asOf} = report.period, older = year.asOf < asOf
     Object.assign(found.get(saved.month)!,{canUpdate:Boolean(saved.untouched) && !campaignsMissing.length && !older,...(older ? {savedAsOf:asOf} : {}),...(saved.untouched ? {} : {decided:report.review ? 'decided on it' : 'revised it by hand'}),...(finished.has(saved.id) ? {finished:true} : {}),figures:shown(kept),
@@ -116,7 +116,7 @@ function keepDeleted(args: Record<string,unknown>, rows: number[]) {
   if (args.update === true && rows.length) throw new ToolRefusal('person_deleted',deletedNotice(rows)+'. Nothing was saved, because an update would bring them back. Take these rows out of the sheet and send the files again.',{field:'evidenceCsv'})
 }
 
-const decidedNext = 'Somebody has decided on these months or revised them by hand, so they keep the figures of that day and the newer ones in this answer are not saved. Tell the owner both: was holds the saved figures. To bring a month up to date, send its campaign rows and the sales rows of the customers who wrote in it, without undated ones, to trivet.decision.record, with a complete review whose supersedes is the id shown here.'
+const decidedNext = 'Somebody has decided on these months or revised them by hand, so they keep the figures of that day and the newer ones in this answer are not saved. Tell the owner both: was holds the saved figures. To bring a month up to date, send its campaign rows and the sales rows of the customers who wrote in it, without the rows in leftOut.noInquiryDate, to trivet.decision.record, with a complete review whose supersedes is the id shown here.'
 function answer(year: Year, held: Map<string,Held>) {
   const months = year.months.map(row => {
     const {status,saved,figures:_page,...more} = held.get(row.month)!
@@ -284,7 +284,7 @@ export const historyImport = defineTool({
     const fresh = year.months.filter(row => found.get(row.month)!.status === 'new' || replaced.has(row.month))
     const written = fresh.length ? await save(ctx,year,fresh,replaced) : new Map<string,Held>()
     for (const [month,id] of replaced) Object.assign(written.get(month)!,{supersedes:id,was:found.get(month)!.was,...(found.get(month)!.finished ? {finished:true} : {})})
-    return {result:{...(fresh.length ? {importId:[...written.values()][0].saved!.imported} : {}),saved:fresh.length-replaced.size,...(args.update === true ? {updated:replaced.size} : {}),
+    return {result:{...(fresh.length ? {importId:[...written.values()][0].saved!.imported} : args.notes ? {notesNotSaved:'No month is new or changed, so the notes were not saved. Send them again with the next import that changes one.'} : {}),saved:fresh.length-replaced.size,...(args.update === true ? {updated:replaced.size} : {}),
       ...answer(year,new Map([...found,...written])),...deletedPeople(back),url:ctx.origin+'/app'},
       resources:[...written.values()].map(({saved}) => ({uri:'trivet://decision/'+saved!.id,name:'Imported month'}))}
   },

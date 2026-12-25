@@ -9,6 +9,8 @@ const wrote = (contact,deal,campaign,booked) => ({'Contact ID':contact,'Deal ID'
 const paid = (deal,receipt,amount) => ({'Deal ID':deal,'Receipt ID':receipt,'Account ID':account,'Payment date':'2032-03-20',Amount:String(amount),Currency:'USD'})
 const buyer = [wrote('C1','O1',tables,1000),paid('O1','R1',400)], friend = ad => [wrote('C3','O3',ad,300),paid('O3','R3',300)]
 const early = [wrote('C4','O4',tables,70),paid('O4','R4',70)], late = [wrote('C5','O5',tables,50),paid('O5','R5',50)]
+/** Somebody who asked in two months. 0.1.40 counted no inquiry of theirs at all. */
+const twice = ['2032-02-05','2032-03-05'].map(day => ({'Contact ID':'C6','Campaign ID':tables,'Account ID':account,'Interaction date':day,'Qualified date':day}))
 
 test('0.1.40 goes on with what this version saved, and this version with what 0.1.40 saved',async t => {
   const server = process.env.TRIVET_PARENT_40
@@ -20,7 +22,7 @@ test('0.1.40 goes on with what this version saved, and this version with what 0.
   const update = async rows => { const answer = await write('history.import',{...files,evidenceCsv:sheet(rows),update:true}); assert.equal(answer.code,undefined,JSON.stringify(answer)); return answer }
 
   // 0.1.40 brings the months in, deletes one customer and saves the limit for April.
-  assert.equal((await write('history.import',{...files,evidenceCsv:sheet([...buyer,...friend(''),...early,...late])})).saved,2)
+  assert.equal((await write('history.import',{...files,evidenceCsv:sheet([...buyer,...friend(''),...early,...late,...twice])})).saved,2)
   assert.equal((await write('person.delete',{person:['C4']})).left?.none,true)
   const outside = {source:'Meta, 13 April',through:'2032-04-13',spentMicros:usd(120),promisedMicros:usd(200),limitMicros:usd(400)}
   assert.equal((await worker.call('budgets:write','budget.save',{idempotency_key:'april',proposal:{month:'2032-04',newSpendMicros:0,currency:'USD',rationale:'As in March.',outside}})).code,undefined)
@@ -34,6 +36,10 @@ test('0.1.40 goes on with what this version saved, and this version with what 0.
   assert.equal(JSON.stringify(await budgets()),drafts)
   assert.match(await page('/app?ads'),/Tables 2 months\. At least\. 1 order and \$300\.00 in its months names? no ad/)
   assert.deepEqual(await named([...buyer,...early]),[4,5])
+  // The same files bring a month up to date once if this version reads it otherwise, and never again.
+  assert.equal((await update([...buyer,...friend(''),...late,...twice])).updated,2)
+  assert.deepEqual([(await february()).qualified,(await february()).receivedMicros],[before.qualified+1,before.receivedMicros])
+  assert.equal((await update([...buyer,...friend(''),...late,...twice])).updated,0)
   await update([...buyer,...friend('none'),...late])
   assert.match(await page('/app?ads'),/Came without an ad [^$]+ — 1 1 \$300\.00/)
   const gone = await write('person.delete',{person:['C5']})
@@ -59,6 +65,6 @@ test('0.1.40 goes on with what this version saved, and this version with what 0.
   assert.equal((await february()).receivedMicros,usd(1300))
   await update([...buyer,paid('O1','R2',600),...friend('none')])
   const last = await february()
-  assert.deepEqual([last.receivedMicros,last.noAdBrought?.receivedMicros,last.uncredited.won],[usd(1300),usd(300),0])
+  assert.deepEqual([last.receivedMicros,last.noAdBrought?.received[0].micros,last.uncredited.won],[usd(1300),usd(300),0])
   assert.deepEqual(await named([...buyer,...early,...late]),[4,5,6,7])
 })
