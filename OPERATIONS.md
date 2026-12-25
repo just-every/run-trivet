@@ -51,7 +51,7 @@ Hosted: use a clone without `.dev.vars` and without a database of its own. Run `
 
 Only when the records are lost or wrong. A fault in the program or a setting needs [mending](#it-stopped-working) instead. Everything written after the backup is missing afterwards, so tell the owner the date of the backup first.
 
-Restore the newest backup that is whole, alone. `rer import` can also take an older one with `--journal` and a newer one beside it. Since 0.1.38 that goes ahead only if the older one already knows every deletion, Stop, Pause, refusal and closed purchase in the newer one. Otherwise it answers `older_backup`, writes nothing and names the newer backup to restore instead. Even where it goes ahead, limits, budgets, roles and undone months are those of the older backup.
+Restore the newest backup that is whole, by itself. It holds every deletion, Stop, limit and role up to its own date. Never restore an older backup together with a newer one, which is what `--journal` of `rer import` does: limits, budgets, roles and undone months would be those of the older one. Use an older backup only when no newer one is whole, by itself as well. Steps 4 to 8 bring back what ended after its date.
 
 1. Stop Trivet and keep the broken installation: rename its folder. Never restore over it.
 2. Follow steps 1 and 3 of [the proof](#prove-the-backup) into a new folder in the old place, then run `git remote set-url origin https://github.com/just-every/run-trivet.git` there, so that it can be updated later. Use `NAME.dev.vars` unchanged, or the settings of the broken installation if they are newer. Copy the whole `exports` folder from the old place, because a clone does not hold it. If `git status` says `HEAD detached`, run `git switch -c company`.
