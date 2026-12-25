@@ -194,20 +194,26 @@ export async function withoutDeleted(db: D1Database) {
   return (row: Pick<Row,'snapshot'|'sources'>) => cleaned(target,theirs,row)
 }
 
-/** The rows of a sales file, as it numbers them, that are about somebody deleted earlier. */
-/** Rows of the sheet about somebody who was deleted here. Whoever saves them has to know, because it brings the person back. */
+/** Whoever saves these rows has to know, because it brings the person back. */
 export const deletedNotice = (rows: number[]) => `Sales row${rows.length > 1 ? 's' : ''} ${rows.slice(0,20).join(', ')}${rows.length > 20 ? ` and ${rows.length-20} more` : ''}`
   +` ${rows.length > 1 ? 'are' : 'is'} about somebody deleted earlier`
 
+/** The rows of a sales file, as it numbers them, that are about somebody deleted earlier: the ones that name the person, and
+ * those without a contact that name only their deal, receipt or click. A deal shared with another customer stays theirs. */
 export async function deletedRows(db: D1Database, evidenceCsv: string) {
-  const known = await deletions(db), rows: number[] = []
-  if (!known.length) return rows
-  const target = who([],known), file = csvFile(evidenceCsv), columns = personColumns(file.length ? file.row(0) : [])
+  const known = await deletions(db), rows = new Set<number>()
+  if (!known.length) return []
+  const target = who([],known), file = csvFile(evidenceCsv), head = file.length ? file.row(0) : [], columns = personColumns(head)
+  const theirs = new Set<string>(), others = new Set<string>(), loose: [number,string[]][] = []
   for (let row = 1; row < file.length; row++) {
-    const cells = file.row(row)
-    if ([...columns.contact,...columns.other].some(i => cells[i] && is(target,cells[i]))) rows.push(row+1)
+    const cells = file.row(row), links = columns.links.flatMap(i => cells[i]?.trim() ? [head[i].trim()+'\0'+cells[i].trim()] : [])
+    const match = [...columns.contact,...columns.other].some(i => cells[i] && is(target,cells[i])), contact = columns.contact.some(i => cells[i]?.trim())
+    if (match) rows.add(row+1)
+    else if (!contact) { if (links.length) loose.push([row+1,links]); continue }
+    for (const link of links) (match ? theirs : others).add(link)
   }
-  return rows
+  for (const [row,links] of loose) if (links.some(link => theirs.has(link) && !others.has(link))) rows.add(row)
+  return [...rows].sort((a,b) => a-b)
 }
 
 const unrelated = 'Holds no sales rows and no typed reasons.'
