@@ -89,6 +89,23 @@ test('deduplicates disputes and accounts for unresolved eligibility and native m
   assert.match(findings, /record 6.*Withheld or missing contact ID/)
 })
 
+test('a customer who asked in two months is one qualified lead, in the month of the first inquiry that met the rule', () => {
+  const twice = { ...search, 'Contact ID': 'HS-4170', 'Qualified date': '2025-06-19' }
+  const rows = grid({ ...twice, ...interaction }, { ...twice, 'Campaign ID': '72811', 'Interaction date': '2025-07-08', 'Qualified date': '' })
+  const qualified = month => {
+    const { attributed, withheldQualified, matches } = reconcileRows({ ...input, month, asOf: '2025-09-30' }, history, rows)
+    assert.deepEqual(withheldQualified, [])
+    return [attributed, matches.at(-1).reason]
+  }
+  const totals = { qualified: 1, won: 0, booked: 0, net: 0 }
+  assert.deepEqual(qualified('2025-06')[0], [{ campaign: '72810', totals }])
+  assert.deepEqual(qualified('2025-07')[0], [{ campaign: '72811', totals: { ...totals, qualified: 0 } }])
+  assert.match(qualified('2025-07')[1], /counts there as a qualified lead/)
+  // Too late for the June inquiry, in time for the July one.
+  rows[1][headers.indexOf('Qualified date')] = '2025-07-20'
+  assert.deepEqual(qualified('2025-07')[0], [{ campaign: '72811', totals }])
+})
+
 test('erasure removes source associations and recomputes without stale conflicts', () => {
   const source = removeRows(disputed, { kind: 'row', row: 3 })
   const report = reconcileRows(input, history, source)

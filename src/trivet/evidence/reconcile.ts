@@ -8,9 +8,11 @@ import { mostStored, tooLarge } from '../source-error.ts'
 import { currencyCode, money, withhold } from './values.ts'
 
 const notQualified = 'Missing historical qualification date', notWon = 'Missing historical won date'
-const open = new Set([notQualified,notWon,`${notQualified}. ${notWon}`,`${notWon}. ${notQualified}`])
+/** On an inquiry of somebody who became a qualified lead through one in another month. One person is one lead. */
+export const countedElsewhere = 'This customer also wrote in another month and counts there as a qualified lead'
+const settled = new Set([notQualified,notWon,countedElsewhere])
 /** All that is said of an inquiry whose campaign is known and that has not met the rule or brought an order so far, also when the sheet gives it a job number. */
-export const cameToNothing = (reason: string|null) => reason !== null && open.has(reason)
+export const cameToNothing = (reason: string|null) => reason !== null && reason.split('. ').every(note => settled.has(note))
 const empty = (): Outcomes => ({ qualified: 0, won: 0, booked: 0, net: 0 })
 type Field = keyof Outcomes
 
@@ -40,6 +42,15 @@ function dates(rows: ScopedRow[], field: 'qualified' | 'won' | 'paid', label: st
   })
   if (!dated.length && rows.every(row => !row.source[field])) rows[0].notes.add('Missing ' + label + ' date')
   return dated
+}
+
+/** Of a customer who wrote in several months, the day of the first inquiry that met the rule in time. Every month finds the same one,
+ * so the customer counts once. Nothing if a date is unreadable, because then nobody knows which came first. */
+function firstQualifying(rows: ScopedRow[], { windowDays, asOf }: Period) {
+  const read = (field: 'interaction' | 'qualified') => rows.flatMap(row => row.source[field] ? [day(row.source[field])] : []).sort((a, b) => a - b)
+  const inquiries = read('interaction'), [qualified] = read('qualified')
+  if (qualified === undefined || qualified > day(asOf) || ![...inquiries, ...read('qualified')].every(Number.isFinite)) return
+  return inquiries.find(inquiry => qualified >= inquiry && qualified - inquiry <= windowDays)
 }
 
 function stage(rows: ScopedRow[], field: 'qualified' | 'won', period: Period) {
@@ -134,6 +145,13 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
   }
 
   for (const rows of groupsInPeriod('contact', 'qualified')) {
+    const inquiry = accountConflict(rows) || !conflict(rows) ? undefined : firstQualifying(rows, period)
+    if (inquiry) {
+      const here = rows.filter(row => row.cohort === 'selected'), first = here.find(row => day(row.source.interaction) === inquiry)
+      if (first) credit(here, first, 'qualified', 1)
+      else for (const row of here) row.notes.add(countedElsewhere)
+      continue
+    }
     const issue = scopeIssue(rows)
     const qualified = stage(rows, 'qualified', period)
     if (issue && qualified) {

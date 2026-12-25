@@ -1,7 +1,7 @@
 import { credited } from '../credited.ts'
 import { coverage, share } from '../decision/coverage.ts'
 import { cohortDates } from '../decision/reasons.ts'
-import { cameToNothing } from '../evidence/reconcile.ts'
+import { cameToNothing, countedElsewhere } from '../evidence/reconcile.ts'
 import { idText, type Decision, type Match, type Report } from '../model.ts'
 import { amount, escape, fold, monthLabel, ranges } from './format.ts'
 
@@ -71,7 +71,7 @@ export function openRows(report:Report) {
 function trace(rows:Match[], id:string, selected?:number) {
   const labels = ['Click','Contact','Deal','Receipt','Amount','Status']
   return `<div class="scroll" tabindex="0"><table class="trace"><thead><tr><th>Row</th>${labels.map(label=>`<th>${label}</th>`).join('')}</tr></thead><tbody>${rows.map(m=>{
-    const status = m.campaign===null ? cameToNothing(m.reason)?'Not qualified':m.reason?'Unresolved':'No credit' : m.net<0?'Matched (refund)':'Matched'
+    const status = m.campaign===null ? m.reason?.includes(countedElsewhere)?'Counted in another month':cameToNothing(m.reason)?'Not qualified':m.reason?'Unresolved':'No credit' : m.net<0?'Matched (refund)':'Matched'
     return `<tr${selected===m.row?' aria-current="true"':''}><th scope="row"><a href="/app?id=${id}&amp;step=3&amp;row=${m.row}#source">Row ${m.row}</a></th>${[m.click,m.contact,m.deal,m.receipt,amount(m.currency)(m.net),status].map((v,i)=>
       `<td data-label="${labels[i]}">${escape(v||'—')}</td>`).join('')}</tr>`
   }).join('')}</tbody></table></div>`
