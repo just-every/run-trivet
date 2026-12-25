@@ -21,3 +21,10 @@ export function outsideText(outside: Outside, currency: string, format: typeof a
   return `${money(outside.spentMicros)} spent through ${escape(outside.through)} and ${money(outside.promisedMicros)} more promised outside Trivet, from ${escape(outside.source)}.${
     outside.limitMicros === undefined ? '' : ` The limit for the month is ${money(outside.limitMicros)}.`}`
 }
+
+/** For the draft alone. What was bought through Trivet comes on top and is on the Campaigns page. */
+export function againstLimit({spentMicros,promisedMicros,limitMicros}: Outside, currency: string) {
+  if (limitMicros === undefined) return ''
+  const left = limitMicros-spentMicros-promisedMicros, money = escape(amount(currency)(Math.abs(left)))
+  return left < 0 ? ` <strong>Spent and promised together are ${money} over the limit.</strong>` : ` <strong>${money}</strong> of it is neither spent nor promised there.`
+}

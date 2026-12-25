@@ -108,7 +108,8 @@ function commitment(c: Commitment) {
 export function campaignsView(campaigns: Campaign[], decisions: CampaignDecision[], commitments: Commitment[], tags: CampaignTag[], proposal: Revision|undefined, next: string|null, elsewhere: MonthLeft|null,
   now: number, turnedUp: Campaign[], note = '', stops: PersonStop[] = []) {
   const left = (micros: number, exact: boolean) =>
-    ` After what was bought here, ${exact ? '' : 'at least '}<strong>${money(micros,elsewhere!.currency)}</strong> is left, going by spending outside Trivet through ${escape(elsewhere!.through)}.`
+    ` After what was bought here, ${micros < 0 ? `the month is <strong>${money(-micros,elsewhere!.currency)} over the limit</strong>`
+      : `${exact ? '' : 'at least '}<strong>${money(micros,elsewhere!.currency)}</strong> is left`}, going by spending outside Trivet through ${escape(elsewhere!.through)}.`
   // Saved records cannot split a campaign from an earlier month, so then at most a lowest figure is known.
   const atLeast = elsewhere && 'leftAtLeastMicros' in elsewhere ? elsewhere.leftAtLeastMicros : null
   const outside = elsewhere ? `<p>This month, as told to Trivet: ${outsideText(elsewhere,elsewhere.currency,rounded)}${

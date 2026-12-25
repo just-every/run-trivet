@@ -347,6 +347,17 @@ test('a Meta Ads Manager export goes in as downloaded, and a row that fits no mo
   // Agent and owner both read whose count this is.
   assert.match(again.reportedConversionsNote,/credits to its ads by its own count, not what the ads caused/)
   assert.match(await (await worker.owner(`/app?id=${again.months[0].id}&step=4`)).text(),/credits to its ads by its own count, not what the ads caused/)
+  // This month against the limit, in the draft and on the page that names it: 60 dollars left, then 25 too many.
+  const plan = async (spent,promised) => {
+    const {id} = await worker.call('budgets:write','budget.save',{idempotency_key:'april-'+spent,proposal:{month:'2032-04',newSpendMicros:0,currency:'USD',rationale:'Both ads stay on.',
+      outside:{source:'Meta Ads Manager',through:'2032-04-13',spentMicros:usd(spent),promisedMicros:usd(promised),limitMicros:usd(300)}}})
+    return Promise.all(['/app?budget='+id,'/app?campaigns'].map(async path => (await (await worker.owner(path)).text()).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ')))
+  }
+  const [under,room] = await plan(140,100), [over,none] = await plan(140.5,184.5)
+  assert.match(under,/limit for the month is \$300\.00\. \$60\.00 of it is neither spent nor promised there/)
+  assert.match(room,/After what was bought here, \$60\.00 is left, going by/)
+  assert.match(over,/Spent and promised together are \$25\.00 over the limit/)
+  assert.match(none,/After what was bought here, the month is \$25\.00 over the limit , going by/)
   // The balance of a February order is paid in April. Only February gets a new version, and the first one can still be read.
   const write = change => worker.call('decisions:write','history.import',{...args,...change})
   const month = async m => (await worker.call('decisions:read','decision.list',{from:m,to:m})).months.map(row => [row.id,row.receivedMicros])
