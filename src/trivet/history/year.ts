@@ -6,6 +6,7 @@ import { day, micros, sourceReader } from '../evidence/source.ts'
 import type { Imported, Report, Submission } from '../model.ts'
 import { submission } from '../period.ts'
 import { fromSource, PlainError, SourceError, TooLarge, type Source } from '../source-error.ts'
+import { asCommas } from '../semicolons.ts'
 import { reconcile } from '../store.ts'
 import { calendar, columnNames, googleDate, headings, span, summaryRow, totalLabel, unknown } from './rows.ts'
 
@@ -238,8 +239,9 @@ export function yearOf(args: Record<string,unknown>) {
   const [first,second,third] = ['accountCsv','historyCsv','evidenceCsv'].map(key => String(args[key] ?? '').length), size = first+second+third
   if (size > fileLimit) throw new PlainError(`The three files hold ${size.toLocaleString('en-US')} characters and one call carries ${fileLimit.toLocaleString('en-US')}. ${third > second ? inTwo
     : 'Send the campaign report in two parts by month, each with the same account report and sales file. Months without campaign rows are left out and listed.'}`)
-  const running = extracted.slice(0,7), totals = controls(String(args.accountCsv ?? ''),account,currency,running)
-  const history = historyMonths(String(args.historyCsv ?? ''),running), evidence = evidenceMonths(String(args.evidenceCsv ?? ''),account,text('asOf',120)!)
+  const file = (source: Source) => asCommas(String(args[source] ?? ''),source)
+  const running = extracted.slice(0,7), totals = controls(file('accountCsv'),account,currency,running)
+  const history = historyMonths(file('historyCsv'),running), evidence = evidenceMonths(file('evidenceCsv'),account,text('asOf',120)!)
   const months: Month[] = [], left: Left[] = [], large: [string,string][] = []
   for (const month of [...new Set([...totals.keys(),...history.months.keys(),...evidence.sizes.keys()])].sort()) {
     const rows = history.months.get(month) ?? [], control = totals.get(month)

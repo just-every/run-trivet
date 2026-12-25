@@ -6,6 +6,7 @@ import { permit } from './authority.ts'
 import { quote } from './adbuy/review.ts'
 import { compare } from './decision.ts'
 import { csvFile, parseCsv } from './csv.ts'
+import { asCommas } from './semicolons.ts'
 import { staging } from './staged.ts'
 import { inPages } from './store.ts'
 import { personColumns, writeRows } from './evidence/source.ts'
@@ -207,7 +208,7 @@ export const deletedNotice = (rows: number[]) => `Sales row${rows.length > 1 ? '
 export async function deletedRows(db: D1Database, evidenceCsv: string) {
   const known = await deletions(db), rows = new Set<number>()
   if (!known.length) return []
-  const target = who([],known), file = csvFile(evidenceCsv), head = file.length ? file.row(0) : [], columns = personColumns(head)
+  const target = who([],known), file = csvFile(asCommas(evidenceCsv,'evidenceCsv')), head = file.length ? file.row(0) : [], columns = personColumns(head)
   const theirs = new Set<string>(), others = new Set<string>(), loose: [number,string[]][] = []
   for (let row = 1; row < file.length; row++) {
     const cells = file.row(row), links = columns.links.flatMap(i => cells[i]?.trim() ? [head[i].trim()+'\0'+cells[i].trim()] : [])

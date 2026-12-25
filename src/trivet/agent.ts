@@ -16,6 +16,7 @@ import { csvLimit, submission } from './period.ts'
 import { checkSize, decisionPage, load, reconcile } from './store.ts'
 import { detailMeasure, revisitDetail, revisitPage } from './decision/revisit.ts'
 import { parseCsv } from './csv.ts'
+import { asCommas } from './semicolons.ts'
 import { choices } from './model.ts'
 import { credited } from './credited.ts'
 import { reportFigures } from './history/figures.ts'
@@ -82,7 +83,7 @@ function monthly(record: boolean) {
     inputSchema:record ? {...inputSchema,properties:{...properties,review:{...review,properties:{...review.properties,supersedes:decisionId}},supersedes:false}} : inputSchema, outputSchema:{type:'object'}, untrusted:true,
     classify(args,ctx) {
       permit(ctx.person)
-      try { return facts(parseCsv(String(args.evidenceCsv)).length + parseCsv(String(args.historyCsv)).length) }
+      try { return facts((['evidenceCsv','historyCsv'] as const).reduce((rows,source) => rows+parseCsv(asCommas(String(args[source]),source)).length,0)) }
       catch (error) { throw invalid(error) }
     },
     async summary(args,ctx) {

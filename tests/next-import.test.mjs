@@ -83,6 +83,12 @@ test('a download in another shape gives the same months, and a shortened number 
   const {accountCsv:_control,source:_source,...month} = files
   const compared = await worker.call('decisions:read','decision.compare',{...month,historyCsv:history.toSpliced(1,0,',,,,20000,450,720.00,2032-02-01,2032-03-31').join('\n'),month:'2032-02',controlMicros:usd(400)})
   assert.deepEqual([compared.report.history.spend,compared.report.history.incompleteSpend],[usd(400),false],JSON.stringify(compared.report.history))
+  // The same three files from a spreadsheet that separates cells by semicolons and writes 1.450,00.
+  const european = csv => csv.split('\n').map(line => line.replaceAll(',',';').replace(/(?<=;)(\d+)\.(\d\d)(?=;)/g,'$1,$2').replaceAll(';1450;',';"1.450,00";')).join('\n')
+  const semicolons = {accountCsv:european(files.accountCsv),historyCsv:european(files.historyCsv),evidenceCsv:european(files.evidenceCsv.replaceAll('\r\n','\n'))}
+  assert.match(semicolons.historyCsv+semicolons.evidenceCsv,/;310,25;[^]*;"1\.450,00";/)
+  assert.deepEqual((await preview(semicolons)).months?.map(({status:_status,...row}) => row),good)
+  assert.match((await preview({...semicolons,accountCsv:semicolons.accountCsv.replaceAll('400,00','4,000').replaceAll('320,00','3,200')})).message,/separated by semicolons.*whether 1,234 is a thousand/)
   // A spreadsheet in a country with decimal commas, and two ads of one month left with one number.
   const two = (id,one,other) => ({accountCsv:controls.slice(0,2).join('\n'),historyCsv:[head,`Tables,active,${id},4,5000,120,300.00,${one}`,`Showroom,active,${id},4,5000,120,100.00,${other}`].join('\n')})
   for (const change of [two('"1,20210E+17"','2032-02-01,2032-02-29','2032-02-01,2032-02-29'),two('120210337745120000','2032-02-03,2032-02-03','2032-02-20,2032-02-20')])

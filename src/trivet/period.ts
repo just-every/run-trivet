@@ -1,4 +1,5 @@
 import { accountId } from './account.ts'
+import { asCommas } from './semicolons.ts'
 import { PlainError, TooLarge } from './source-error.ts'
 import type { Submission } from './model.ts'
 
@@ -33,7 +34,8 @@ export function submission(values: Record<string, unknown>): Submission {
   try { new Intl.DateTimeFormat('en', { timeZone }) } catch { throw new PlainError('Use an IANA time zone such as America/New_York.') }
   if (!Number.isSafeInteger(windowDays) || windowDays < 1 || windowDays > 3650) throw new PlainError('Choose an attribution window of 1 to 3650 days.')
   if (!Number.isSafeInteger(controlMicros) || controlMicros < 0 || typeof values.controlMicros !== 'number') throw new PlainError('Supply the account spend total.')
-  const historyCsv = field('historyCsv', csvLimit), evidenceCsv = field('evidenceCsv', csvLimit)
+  const file = (source: 'historyCsv'|'evidenceCsv') => asCommas(field(source, csvLimit), source)
+  const historyCsv = file('historyCsv'), evidenceCsv = file('evidenceCsv')
   const qualification = field('qualification', 300)
   return { account, month, timeZone, currency, windowDays, qualification, extracted, asOf, controlMicros, historyCsv, evidenceCsv }
 }
