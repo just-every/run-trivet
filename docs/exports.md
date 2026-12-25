@@ -26,7 +26,7 @@ A campaign table exported as .csv can stay as it is, by month or by day. It need
 
 The account ID can be given with or without `act_`. Meta's help pages name these figures and the time breakdown but publish no sample file or column order, so compare the headings of your own export first.
 
-A campaign ID has up to 18 digits. A spreadsheet that opens the file as numbers keeps 15 and fills up with zeros, and the last digits are then lost. Take IDs from the file that Meta made, never from one that was opened and saved.
+A campaign ID has up to 18 digits. A spreadsheet that opens the file as numbers keeps 15 and fills up with zeros, and the last digits are then lost. Take IDs from the file that Meta made, never from one that was opened and saved. An import refuses a campaign report in which two campaigns share a shortened number.
 
 ## Sales and payments
 
