@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { openRows } from '../src/trivet/close/evidence.ts'
 import { reconcileRows } from '../src/trivet/evidence/reconcile.ts'
 import { micros, removeRows, writeRows } from '../src/trivet/evidence/source.ts'
 
@@ -51,6 +52,14 @@ test('reconciles an interaction cohort and revises net receipts at a later cutof
   assert.deepEqual(july.unresolved, [])
   assert.equal(july.matches.filter(match => match.receipt === 'PAY-652' && match.net).length, 1)
   assert.match(july.findings.join('\n'), /Evidence CSV record 11.*after the as-of date/)
+  // An inquiry that came to nothing is a count of zero for its campaign, and leaves nothing to match.
+  const other = { ...search, 'Campaign ID': '72811', ...interaction, 'Contact ID': 'HS-4160' }
+  const nothing = reconcileRows(input, history, [...june, ...grid(other).slice(1)])
+  assert.deepEqual(nothing.attributed[1], { campaign: '72811', totals: { qualified: 0, won: 0, booked: 0, net: 0 } })
+  assert.equal(openRows({ ...history, evidence: nothing }).length, openRows({ ...history, evidence: july }).length)
+  // One in doubt that names the campaign too leaves it unknown.
+  assert.equal(reconcileRows(input, history, [...june, ...grid(other, { ...other, 'Contact ID': 'HS-4148', 'Deal ID': 'OP-129' }).slice(1)])
+    .attributed.some(row => row.campaign === '72811'), false)
   const august = reconcileRows({ ...input, asOf: '2025-08-15' }, history, june)
   assert.equal(august.attributed[0].totals.net, 75_000_000)
 })

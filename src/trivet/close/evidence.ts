@@ -1,5 +1,6 @@
 import { credited } from '../credited.ts'
 import { coverage, share } from '../decision/coverage.ts'
+import { notQualified } from '../evidence/reconcile.ts'
 import { idText, type Decision, type Match, type Report } from '../model.ts'
 import { amount, escape, fold, ranges } from './format.ts'
 
@@ -41,7 +42,7 @@ export function comparison({report,id}:Decision) {
     ${labels.map(label=>`<th>${label}</th>`).join('')}</tr></thead><tbody>
     ${campaigns.map((c,i)=>{
       const bucket = data.attributed.get(c.campaign)
-      // No sales record names this campaign. That is not a count of zero.
+      // No sales record names this campaign, or only one in doubt. That is not a count of zero.
       const native = bucket?.currency===p.currency
       const cells = [c.cost===null?'—':money(c.cost),c.conversions??'—',bucket?c.qualified:'—',
         c.costPerQualified==null?'—':unitCost.format(c.costPerQualified/1e6),bucket?c.won:'—',native?money(c.booked):'—',
@@ -61,13 +62,14 @@ export function findings({campaigns,history,evidence}:Report) {
 
 export function openRows(report:Report) {
   const ids = new Set(report.campaigns.map(c=>c.campaign))
-  return report.evidence.matches.filter(m=>(m.campaign===null && m.reason) || (m.campaign!==null && !ids.has(m.campaign)))
+  // An inquiry with a known campaign that nobody qualified has nothing left to match.
+  return report.evidence.matches.filter(m=>(m.campaign===null && m.reason && m.reason!==notQualified) || (m.campaign!==null && !ids.has(m.campaign)))
 }
 
 function trace(rows:Match[], id:string, selected?:number) {
   const labels = ['Click','Contact','Deal','Receipt','Amount','Status']
   return `<div class="scroll" tabindex="0"><table class="trace"><thead><tr><th>Row</th>${labels.map(label=>`<th>${label}</th>`).join('')}</tr></thead><tbody>${rows.map(m=>{
-    const status = m.campaign===null ? m.reason?'Unresolved':'No credit' : m.net<0?'Matched (refund)':'Matched'
+    const status = m.campaign===null ? m.reason===notQualified?'Not qualified':m.reason?'Unresolved':'No credit' : m.net<0?'Matched (refund)':'Matched'
     return `<tr${selected===m.row?' aria-current="true"':''}><th scope="row"><a href="/app?id=${id}&amp;step=3&amp;row=${m.row}#source">Row ${m.row}</a></th>${[m.click,m.contact,m.deal,m.receipt,amount(m.currency)(m.net),status].map((v,i)=>
       `<td data-label="${labels[i]}">${escape(v||'—')}</td>`).join('')}</tr>`
   }).join('')}</tbody></table></div>`
@@ -85,7 +87,7 @@ export function matchSales({id,report:r}:Decision,row:number) {
     <div class="grid"><div><h3>Source rows</h3>${trace(e.matches,id,focus[0]?.row)}</div>
     ${focus.length ? `<section class="source" id="source" tabindex="-1">${focus.map(m=>`<h3>Row ${m.row} · ${escape(m.receipt||m.deal||m.contact)} · ${money(m.net,m.currency)}</h3>
       <p>${escape(m.reason || (m.campaign?'Campaign '+m.campaign:'No credit on this row.'))}</p>`).join('')}
-      ${focus.some(m=>m.campaign===null && m.reason)?'<p>A matching UTM label alone cannot create a match. Correct the source export or leave the row unresolved.</p>':''}
+      ${focus.some(m=>m.campaign===null && m.reason && m.reason!==notQualified)?'<p>A matching UTM label alone cannot create a match. Correct the source export or leave the row unresolved.</p>':''}
       <a href="/app?id=${id}&amp;revise#evidenceCsv">Edit sales evidence</a></section>`:''}</div>
     ${fold('Unmatched source rows',open.map(m=>`Row ${m.row} · ${m.receipt||m.deal||m.contact} · ${money(m.net,m.currency)} · ${m.reason||'Campaign absent from spend'}`))}
     ${fold('Withheld qualified contacts',(e.withheldQualified??[]).map(x=>`Records ${x.rows.join(', ')} · ${x.reason}`))}

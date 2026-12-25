@@ -7,6 +7,8 @@ import { accountId } from '../account.ts'
 import { mostStored, tooLarge } from '../source-error.ts'
 import { currencyCode, money, withhold } from './values.ts'
 
+/** The only thing said of an inquiry whose campaign is known and that has not met the rule so far. */
+export const notQualified = 'Missing historical qualification date'
 const empty = (): Outcomes => ({ qualified: 0, won: 0, booked: 0, net: 0 })
 type Field = keyof Outcomes
 
@@ -198,6 +200,9 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
     credit(rows, cash.row, 'net', cash.amount, cash.currency)
   }
 
+  // Campaigns that inquiries name and that got nothing from them. That is a count of zero, if the file says at all who qualified.
+  // A row in doubt that names the campaign could still be its first result, so then it stays unknown.
+  const named = new Set<string>(), inDoubt = new Set<string>(), stages = rows.some(row => row.qualified)
   for (const row of scoped) {
     const { source, notes } = row
     if (row.foreign) {
@@ -206,9 +211,11 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
     }
     const entries = credits.get(row)
     if (!entries && row.cohort !== 'outside' && (source.contact || source.deal || source.receipt || source.click)) {
-      const { reason } = attribution([row], normalized.account, campaigns)
+      const { campaign, reason } = attribution([row], normalized.account, campaigns)
       if (reason) notes.add(reason)
+      else if (campaign && stages && source.contact && row.cohort === 'selected') named.add(campaign)
     }
+    if (row.cohort !== 'outside' && [...notes].some(note => note !== notQualified)) for (const pair of row.pairs) inDoubt.add(pair.campaign)
     const reason = [...notes].join('. ') || null
     if (reason) result.findings.push('Evidence CSV record ' + source.row + ' — ' + reason)
     for (const item of entries ?? [{ campaign: null, currency: source.currency.toUpperCase(), ...empty() }]) {
@@ -241,6 +248,7 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
     return { qualified, won, booked: safeTotal(booked), net: safeTotal(net) }
   }
   result.attributed = [...attributed].map(([campaign, matches]) => ({ campaign, totals: totals(matches) }))
+  for (const campaign of named) if (!attributed.has(campaign) && !inDoubt.has(campaign)) result.attributed.push({ campaign, totals: empty() })
   result.unresolved = [...unresolved].map(([currency, matches]) => ({ currency, totals: totals(matches) }))
   return result
 }

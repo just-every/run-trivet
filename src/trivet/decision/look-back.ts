@@ -25,7 +25,7 @@ export async function lookBack(db: D1Database, from: string, to: string) {
         won:[...evidence.unresolved,...evidence.attributed.filter(({campaign}) => data.withoutSpend.includes(campaign))].reduce((sum,{totals}) => sum+totals.won,0),
         received:[...data.values].filter(([,{unresolved}]) => unresolved.net).map(([currency,{unresolved}]) => ({currency:currency || null,micros:Number(unresolved.net)}))},
       withheld:(evidence.exceptions?.length ?? 0)+(evidence.withheldQualified?.length ?? 0),
-      // No sales record names this campaign. That is not a count of zero.
+      // No sales record names this campaign, or only one in doubt. That is not a count of zero.
       campaigns:campaigns.map(c => {
         const outcome = data.attributed.get(c.campaign)
         return {campaign:c.campaign,name:c.name,spendMicros:c.cost,clicks:c.clicks,reportedConversions:c.conversions,

@@ -61,7 +61,7 @@ export function coverage(currency: string, history: History, evidence: Evidence)
   return { attributed, values, withoutSpend, completeBooked, completeCash, matchedQualified, unresolvedQualified }
 }
 
-/** Campaigns that no sales record names. The report's zeros for them are defaults for its totals, not observations. */
+/** Campaigns that no sales record names, or only one in doubt. The report's zeros for them are defaults for its totals, not observations. */
 export function unlinked({ campaigns, evidence }: Pick<Report, 'campaigns' | 'evidence'>): string[] {
   const linked = new Set(evidence.attributed.map(({ campaign }) => campaign))
   return campaigns.map(({ campaign }) => campaign).filter(campaign => !linked.has(campaign))
