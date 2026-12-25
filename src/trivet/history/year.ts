@@ -270,5 +270,5 @@ export function yearOf(args: Record<string,unknown>) {
   if (!months.length) throw new PlainError('No closed month in these files has campaign rows.')
   const imported: Omit<Imported,'id'> = {source,...(notes ? {notes} : {}),
     undated:{rows:evidence.undated.rows.length,received:evidence.undated.received}}
-  return {account,currency,months,left,undated:evidence.undated,look:look(months,account),imported}
+  return {account,currency,asOf:text('asOf',120)!,months,left,undated:evidence.undated,look:look(months,account),imported}
 }

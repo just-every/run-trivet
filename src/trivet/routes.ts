@@ -4,7 +4,7 @@ import type { Bindings } from '../auth.server'
 import type { Submission } from './model.ts'
 import { exportComparison } from './decision.ts'
 import { load, recent, reconcile } from './store.ts'
-import { keepOrigin, revise, versions } from './revisions.ts'
+import { keepOrigin, revise, saveRevision, versions } from './revisions.ts'
 import { readForm } from './form.ts'
 import { deletedNotice, deletedRows } from './people.ts'
 import { loadDraft, draftChains } from './budget/drafts.ts'
@@ -69,18 +69,20 @@ export async function workspace(request: Request, env: Bindings, actor: {id:stri
         const message = failure instanceof Error ? failure.message : 'Check your changes.'
         return html(page(name,await recent(env.DB),source,false,{message},params,await versions(env.DB,source.input)),422)
       }
-      const {id} = await save(env.DB,next.input,next.report,{kind:'person',person:actor})
+      const {id} = await saveRevision(env.DB,next.input,next.report,actor)
       return new Response(null,{status:303,headers:{...headers,location:'/app?id='+id}})
     }
     let input: Submission | undefined
     let form
     let report
+    let sameMonth = false
     try {
       form = await readForm(request)
       input = await form.validate()
       const back = await deletedRows(env.DB,input.evidenceCsv)
       if (back.length) throw new SourceError('evidenceCsv',deletedNotice(back)+'. Nothing was saved, because it would bring them back. Take these rows out and send the file again.')
       const previous = params.has('revise') ? await load(env.DB,params.get('id') ?? '') : null
+      sameMonth = previous?.input.account === input.account && previous.input.month === input.month
       report = keepOrigin(reconcile(input),previous?.decision.report)
     } catch (failure) {
       const error = failure instanceof Error ? failure.message : 'Check the source exports.'
@@ -89,7 +91,7 @@ export async function workspace(request: Request, env: Bindings, actor: {id:stri
       const source = failure instanceof SourceError ? failure.source : undefined
       return html(page(name,await recent(env.DB),record,!!record,{message:error,values:form?.data,source}),422)
     }
-    const {id} = await save(env.DB,input,report,{kind:'person',person:actor})
+    const {id} = sameMonth ? await saveRevision(env.DB,input,report,actor) : await save(env.DB,input,report,{kind:'person',person:actor})
     return new Response(null,{status:303,headers:{...headers,location:'/app?id='+id}})
   }
   if (request.method !== 'GET' && !closed) return new Response(null,{status:405,headers})

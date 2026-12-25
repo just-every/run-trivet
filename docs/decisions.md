@@ -20,4 +20,4 @@ An agent that records the first decision on an imported month names the imported
 
 On the review date, reopen the saved comparison. Check late qualifications, receipts and refunds. [Revise the sources](revisions.md) when new evidence arrives.
 
-Ask your paired manager which calls are due through a specific date, which comparisons lack a review and what changed between two saved IDs. Keep the IDs when revising sources. A web save leaves previous calls independent. A saved Pause choice does not pause broker delivery.
+Ask your paired manager which calls are due through a specific date, which comparisons lack a review and what changed between two saved IDs. Keep the IDs when revising sources. What a person saves in the browser from a saved comparison replaces the version that counted before it. That one can still be opened. A saved Pause choice does not pause broker delivery.

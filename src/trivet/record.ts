@@ -5,6 +5,7 @@ import { retire } from '../modules/agent-door/retired-refs.ts'
 import type { Report, Submission } from './model.ts'
 
 const hex = (bytes: Uint8Array) => Array.from(bytes, n => n.toString(16).padStart(2,'0')).join('')
+export const newId = () => hex(crypto.getRandomValues(new Uint8Array(32)))
 
 export async function agentDecisionId(person: string, agent: string, key: string) {
   const intent = JSON.stringify(['trivet.decision.record',person,agent,key])
@@ -20,7 +21,7 @@ export class RevisionConflict extends Error {}
 export class RecordPaused extends Error {}
 
 export async function save(db: D1Database, input: Submission, report: Report,
-  actor: Extract<EventActor, {kind: 'person' | 'agent'}>, id = hex(crypto.getRandomValues(new Uint8Array(32))), ctx?: ToolContext) {
+  actor: Extract<EventActor, {kind: 'person' | 'agent'}>, id = newId(), ctx?: ToolContext) {
   const recorded = new Date().toISOString()
   const actorId = actor.kind === 'person' ? actor.person.id : actor.for.id
   const sources = JSON.stringify(input)
@@ -37,15 +38,16 @@ export async function save(db: D1Database, input: Submission, report: Report,
           (local_paused=1 OR json_extract(envelope,'$.paused')=1)))
       AND (? IS NULL OR (
         EXISTS(SELECT 1 FROM trivet_decisions p WHERE p.id=? AND p.account=? AND p.month=?
-          AND NOT EXISTS(SELECT 1 FROM json_each(p.snapshot,'$.campaigns') old
+          AND (?=1 OR NOT EXISTS(SELECT 1 FROM json_each(p.snapshot,'$.campaigns') old
             WHERE json_extract(old.value,'$.campaign') NOT IN
-              (SELECT value FROM json_each(?))))
+              (SELECT value FROM json_each(?)))))
         AND NOT EXISTS(SELECT 1 FROM trivet_decisions
           WHERE json_extract(snapshot,'$.revision.id')=id AND json_extract(snapshot,'$.revision.supersedes')=?)
       ))
       AND NOT EXISTS(SELECT 1 FROM trivet_decisions WHERE id=?)`
   const values = [id,recorded,label(actor),input.account,input.month,snapshot,sources,actorId,Number(actor.kind === 'agent'),
-        parent,parent,input.account,input.month,parent ? JSON.stringify(report.campaigns.map(c=>c.campaign)) : null,parent,id]
+        // A person sees which version they bring back, also one that lacks a campaign.
+        parent,parent,input.account,input.month,Number(actor.kind === 'person'),parent ? JSON.stringify(report.campaigns.map(c=>c.campaign)) : null,parent,id]
   if (actor.kind === 'agent' && !ctx) throw new RecordPaused()
   const effect = ctx ? prepareBearerWrite(ctx, sql + ` AND EXISTS(
     SELECT 1 FROM oa_operators WHERE id=? AND status='active' AND role IN ('owner','admin'))

@@ -5,9 +5,13 @@ import { coverage } from './coverage.ts'
 
 const uri = (id:string) => 'trivet://decision/'+id
 
-/** A comparison that no later one names as the one it replaces. */
+/** A comparison that no later one names as the one it replaces. Up to 0.1.40 the page did not name it when a person saved an
+ * imported month again. The mark of the import without a name shows such a copy, and it replaces what was there before. */
 export const unreplaced = `id NOT IN (SELECT json_extract(snapshot,'$.revision.supersedes') FROM trivet_decisions
-      WHERE json_extract(snapshot,'$.revision.id')=id AND json_extract(snapshot,'$.revision.supersedes') IS NOT NULL)`
+      WHERE json_extract(snapshot,'$.revision.id')=id AND json_extract(snapshot,'$.revision.supersedes') IS NOT NULL
+    UNION ALL SELECT before.id FROM trivet_decisions before JOIN (SELECT account,month,max(rowid) AS position FROM trivet_decisions
+      WHERE json_extract(snapshot,'$.imported.id') IS NOT NULL AND json_extract(snapshot,'$.revision.id') IS NOT id GROUP BY account,month) copy
+      ON copy.account=before.account AND copy.month=before.month AND copy.position>before.rowid)`
 
 // Filter across the archive before paging. A successor on a different page
 // still retires its parent. A restored copy cannot retire the parent again.

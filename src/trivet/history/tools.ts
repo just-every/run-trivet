@@ -48,7 +48,7 @@ const hex = async (value: unknown) => Array.from(new Uint8Array(await crypto.sub
 type Status = 'new'|'saved'|'already_saved'|'differs'|'updated'
 type Saved = {id: string; month: string; imported: string|null; untouched: number; size: number}
 type Was = {spendMicros: number; qualified: number; won: number; received: Month['line']['received']; campaignsMissing?: string[]}
-type Held = {status: Status; saved?: {id: string; imported: string|null}; canUpdate?: boolean; /** What somebody did with it here. */ decided?: 'decided on it'|'revised it by hand'; /** Only its time to become a qualified lead has ended. */ finished?: true; was?: Was; supersedes?: string; figures?: string[]}
+type Held = {status: Status; saved?: {id: string; imported: string|null}; canUpdate?: boolean; /** What somebody did with it here. */ decided?: 'decided on it'|'revised it by hand'; /** The day of the saved sales, if these files are older. */ savedAsOf?: string; /** Only its time to become a qualified lead has ended. */ finished?: true; was?: Was; supersedes?: string; figures?: string[]}
 type Kept = {snapshot: string; sources: string}
 const shown = ({snapshot,sources}: Kept) => reportFigures(JSON.parse(snapshot) as Report,(JSON.parse(sources) as Submission).evidenceCsv)
 
@@ -86,13 +86,15 @@ async function held(db: D1Database, year: Year) {
   const found = new Map(year.months.map(row => {
     const rows = results.filter(saved => saved.month === row.month), last = rows[0]
     // Figures that went back to an earlier import are a change again.
-    const match = last?.untouched ? matches.has(last.id) ? last : undefined : rows.find(saved => matches.has(saved.id))
+    // A month somebody worked on is measured by what they did and by the import they did it on. Earlier imports were replaced before.
+    const by = rows.findIndex((saved,i) => saved.imported && !rows.slice(i+1).some(older => older.imported === saved.imported))
+    const match = last?.untouched ? matches.has(last.id) ? last : undefined : rows.slice(0,by < 0 ? undefined : by+1).some(saved => matches.has(saved.id)) ? last : undefined
     return [row.month,{status:match ? 'already_saved' : last ? 'differs' : 'new',saved:match ?? last} as Held]
   }))
   await pages(results.filter(saved => found.get(saved.month)!.status === 'differs' && found.get(saved.month)!.saved!.id === saved.id),'snapshot,sources',(saved,kept) => {
     const report = JSON.parse(kept.snapshot) as Report, {spendMicros,qualified,won,received} = lineOf(report), now = new Set(year.months.find(row => row.month === saved.month)!.campaigns)
-    const campaignsMissing = report.campaigns.map(c => c.campaign).filter(id => !now.has(id))
-    Object.assign(found.get(saved.month)!,{canUpdate:Boolean(saved.untouched) && !campaignsMissing.length,...(saved.untouched ? {} : {decided:report.review ? 'decided on it' : 'revised it by hand'}),...(finished.has(saved.id) ? {finished:true} : {}),figures:shown(kept),
+    const campaignsMissing = report.campaigns.map(c => c.campaign).filter(id => !now.has(id)), {asOf} = report.period, older = year.asOf < asOf
+    Object.assign(found.get(saved.month)!,{canUpdate:Boolean(saved.untouched) && !campaignsMissing.length && !older,...(older ? {savedAsOf:asOf} : {}),...(saved.untouched ? {} : {decided:report.review ? 'decided on it' : 'revised it by hand'}),...(finished.has(saved.id) ? {finished:true} : {}),figures:shown(kept),
       was:{spendMicros,qualified,won,received,...(campaignsMissing.length ? {campaignsMissing} : {})}})
   })
   return found
@@ -120,7 +122,7 @@ function answer(year: Year, held: Map<string,Held>) {
     const {status,saved,figures:_page,...more} = held.get(row.month)!
     return {...row.line,...named(row.line.withheld),status,...(saved ? {id:saved.id,importId:saved.imported} : {}),...more}
   })
-  const decided = months.flatMap(row => row.decided ? [row.month] : [])
+  const decided = months.flatMap(row => row.decided ? [row.month] : []), newer = months.flatMap(row => row.savedAsOf ? [row.month] : [])
   const total = (key: 'spendMicros'|'accountMicros'|'differenceMicros'|'qualified'|'won') => months.reduce((sum,row) => sum+row[key],0)
   return {
     account:year.account,currency:year.currency,months,
@@ -130,7 +132,8 @@ function answer(year: Year, held: Map<string,Held>) {
     ...(months.some(row => row.reportedConversions) ? {reportedConversionsNote:credited} : {}),
     leftOut:{months:year.left,noInquiryDate:{...first(year.undated.rows,5000),received:year.undated.received}},
     ...(year.look.length ? {rowsToCheck:year.look.map(({rows,says}) => ({says,...first(rows,1000)}))} : {}),
-    ...(decided.length ? {decidedMonths:{months:decided,next:decidedNext}} : {}),providerWrites:0,
+    ...(decided.length ? {decidedMonths:{months:decided,next:decidedNext}} : {}),
+    ...(newer.length ? {newerMonths:{months:newer,next:'Trivet holds these months with the sales of a later day, see savedAsOf, so older files do not replace them. Check asOf, or make the sales file again.'}} : {}),providerWrites:0,
   }
 }
 

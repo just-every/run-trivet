@@ -1,5 +1,7 @@
 import type { Report, Submission } from './model.ts'
 import { applyReview } from './decision/review.ts'
+import { unreplaced } from './decision/revisit.ts'
+import { newId, RevisionConflict, save } from './record.ts'
 import { load, reconcile } from './store.ts'
 import { fieldsFrom } from './form.ts'
 import { eraseEvidence } from './evidence.ts'
@@ -12,6 +14,19 @@ export async function versions(db:D1Database, {account,month}:Submission) {
     FROM trivet_decisions WHERE account=? AND month=? ORDER BY recorded, rowid`)
     .bind(account,month).all<Version>()
   return results
+}
+
+/** What a person saves from a saved version takes the place of the one that counts now. A month with two versions that count would
+ * have its spend twice. */
+export async function saveRevision(db:D1Database, input:Submission, report:Report, person:{id:string;name:string}) {
+  for (let tries = 3; ; tries--) {
+    const now = await db.prepare(`SELECT id FROM trivet_decisions WHERE account=? AND month=? AND ${unreplaced} ORDER BY recorded DESC,rowid DESC LIMIT 1`)
+      .bind(input.account,input.month).first<{id:string}>()
+    const id = newId()
+    try { return await save(db,input,now ? {...report,revision:{id,supersedes:now.id}} : report,{kind:'person',person},id) }
+    // A second click on the button saves at the same moment. It comes after the first one.
+    catch (error) { if (!(error instanceof RevisionConflict) || !tries) throw error }
+  }
 }
 
 /** New sales do not change where the spend came from. While its figures are the old tool's, the month stays marked as imported. */
