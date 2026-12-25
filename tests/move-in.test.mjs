@@ -350,6 +350,8 @@ test('a Meta Ads Manager export goes in as downloaded, and a row that fits no mo
   assert.equal(good.rowsToCheck,undefined)
   assert.deepEqual(looked.rowsToCheck?.map(({rows,says}) => [rows,says.split(' ').slice(0,5).join(' ')]),[[[3],'These rows name another ad'],[[4],'A qualified or won date'],[[5],'The campaign ID has no']],JSON.stringify(looked))
   assert.match((await preview({historyCsv:args.historyCsv.replaceAll(id,'120210000000000000').replaceAll(other,'120210000000000000')})).message,/^History row 3 has a campaign ID that a spreadsheet has shortened/)
+  // A true number can end in zeros as well, also of a campaign that was renamed.
+  assert.equal((await preview({historyCsv:args.historyCsv.replace(id,'120210337745120000').replace('"Tables, made to order",active,'+id,'Tables,active,120210337745120000')})).months?.length,2)
   const saved = await worker.call('decisions:write','history.import',{...args,idempotency_key:'meta'})
   assert.equal(saved.saved,2)
   const again = await worker.call('decisions:read','decision.list',{from:'2032-02',to:'2032-02'})

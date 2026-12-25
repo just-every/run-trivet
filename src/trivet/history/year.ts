@@ -79,14 +79,14 @@ function historyMonths(csv: string, running: string) {
   const {names} = columnNames(headers), {dated,reported,read} = rowMonth(names,running)
   if (!dated) throw refuse('historyCsv','Supply a Month or Day column, or Reporting starts and Reporting ends, so that each row can be put in its month.')
   const months = new Map<string,number[]>(), unread: number[] = [], campaign = names.indexOf('campaign id'), title = names.findIndex(name => name === 'campaign' || name === 'campaign name')
-  const called = new Map<string,string>()
+  const period = names.flatMap((name,i) => ['day','date','month','reporting starts','reporting ends'].includes(name) ? [i] : []), met = new Set<string>()
   for (let i = start+1; i < file.length; i++) {
     const cells = file.row(i), month = read(cells), id = unknown(cells[campaign]?.trim() ?? '')
     if (shortened(id)) {
-      // A spreadsheet that opened the file made these numbers, and two campaigns can now share one.
-      const name = cells[title]?.trim() ?? '', other = called.get(id) ?? name
-      if (/e/i.test(id) || other !== name) throw refuse('historyCsv',`History row ${i+1} has a campaign ID that a spreadsheet has shortened, so campaigns can no longer be told apart. Download the report again and send the file unopened.`)
-      called.set(id,name)
+      // A spreadsheet that opened the file made these numbers, and two campaigns can now share one. A true number can end in zeros too, and then it stands once for a day or month.
+      const once = JSON.stringify([id,...period.map(index => cells[index]?.trim())])
+      if (/e/i.test(id) || met.has(once)) throw refuse('historyCsv',`History row ${i+1} has a campaign ID that a spreadsheet has shortened, so campaigns can no longer be told apart. Download the report again and send the file unopened.`)
+      met.add(once)
     }
     if (month) put(months,month,i)
     // The totals of the whole file belong to no month. The account report is the control. A row with a campaign ID is never one.
