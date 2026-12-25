@@ -198,10 +198,10 @@ export function lineOf(report: Report, sales?: number[]) {
     month:period.month,campaigns:campaigns.length,spendMicros:history.spend,accountMicros:period.controlMicros,differenceMicros:history.variance,
     ...(history.incompleteSpend ? {incompleteSpend:true} : {}),
     reportedConversions:sum(history.campaigns.map(campaign => campaign.conversions)),
-    qualified:data.matchedQualified+data.unresolvedQualified,qualifiedWithCampaign:data.matchedQualified,
+    qualified:data.matchedQualified+data.unresolvedQualified+data.noAdQualified,qualifiedWithCampaign:data.matchedQualified,
     won:[...evidence.attributed,...evidence.unresolved].reduce((total,{totals}) => total+totals.won,0),
-    received:[...data.values].map(([currency,{matched,unresolved}]) =>
-      ({currency,micros:Number(matched.net+unresolved.net),withCampaignMicros:Number(matched.net)})),
+    received:[...data.values].map(([currency,{matched,unresolved,noAd}]) =>
+      ({currency,micros:Number(matched.net+unresolved.net+noAd.net),withCampaignMicros:Number(matched.net)})),
     withheld:[...(evidence.exceptions ?? []).map(({kind,reason,rows}) => ({kind,reason,rows:rows.map(row)})),
       ...(evidence.withheldQualified ?? []).map(({reason,rows}) => ({kind:'qualified',reason,rows:rows.map(row)}))],
   }

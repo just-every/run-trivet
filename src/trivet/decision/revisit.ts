@@ -70,13 +70,13 @@ async function snapshot(db:D1Database,id:string) {
     spendMicros:c.cost,qualified:data.attributed.has(c.campaign) ? c.qualified : null,
     matchedNetMicros:data.attributed.get(c.campaign)?.currency===period.currency ? c.net : null,
   }))
-  const unresolved = evidence.unresolved.map(({currency,totals})=>({
+  const [unresolved,cameWithoutAd] = [data.unresolved,data.noAd].map(rows=>rows.map(({currency,totals})=>({
     currency,qualified:totals.qualified,netMicros:totals.net,
-  }))
+  })))
   const {completeOn,immature} = cohortDates(period)
   return {
     id,uri:uri(id),recorded:row.recorded,...(imported ? {imported} : {}),supersedes:revision?.id===id ? revision.supersedes : null,
-    supersededBy:row.supersededBy,period,revisit:review ? report.revisit : null,campaigns,unresolved,
+    supersededBy:row.supersededBy,period,revisit:review ? report.revisit : null,campaigns,unresolved,cameWithoutAd,
     varianceMicros:history.variance,incompleteSpend:!!history.incompleteSpend,
     withheldQualified:evidence.withheldQualified?.length ?? 0,completeCash:data.completeCash,
     exceptions:evidence.exceptions?.length ?? 0,findings:evidence.findings.length,
@@ -97,7 +97,7 @@ function changes(before:Summary,after:Summary) {
   const incompatible = scope.filter(field=>before.period[field]!==after.period[field])
   if (incompatible.length) return {incompatible,campaigns:null,unresolved:null}
   const spend = !before.incompleteSpend && !after.incompleteSpend
-  const observed = [before,after].every(s=>s.unresolved.length || s.campaigns.some(c=>c.qualified!==null))
+  const observed = [before,after].every(s=>s.unresolved.length || s.cameWithoutAd.length || s.campaigns.some(c=>c.qualified!==null))
   const mature = !before.immature && !after.immature
   const leads = mature && observed && !before.withheldQualified && !after.withheldQualified
   const cash = mature && observed && before.completeCash && after.completeCash

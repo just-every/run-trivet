@@ -73,6 +73,7 @@ export function sourceReader(head: string[]): { finding?: string; read(cells: st
         const values = new Set(positions.map(position => cells[position].trim()).filter(Boolean).map(value => {
           if (field === 'account' || field === 'mappedAccount') return accountId(value)
           if (field === 'currency') return value.toUpperCase()
+          if (field === 'campaign' && /^none$/i.test(value)) return 'none'
           return value
         }))
         if (values.size > 1) return `Record ${record} has conflicting columns for ${columns[field][0]}.`
@@ -84,6 +85,9 @@ export function sourceReader(head: string[]): { finding?: string; read(cells: st
     return row
   } }
 }
+
+/** Whether a sales file has a column for money received. Without it nobody can say what a customer still owes. */
+export const hasPayments = (head: string[]) => head.some(cell => cell.trim() === columns.amount[0])
 
 /** The stages a sales file has a column for. Without the column, nobody has counted who reached the stage. */
 export function stagesOf(csv: string) {

@@ -3,7 +3,7 @@ import { day } from './source.ts'
 import type { Source } from './source.ts'
 
 type Pair = { account: string; campaign: string }
-type Basis = { campaign: string | null; reason: string; outside?: true }
+type Basis = { campaign: string | null; reason: string; outside?: true; /** The one campaign these rows name, although it has no row in this month. */ names?: string }
 
 export interface ScopedRow {
   source: Source
@@ -134,6 +134,8 @@ export function scoping(rows: Source[], period: Pick<Period,'account'|'month'|'a
 
 /** Said of customers whose Campaign ID is "none": somebody asked, and no ad brought them. A blank one means that nobody knows. */
 export const noAdBrought = 'No ad brought this customer'
+/** Said when another row or the click speaks for an ad all the same. */
+export const disputed = ['Conflicting candidate campaigns', 'Missing click mapping']
 
 export function attribution(rows: ScopedRow[], account: string, campaigns: ReadonlySet<string>): Basis {
   const pairs = uniquePairs(rows.flatMap(row => row.pairs))
@@ -151,7 +153,7 @@ export function attribution(rows: ScopedRow[], account: string, campaigns: Reado
   }
   if (pair.campaign === 'none') return { campaign: null, reason: noAdBrought }
   if (!campaigns.has(pair.campaign)) {
-    return { campaign: null, reason: 'Campaign ID absent from account history' }
+    return { campaign: null, reason: 'Campaign ID absent from account history', names: pair.campaign }
   }
   if (!rows.some(row => row.cohort === 'selected' && row.pairs.some(candidate => pairKey(candidate) === pairKey(pair)))) {
     return { campaign: null, reason: 'Interaction cohort cannot be established' }

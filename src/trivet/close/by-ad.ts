@@ -1,25 +1,29 @@
 import { byAd, type Account, type Ad } from '../decision/by-ad.ts'
 import type { lookBack } from '../decision/look-back.ts'
-import { campaignLabel, escape, monthLabel, rounded } from './format.ts'
+import { amount, campaignLabel, escape, monthLabel, rounded } from './format.ts'
 
 const labels = ['Spend', 'Qualified', 'Won', 'Received', 'Still owed', 'Return']
 const inMonths = (count: number) => `${count} ${count === 1 ? 'month' : 'months'}`
 const times = (value: number) => value.toFixed(2) + '×'
+
+/** Money in another currency stands beside the sum, because nobody can add the two up. */
+const beside = (other: Ad['otherReceived']) => (other ?? []).map(({ currency, micros }) => ` <small>and ${amount(currency ?? '')(micros)}</small>`).join('')
 
 function row(ad: Ad, label: string, money: (micros: number) => string) {
   const known = (value: number | null, show: (value: number) => string = String) => value === null ? '—' : show(value)
   const later = ad.owedMicros && ad.returnOncePaid !== null ? ` <small>${times(ad.returnOncePaid)} once paid</small>` : ''
   const could = ad.returnAtMost !== null && ad.returnAtMost > (ad.returnOnSpend ?? 0) ? ` <small>up to ${times(ad.returnAtMost)}</small>` : ''
   const cells = [money(ad.spendMicros) + (ad.spendIncomplete ? ' <small>costs missing</small>' : ''), known(ad.qualified), known(ad.won),
-    known(ad.receivedMicros, money), known(ad.owedMicros, money), known(ad.returnOnSpend, times) + later + could]
+    known(ad.receivedMicros, money) + beside(ad.otherReceived), known(ad.owedMicros, money), known(ad.returnOnSpend, times) + later + could]
   return `<tr><th scope="row">${escape(label)}${ad.formerNames ? ` <small>earlier ${escape(ad.formerNames.join(', '))}</small>` : ''} <small>${inMonths(ad.months.length)}. ${escape(ad.says)}</small></th>${cells.map((cell, i) =>
     `<td data-label="${labels[i]}">${cell}</td>`).join('')}</tr>`
 }
 
 function table({ account, currency, from, to, months, nameNoAd, noAdBrought, ads, says }: Account, several: boolean) {
-  const money = rounded(currency), label = campaignLabel(ads), open = nameNoAd.qualified || nameNoAd.won || nameNoAd.receivedMicros || nameNoAd.inDoubt
-  const rest = (name: string, note: string, row: typeof noAdBrought) => row && (row.qualified || row.won || row.receivedMicros) ? `<tr><th scope="row">${name} <small>${note}</small></th>${
-    ['—', String(row.qualified), String(row.won), money(row.receivedMicros), money(row.owedMicros), '—'].map((cell, i) => `<td data-label="${labels[i]}">${cell}</td>`).join('')}</tr>` : ''
+  const money = rounded(currency), label = campaignLabel(ads), some = (row: typeof noAdBrought) => row && (row.qualified || row.won || row.receivedMicros || row.otherReceived)
+  const open = some(nameNoAd) || nameNoAd.inDoubt || ads.some(ad => ad.otherReceived)
+  const rest = (name: string, note: string, row: typeof noAdBrought) => row && some(row) ? `<tr><th scope="row">${name} <small>${note}</small></th>${
+    ['—', String(row.qualified), String(row.won), money(row.receivedMicros) + beside(row.otherReceived), row.owedMicros === null ? '—' : money(row.owedMicros), '—'].map((cell, i) => `<td data-label="${labels[i]}">${cell}</td>`).join('')}</tr>` : ''
   return `${several ? `<h2>Account ${escape(account)} · ${escape(currency)}</h2>` : ''}
     <p>${monthLabel(from)} to ${monthLabel(to)}, ${months} saved ${months === 1 ? 'month' : 'months'}.</p>
     <p${open ? ' class="warning"' : ''}><strong>${escape(says)}</strong></p>

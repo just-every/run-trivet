@@ -1,7 +1,7 @@
 import type { Evidence, History, Match, Outcomes, Period } from '../model.ts'
-import { attribution, noAdBrought, scope } from './scope.ts'
+import { attribution, disputed, noAdBrought, scope } from './scope.ts'
 import type { ScopedRow } from './scope.ts'
-import { day, micros, readSource } from './source.ts'
+import { day, hasPayments, micros, readSource } from './source.ts'
 import type { Source } from './source.ts'
 import { accountId } from '../account.ts'
 import { mostStored, tooLarge } from '../source-error.ts'
@@ -10,10 +10,18 @@ import { currencyCode, money, withhold } from './values.ts'
 const notQualified = 'Missing historical qualification date', notWon = 'Missing historical won date'
 /** On an inquiry of somebody who became a qualified lead through one in another month. One person is one lead. */
 export const countedElsewhere = 'This customer also wrote in another month and counts there as a qualified lead'
+const otherCurrency = 'Native currency differs from report currency'
 const settled = new Set([notQualified,notWon,countedElsewhere,noAdBrought])
+/** Known to have come without an ad, and nothing else speaks for one. */
+export const withoutAd = ({ campaign, reason }: Pick<Match, 'campaign' | 'reason'>) => {
+  const notes = campaign === null && reason ? reason.split('. ') : []
+  return notes.includes(noAdBrought) && !notes.some(note => disputed.includes(note))
+}
 /** All that is said of a row that leaves nothing to repair: its campaign is known, or known to be none, and it has perhaps not met the rule or brought an order so far, also when the sheet gives it a job number. */
-export const nothingOpen = (reason: string|null) => reason !== null && reason.split('. ').every(note => settled.has(note))
-export const withoutAd = ({ campaign, reason }: Pick<Match, 'campaign' | 'reason'>) => campaign === null && !!reason?.split('. ').includes(noAdBrought)
+export const nothingOpen = (reason: string|null) => {
+  const known = withoutAd({ campaign: null, reason })
+  return reason !== null && reason.split('. ').every(note => settled.has(note) || known && (note === otherCurrency || note.startsWith('Repeated ')))
+}
 const empty = (): Outcomes => ({ qualified: 0, won: 0, booked: 0, net: 0 })
 type Field = keyof Outcomes
 
@@ -88,7 +96,8 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
   const { rows, finding } = readSource(grid)
   const exceptions: NonNullable<Evidence['exceptions']> = []
   const withheldQualified: NonNullable<Evidence['withheldQualified']> = []
-  const result: Evidence = { exceptions, withheldQualified, matches: [], attributed: [], unresolved: [], findings: finding ? [finding] : [] }
+  const result: Evidence = { exceptions, withheldQualified, matches: [], attributed: [], unresolved: [], findings: finding ? [finding] : [],
+    ...(rows.length && !hasPayments(grid[0]) ? { noPayments: true as const } : {}) }
   const currency = period.currency.toUpperCase()
   const asOf = day(period.asOf)
   if (!period.account || !Number.isFinite(day(period.month + '-01')) || !Number.isFinite(asOf) ||
@@ -123,7 +132,7 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
     if (!row.source.deal && says(row, 'booked'))
       withhold(exceptions,[row],'booked','Withheld or missing deal ID')
   }
-  type Credit = Outcomes & { campaign: string | null; currency: string }
+  type Credit = Outcomes & { campaign: string | null; currency: string; names?: string }
   const credits = new Map<ScopedRow, Credit[]>()
   const attributed = new Map<string, Match[]>()
   const unresolved = new Map<string, Match[]>()
@@ -138,11 +147,12 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
     if (basis.reason) for (const row of rows) row.notes.add(basis.reason)
     const unknown = owner.cohort === 'unknown'
     if (unknown) owner.notes.add('Outcome has an unconfirmed interaction cohort')
-    if (native !== currency) owner.notes.add('Native currency differs from report currency')
+    if (native !== currency) owner.notes.add(otherCurrency)
     const campaign = issue || unknown || native !== currency ? null : basis.campaign
+    const names = campaign || issue || unknown ? undefined : basis.names ?? basis.campaign ?? undefined
     const matches = credits.get(owner) ?? []
-    const match = matches.find(item => item.campaign === campaign && item.currency === native) ??
-      { campaign, currency: native, ...empty() }
+    const match = matches.find(item => item.campaign === campaign && item.currency === native && item.names === names) ??
+      { campaign, currency: native, ...(names ? { names } : {}), ...empty() }
     match[field] = value
     if (!matches.includes(match)) matches.push(match)
     credits.set(owner, matches)
@@ -242,11 +252,11 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
     if (row.cohort !== 'outside' && [...notes].some(note => !nothingOpen(note))) for (const pair of row.pairs) inDoubt.add(pair.campaign)
     const reason = [...notes].join('. ') || null
     if (reason) result.findings.push('Evidence CSV record ' + source.row + ' — ' + reason)
-    for (const item of entries ?? [{ campaign: null, currency: source.currency.toUpperCase(), ...empty() }]) {
+    for (const item of entries ?? [{ campaign: null, currency: source.currency.toUpperCase(), ...empty() } as Credit]) {
       const match: Match = {
         contact: source.contact, deal: source.deal, receipt: source.receipt, click: source.click,
         row: source.row, reason, campaign: item.campaign, qualified: !!item.qualified, won: !!item.won,
-        booked: item.booked, net: item.net, currency: item.currency,
+        booked: item.booked, net: item.net, currency: item.currency, ...(item.names ? { names: item.names } : {}),
       }
       result.matches.push(match)
       if (!entries) continue

@@ -64,6 +64,8 @@ export interface Match {
   net: number
   currency: string
   row: number
+  /** The campaign the row names although this month cannot credit it: it has no spend here, or the money is in another currency. */
+  names?: string
 }
 
 export interface Outcomes {
@@ -87,6 +89,8 @@ export interface Evidence {
   attributed: { campaign: string; totals: Outcomes }[]
   unresolved: { currency: string; totals: Outcomes }[]
   findings: string[]
+  /** The sales file has no column for money received. */
+  noPayments?: true
 }
 
 export interface Comparison extends Spend, Outcomes {

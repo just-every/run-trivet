@@ -51,7 +51,7 @@ export function decisionReasons(
     ? `Immature cohort until ${dates.completeOn}. Later qualifications, receipts or refunds may change the comparison.`
     : `The cohort reached the end of its window on ${dates.completeOn}. Late receipts and refunds may still change the observed return.`)
   if (history.variance !== 0) reasons.push('Reconcile the provider spend variance before relying on campaign cost or return.')
-  if (unresolvedQualified > 0 || evidence.unresolved.length > 0) {
+  if (unresolvedQualified > 0 || data.unresolved.length > 0) {
     reasons.push('Resolving campaign links for known leads and amounts may change campaign costs per lead and matched returns.')
   }
   for (const campaign of data.withoutSpend) reasons.push(`Campaign ${idText(campaign)} has outcomes but no comparable spend row.`)

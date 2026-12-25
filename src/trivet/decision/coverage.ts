@@ -1,12 +1,19 @@
+import { withoutAd } from '../evidence/reconcile.ts'
 import type { Evidence, History, Outcomes, Report } from '../model.ts'
 
-interface Value {
-  booked: bigint
-  net: bigint
-}
+type Money = Pick<Outcomes, 'booked' | 'net'>
+type Bucket = 'matched' | 'unresolved' | 'noAd'
+const emptyValue = (): Record<Bucket, { booked: bigint; net: bigint }> =>
+  ({ matched: { booked: 0n, net: 0n }, unresolved: { booked: 0n, net: 0n }, noAd: { booked: 0n, net: 0n } })
 
-function emptyValue(): { matched: Value; unresolved: Value } {
-  return { matched: { booked: 0n, net: 0n }, unresolved: { booked: 0n, net: 0n } }
+/** What the customers brought who are known to have come without an ad, by currency. */
+function broughtByNoAd({ matches }: Evidence) {
+  const found = new Map<string, Outcomes>()
+  for (const match of matches) if (withoutAd(match) && (match.qualified || match.won || match.booked || match.net)) {
+    const { qualified, won, booked, net } = found.get(match.currency) ?? { qualified: 0, won: 0, booked: 0, net: 0 }
+    found.set(match.currency, { qualified: qualified + Number(match.qualified), won: won + Number(match.won), booked: booked + match.booked, net: net + match.net })
+  }
+  return found
 }
 
 export function coverage(currency: string, history: History, evidence: Evidence) {
@@ -25,8 +32,9 @@ export function coverage(currency: string, history: History, evidence: Evidence)
   let completeValueCoverage = true
   let matchedQualified = 0
   let unresolvedQualified = 0
+  let noAdQualified = 0
 
-  function addValue(code: string, totals: Outcomes, bucket: 'matched' | 'unresolved') {
+  function addValue(code: string, totals: Money, bucket: Bucket) {
     const value = values.get(code) ?? emptyValue()
     value[bucket].booked += BigInt(totals.booked)
     value[bucket].net += BigInt(totals.net)
@@ -51,14 +59,26 @@ export function coverage(currency: string, history: History, evidence: Evidence)
       if (code !== null) addValue(code, totals, 'unresolved')
     }
   }
-  for (const unresolved of evidence.unresolved) {
-    unresolvedQualified += unresolved.totals.qualified
-    addValue(unresolved.currency, unresolved.totals, 'unresolved')
+  // The saved totals of rows without a campaign hold both: those nobody knows and those that no ad brought.
+  const known = broughtByNoAd(evidence), noAd = [...known].map(([currency, totals]) => ({ currency, totals }))
+  const unresolved = evidence.unresolved.flatMap(({ currency, totals }) => {
+    const less = known.get(currency)
+    if (!less) return { currency, totals }
+    const left = { qualified: totals.qualified - less.qualified, won: totals.won - less.won, booked: totals.booked - less.booked, net: totals.net - less.net }
+    return Object.values(left).some(Boolean) ? { currency, totals: left } : []
+  })
+  for (const { currency, totals } of unresolved) {
+    unresolvedQualified += totals.qualified
+    addValue(currency, totals, 'unresolved')
+  }
+  for (const { currency, totals } of noAd) {
+    noAdQualified += totals.qualified
+    addValue(currency, totals, 'noAd')
   }
 
   const completeBooked = completeValueCoverage && !evidence.exceptions?.some(item => item.kind==='booked')
   const completeCash = completeValueCoverage && !evidence.exceptions?.some(item => item.kind==='net')
-  return { attributed, values, withoutSpend, completeBooked, completeCash, matchedQualified, unresolvedQualified }
+  return { attributed, values, unresolved, noAd, withoutSpend, completeBooked, completeCash, matchedQualified, unresolvedQualified, noAdQualified }
 }
 
 /** Campaigns that no sales record names, or only one in doubt. The report's zeros for them are defaults for its totals, not observations. */

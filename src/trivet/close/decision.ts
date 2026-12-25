@@ -1,7 +1,7 @@
 import { choices, type Decision } from '../model.ts'
 import { amount, campaignLabel, escape, fold } from './format.ts'
 import { comparison, openRows } from './evidence.ts'
-import { withoutAd } from '../evidence/reconcile.ts'
+import { coverage } from '../decision/coverage.ts'
 
 const meanings = '<strong>Retain</strong>: it goes on as it is. <strong>Pause</strong>: it should stop. <strong>Bounded experiment</strong>: change it for a while, with a limit on the money and an end date. <strong>Collect better data</strong>: decide later, because too much is still unknown. This records what you decided and changes no ad.'
 
@@ -30,9 +30,7 @@ export function decisionView(d:Decision,editing:boolean) {
   const shown = /^(Spend without a matched qualified lead: -?\d|Provider spend control: \d|(Booked value|Net receipt) coverage in [A-Z]{3} micros: )/
   const reasons = r.reasons.filter(line=>!notes.has(line)&&!shown.test(line))
   const {review} = r, undecided = !!r.imported && !review
-  // Money that no ad brought is known, so nothing about it is unresolved.
-  const settled = (currency:string) => r.evidence.matches.reduce((sum,m)=>withoutAd(m)&&m.currency===currency?sum+m.net:sum,0)
-  const cash = r.evidence.unresolved.map(v=>amount(v.currency)(v.totals.net-settled(v.currency))+' unresolved net').join(' · ')
+  const cash = coverage(r.period.currency,r.history,r.evidence).unresolved.map(v=>amount(v.currency)(v.totals.net)+' unresolved net').join(' · ')
   return `${count?`<div class="warning"><span>Step 3 has ${count} unmatched ${count===1?'row':'rows'}${cash?' · '+cash:''}.${editing&&!undecided?' You can save now and resolve later.':''}</span>
     <a href="/app?id=${id}&amp;step=3&amp;row=${rows[0].row}#source">Open row ${rows[0].row}</a></div>`:''}
     <div class="between"><h2>Record decision</h2>${editing?'':`<a class="primary" href="/app?id=${id}&amp;edit#review">Edit decision</a>`}</div>

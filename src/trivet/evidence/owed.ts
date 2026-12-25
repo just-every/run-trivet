@@ -4,12 +4,14 @@ import { withoutAd } from './reconcile.ts'
 type Deal = { campaign: string | null; booked: number; paid: number; settled: boolean }
 
 /**
- * What customers have not paid yet on their orders, in the currency of the spend: for each campaign, under null for orders whose ad nobody knows and under "none" for those that no ad brought.
+ * What customers have not paid yet on their orders, in the currency of the spend: for each campaign, also one that only the rows name,
+ * under null for orders whose ad nobody knows and under "none" for those that no ad brought. null if the sales file has no payments at all.
  * An order that was refunded or whose payment is in doubt is left out, because nobody can tell whether anything is still to come.
  */
-export function stillOwed({ period, evidence }: Pick<Report, 'period' | 'evidence'>): Map<string | null, number> {
+export function stillOwed({ period, evidence }: Pick<Report, 'period' | 'evidence'>): Map<string | null, number> | null {
+  if (evidence.noPayments) return null
   const deals = new Map<string, Deal>(), dealsOf = new Map<string, Set<string>>()
-  const matches = evidence.matches.map(match => withoutAd(match) ? { ...match, campaign: 'none' } : match)
+  const matches = evidence.matches.map(match => ({ ...match, campaign: withoutAd(match) ? 'none' : match.campaign ?? match.names ?? null }))
   for (const { contact, deal, campaign, booked, currency } of matches) {
     if (!deal) continue
     if (contact) dealsOf.set(contact, (dealsOf.get(contact) ?? new Set()).add(deal))

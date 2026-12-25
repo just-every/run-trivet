@@ -62,6 +62,11 @@ export function comparisonCsv({ id, actor, recorded, report }: Decision): string
       net_coverage: data.completeCash ? share(matched.net, unresolved.net) : null,
     })
   }
+  // Customers known to have come without an ad. They belong to no campaign, and nothing about them is unresolved.
+  for (const { currency, totals } of data.noAd) rows.push({
+    record_type: 'no_ad_outcomes', currency, matched_qualified: totals.qualified, matched_won: totals.won,
+    matched_booked_micros: totals.booked, matched_net_micros: totals.net,
+  })
 
   if (report.review) {
     for (const call of report.review.calls) {
@@ -87,7 +92,7 @@ export function comparisonCsv({ id, actor, recorded, report }: Decision): string
       // Blank when no sales record names the campaign. That is not a count of zero.
       matched_qualified: outcome ? campaign.qualified : null, matched_won: outcome ? campaign.won : null,
       matched_booked_micros: native ? campaign.booked : null,
-      matched_net_micros: native ? campaign.net : null,
+      matched_net_micros: native && !evidence.noPayments ? campaign.net : null,
       cost_per_qualified_micros: campaign.costPerQualified,
       matched_return_on_spend: outcome ? campaign.returnOnSpend : null,
       history_rows: campaign.rows.join(' '), evidence_rows: sourceRows,
