@@ -39,6 +39,6 @@ Do the second step after importing an old export as well. Delete backups you no 
 
 ## What the next import and the export do
 
-`trivet.history.preview` and `trivet.history.import` name the rows of your sheet that are about somebody deleted earlier, in `deletedPeople.rows`, and in `moreRows` how many there are beyond the first 5,000. Take them out before you import. `trivet.decision.record` and the page **New comparison** save nothing while such a row is in the file. With `update: true` nothing is saved while such a row is in the sheet, and the answer is `person_deleted`.
+`trivet.history.preview` and `trivet.history.import` name the rows of your sheet that are about somebody deleted earlier, in `deletedPeople.rows`, and in `moreRows` how many there are beyond the first 5,000. Take them out before you import. A payment line that was forgotten and names only their deal, receipt or click is named too. `trivet.decision.record` and the page **New comparison** save nothing while such a row is in the file. With `update: true` nothing is saved while such a row is in the sheet, and the answer is `person_deleted`.
 
 `trivet.history.export` leaves deleted people out of its files, also when an older backup has brought them back. `leftOutDeleted` then says that they are back, so do both steps above.

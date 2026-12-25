@@ -92,7 +92,11 @@ async function identify(db: D1Database, target: Who): Promise<Theirs> {
         let match = ids.some(id => contacts.has(id))
         for (const i of [...columns.contact,...columns.other]) if (cells[i] && is(target,cells[i])) { match = true; found.add(cells[i].trim()); named.add(grid[0][i].trim()) }
         if (match) for (const id of ids) contacts.add(id)
-        for (const i of columns.links) if (cells[i]?.trim()) (match ? theirs : ids.length ? others : new Set()).add(grid[0][i].trim()+'\0'+cells[i].trim())
+        for (const i of columns.links) if (cells[i]?.trim()) {
+          const link = grid[0][i].trim()+'\0'+cells[i].trim()
+          if (match || !ids.length && is(target,link)) theirs.add(link)
+          else if (ids.length) others.add(link)
+        }
       }
     }
     // A deal shared with another customer stays theirs.
@@ -133,7 +137,7 @@ function cleaned(target: Who, {contacts,links,found}: Theirs, row: Pick<Row,'sna
  * because all of them together do not fit in memory. */
 async function search(db: D1Database, target: Who, use?: (row: Row, next: Cleaned) => Promise<void>) {
   target.read = 0
-  const theirs = await identify(db,target), {contacts,found,named} = theirs
+  const theirs = await identify(db,target), {contacts,links,found,named} = theirs
   const changes: Change[] = [], places: {id: string; month: string; account: string; rows: number; text: boolean; wrote: string[]; ordered: string[]}[] = []
   for await (const row of comparisons(db)) {
     const next = cleaned(target,theirs,row)
@@ -167,7 +171,7 @@ async function search(db: D1Database, target: Who, use?: (row: Row, next: Cleane
   const pieces = await db.prepare(`SELECT 1 FROM rer_portability_segments piece JOIN rer_portability_jobs job ON job.id=piece.job
     LEFT JOIN rer_portability_segments after ON after.job=piece.job AND after.part=piece.part AND after.segment=piece.segment+1
     WHERE job.kind='import' AND job.phase='complete' AND ${holds("piece.data||substr(coalesce(after.data,''),1,1000)")} LIMIT 1`).bind(needles).first()
-  return {changes,places,contacts:[...contacts],columns:[...named],answers,waiting,restoreCopy:!!pieces,
+  return {changes,places,contacts:[...contacts],links:[...links],columns:[...named],answers,waiting,restoreCopy:!!pieces,
     campaignDecisions:changes.filter(row => row.table === 'trivet_campaign_decisions').map(row => row.id),
     budgets:changes.filter(row => row.table === 'trivet_budget_drafts').map(row => row.id)}
 }
@@ -212,7 +216,7 @@ export async function deletedRows(db: D1Database, evidenceCsv: string) {
     else if (!contact) { if (links.length) loose.push([row+1,links]); continue }
     for (const link of links) (match ? theirs : others).add(link)
   }
-  for (const [row,links] of loose) if (links.some(link => theirs.has(link) && !others.has(link))) rows.add(row)
+  for (const [row,links] of loose) if (links.some(link => !others.has(link) && (theirs.has(link) || is(target,link)))) rows.add(row)
   return [...rows].sort((a,b) => a-b)
 }
 
@@ -260,8 +264,9 @@ async function remove(ctx: ToolContext, target: Who, secret: string) {
 }
 async function erase(ctx: ToolContext, id: string, found: Found, target: Who, secret: string) {
   const {db,person} = ctx, at = new Date(ctx.now()).toISOString()
-  // A CRM number found on the way identifies this person too. Look for it in rows only, because it can be any number in a text.
-  const keys = [...new Map([...found.contacts.map(value => [hash(plain(value)),0] as const),...target.kept,
+  // A CRM number found on the way identifies this person too, and so does a deal, receipt or click that nobody else has: a later sheet
+  // can hold a payment without the inquiry. Look for them in rows only, because they can be any number in a text.
+  const keys = [...new Map([...[...found.contacts,...found.links].map(value => [hash(plain(value)),0] as const),...target.kept,
     ...[...target.known].map(value => [hash(value),words(value)] as const)])]
   const done = JSON.stringify({comparisons:found.places.length,salesRows:rowsOf(found)})
   const columns = 'INSERT INTO rer_erasure_operations(id,entity,subject,label,phase,planned,deleted,retained,requested_at,committed_at,completed_at) SELECT ?,?,?,?,?,?,?,?,?,?,?'

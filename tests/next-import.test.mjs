@@ -102,6 +102,10 @@ test('a deleted customer leaves a draft too, and the next sheet names a refund t
   // Before a month has a day to report, the draft does not say that nothing was spent in it.
   assert.match(await page('/app?budget='+draft.id),/no day of 2032-05 is reported yet, the last one is 2032-04-14, and \$0\.00 is promised outside Trivet, from Sheet of \[deleted\]/)
   assert.deepEqual((await preview(sheet)).deletedPeople.rows,[2,3])
+  // The inquiry is out of the next sheet, and a payment line was forgotten.
+  const forgotten = {evidenceCsv:sales(refund,other,shared)}
+  assert.deepEqual((await preview(forgotten)).deletedPeople.rows,[2])
+  assert.equal((await write('history.import',{...files,...forgotten,update:true})).code,'person_deleted')
 })
 
 test('the page shows how every month stands now, however many versions were replaced',async t => {
