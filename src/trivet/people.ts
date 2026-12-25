@@ -227,15 +227,21 @@ export async function deletedRows(db: D1Database, evidenceCsv: string) {
 }
 
 const unrelated = 'Holds no sales rows and no typed reasons.'
-const door: AgentArtifactMap = {artifacts:[
-  {table:'agent_door_calls',columns:['agent','key','digest','decision_id','created_at','state','outcome','expires_at'],match:{sql:'decision_id IN (SELECT value FROM json_each(?))',params:['answers']}},
-  {table:'agent_door_approvals',columns:['id','state','saved','approvals','result','version'],match:{sql:"json_extract(saved,'$.decision_id') IN (SELECT value FROM json_each(?))",params:['answers']}},
+const erased = (column: string) => ({sql:column+' IN (SELECT value FROM json_each(?))',params:['decisions']}), decision = (column: string) => erased(`json_extract(${column},'$.decision_id')`)
+/** The door reads the events, the audit and the reviews of a call together with its approval, so a call goes as a whole or not at all. */
+const door: AgentArtifactMap = {
+  // Approved work and a repeated call have an audit entry of their own, which names the first one.
+  decisions:{sql:`SELECT value FROM json_each(?1) UNION SELECT id FROM agent_door_audit
+    WHERE json_extract(row,'$.decision_id') IN (SELECT value FROM json_each(?1)) OR json_extract(row,'$.replay_of') IN (SELECT value FROM json_each(?1))`,params:['answers']},
+  artifacts:[
+  {table:'agent_door_calls',columns:['agent','key','digest','decision_id','created_at','state','outcome','expires_at'],match:erased('decision_id')},
+  {table:'agent_door_approvals',columns:['id','state','saved','approvals','result','version'],match:decision('saved')},
+  {table:'agent_door_audit',columns:['sequence','id','at','agent','classes','row','evidence'],match:erased('id')},
+  {table:'agent_door_reviews',columns:['id','state','saved','marked_by','marked_at','version'],match:decision('saved')},
+  {table:'agent_door_events',columns:['sequence','id','uri','event'],match:decision('event')},
+  {table:'agent_door_usage',columns:['decision_id','at','seed','specialist','agent','classes'],match:erased('decision_id')},
   {table:'agent_door_state',columns:['id','envelope','local_document','local_revision','local_paused','decision_lock','decision_until'],unrelated},
   {table:'agent_door_agents',columns:['id','name','specialist','sponsor','sponsor_name','revoked','window','requests','tombstone'],unrelated},
-  {table:'agent_door_audit',columns:['sequence','id','at','agent','classes','row','evidence'],unrelated},
-  {table:'agent_door_reviews',columns:['id','state','saved','marked_by','marked_at','version'],unrelated},
-  {table:'agent_door_events',columns:['sequence','id','uri','event'],unrelated},
-  {table:'agent_door_usage',columns:['decision_id','at','seed','specialist','agent','classes'],unrelated},
   {table:'agent_door_relay',columns:['sequence','decision_id','business'],unrelated},
   {table:'agent_door_replay_aliases',columns:['agent','alias','call_id','tombstone'],unrelated},
   {table:'agent_door_retired_refs',columns:['digest','marker'],unrelated},
