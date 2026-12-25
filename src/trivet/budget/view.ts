@@ -24,6 +24,10 @@ function status(row: Revision, current: boolean) {
 
 const measured = '<a href="/app?campaigns">Open Campaigns for actual spend and results</a>'
 
+/** What the draft says of the month's money elsewhere, and what is left of the limit. */
+const told = ({outside,month,currency}: Revision, bought: boolean) => !outside ? '' : `<p>As told to Trivet: ${outsideText(outside,month,currency!)}${
+  againstLimit(outside,currency!)}${bought ? ' What was bought through Trivet comes on top.' : ''}</p>`
+
 function detail(chain: Revision[], draft: Draft, bought: boolean) {
   const i = chain.findIndex(row => row.id === draft.id)
   const row = chain[i], head = chain[0], previous = chain[i+1]
@@ -38,7 +42,7 @@ function detail(chain: Revision[], draft: Draft, bought: boolean) {
       <div>Proposed new spend<strong>${amount(row)}</strong></div>
       ${bought ? measured : `<span>${draft.proposal.outside ? 'Spend as told below, not measured by Trivet' : 'Actual spend unmeasured'}</span><span>Results unmeasured</span>`}
     </div>
-    ${draft.proposal.outside ? `<p>As told to Trivet: ${outsideText(draft.proposal.outside,row.month,draft.proposal.currency!)}${againstLimit(draft.proposal.outside,draft.proposal.currency!)}</p>` : ''}
+    ${told(row,bought)}
     ${assurance}
     <h2>Author’s reason</h2>
     <p class="rationale">${escape(draft.proposal.rationale)}</p>
@@ -50,7 +54,7 @@ function detail(chain: Revision[], draft: Draft, bought: boolean) {
 function group(chain: Revision[], cue: string, bought: boolean) {
   const heading = 'proposal-'+escape(chain.at(-1)!.id)
   const history = `<div class="history">
-      ${bought ? `<p>${measured}</p>` : '<dl><div><dt>Actual spend</dt><dd>Unmeasured</dd></div><div><dt>Results</dt><dd>Unmeasured</dd></div></dl>'}
+      ${bought ? `<p>${measured}</p>` : `<dl><div><dt>Actual spend</dt><dd>${chain[0].outside ? 'As told above, not measured' : 'Unmeasured'}</dd></div><div><dt>Results</dt><dd>Unmeasured</dd></div></dl>`}
       <div><h3>Proposed new spend</h3>
         ${chain.map((row,i) => `<a class="revision" href="${url(row)}"
           id="revision-${escape(row.id)}" aria-labelledby="${heading} revision-${escape(row.id)}">
@@ -60,6 +64,7 @@ function group(chain: Revision[], cue: string, bought: boolean) {
     </div>`
   return `<section class="proposal-group">
     <h2 id="${heading}">${month(chain[0].month)} <span>· Private proposal${cue}</span></h2>
+    ${told(chain[0],bought)}
     ${assurance}
     ${chain.length > 3 ? `<details open>
       <summary id="toggle-${heading}" aria-labelledby="toggle-${heading} ${heading}">

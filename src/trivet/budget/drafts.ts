@@ -19,14 +19,14 @@ export async function loadDraft(db: D1Database, id: string): Promise<Draft|null>
   return row && {...row,proposal:JSON.parse(row.proposal)}
 }
 
-export type Revision = Omit<Draft,'proposal'> & Omit<Proposal,'rationale'|'outside'>
+export type Revision = Omit<Draft,'proposal'> & Omit<Proposal,'rationale'>
 
 export const unsuperseded = 'NOT EXISTS(SELECT 1 FROM trivet_budget_drafts later WHERE later.previous_id=trivet_budget_drafts.id)'
 
-/** The latest version of each budget, newest first, for an agent that no longer has the IDs. */
-export async function latestDrafts(db: D1Database, most = 50) {
+/** The latest version of each budget, newest first, for an agent that no longer has the IDs. With months, only the budgets for these. */
+export async function latestDrafts(db: D1Database, most = 50, from = '0000-00', to = '9999-12') {
   const {results} = await db.prepare(`SELECT id,previous_id AS previousId,revision,recorded,actor,proposal
-    FROM trivet_budget_drafts WHERE ${unsuperseded} ORDER BY recorded DESC,rowid DESC LIMIT ?`).bind(most+1).all<Omit<Draft,'proposal'> & {proposal:string}>()
+    FROM trivet_budget_drafts WHERE ${unsuperseded} AND json_extract(proposal,'$.month') BETWEEN ? AND ? ORDER BY recorded DESC,rowid DESC LIMIT ?`).bind(from,to,most+1).all<Omit<Draft,'proposal'> & {proposal:string}>()
   return {drafts:results.slice(0,most).map(row => ({...row,proposal:JSON.parse(row.proposal) as Proposal})),complete:results.length <= most}
 }
 
@@ -36,11 +36,12 @@ export async function draftChains(db: D1Database) {
   // A restored backup numbers its rows anew, so the date comes before the row number.
   const {results} = await db.prepare(`SELECT id,previous_id AS previousId,revision,recorded,actor,
     json_extract(proposal,'$.month') AS month, json_extract(proposal,'$.newSpendMicros') AS newSpendMicros,
-    json_extract(proposal,'$.currency') AS currency, json_extract(proposal,'$.revisit') AS revisit
-    FROM trivet_budget_drafts ORDER BY recorded DESC,rowid DESC`).all<Revision>()
-  const records = new Map(results.map(row => [row.id,row]))
-  const superseded = new Set(results.map(row => row.previousId))
-  return results.filter(row => !superseded.has(row.id)).map(head => {
+    json_extract(proposal,'$.currency') AS currency, json_extract(proposal,'$.revisit') AS revisit, json_extract(proposal,'$.outside') AS outside
+    FROM trivet_budget_drafts ORDER BY recorded DESC,rowid DESC`).all<Omit<Revision,'outside'> & {outside: string|null}>()
+  const rows = results.map(({outside,...row}): Revision => ({...row,...(outside ? {outside:JSON.parse(outside)} : {})}))
+  const records = new Map(rows.map(row => [row.id,row]))
+  const superseded = new Set(rows.map(row => row.previousId))
+  return rows.filter(row => !superseded.has(row.id)).map(head => {
     const chain = [head]
     let parent = head.previousId
     while (parent) {
