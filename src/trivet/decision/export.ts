@@ -1,6 +1,7 @@
 import type { Decision } from '../model.ts'
 import { credited } from '../credited.ts'
 import { coverage, share } from './coverage.ts'
+import { headline } from './finding.ts'
 import { cohortDates, decisionReasons } from './reasons.ts'
 
 const columns = [
@@ -40,7 +41,7 @@ export function comparisonCsv({ id, actor, recorded, report }: Decision): string
     spend_complete: history.incompleteSpend ? 0 : 1,
     ...(report.imported ? { imported_from: report.imported.source, imported_notes: report.imported.notes ?? '',
       imported_rows_without_date: report.imported.undated.rows, reviewed: report.review ? 1 : 0 } : {}),
-    recommendation: report.recommendation, revisit: report.revisit,
+    recommendation: headline(report), revisit: report.revisit,
     ...(report.campaigns.some(c => c.conversions) ? { google_conversions_note: credited } : {}),
   }
   const rows: CsvRow[] = Object.entries(metadata).map(([field, value]) => ({

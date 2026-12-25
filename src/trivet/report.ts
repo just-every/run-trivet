@@ -1,6 +1,7 @@
 import type { Decision, Report, Submission } from './model.ts'
 import type { Version } from './revisions.ts'
 import { byCampaign, comparison, findings, matchSales, measures, tieOut } from './close/evidence.ts'
+import { headline } from './decision/finding.ts'
 import { decisionView } from './close/decision.ts'
 import { amount, escape, monthLabel } from './close/format.ts'
 import { steps, tracker } from './close/tracker.ts'
@@ -70,7 +71,7 @@ export function renderReport(d:Decision,input:Submission,params:URLSearchParams,
   }
   const when = new Date(recorded).toLocaleDateString('en-US',{weekday:'short',timeZone:'UTC'})
   return `<div class="between"><strong class="overline">Close ${monthLabel(p.month)}</strong>${history(id,versions)}</div>
-    <h1>${escape(r.recommendation)}</h1>
+    <h1>${escape(headline(r))}</h1>
     <p class="lede">${monthLabel(p.month)} · ${escape(p.currency)} · Account ${escape(account)} · Sales through ${escape(p.asOf)}</p>
     ${imported(r)}${measures(r)}${tracker(step,d)}
     <article class="panel">${step===5?'':`<h2>${steps[step-1]}</h2>`}${body()}
