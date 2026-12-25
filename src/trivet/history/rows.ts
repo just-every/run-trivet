@@ -12,6 +12,10 @@ const columns = {
   action: ['conversion action'], actionId: ['conversion action id'],
 } as const
 
+const known = new Set<string>(Object.values(columns).flat())
+/** A column of the campaign report that Trivet reads, by the name columnNames gives it. */
+export const historyColumn = (name: string) => known.has(name)
+
 export interface Metrics {
   cost: number | null
   clicks: number | null

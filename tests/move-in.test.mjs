@@ -340,6 +340,16 @@ test('a Meta Ads Manager export goes in as downloaded, and a row that fits no mo
   // The breakdown can come with its own column, which names a month by its first and last day.
   const broken = csv => csv.split('\n').map((line,i) => line+(i ? ','+line.split(',').slice(-2).join(' - ') : ',Month')).join('\n')
   assert.deepEqual((await preview({accountCsv:broken(args.accountCsv),historyCsv:broken(args.historyCsv)})).months,good.months)
+  // Meta's own row for all campaigns belongs to no month, wherever it stands.
+  const summed = history.toSpliced(1,0,',,,,13000,300,860.00,2032-02-01,2032-04-13').join('\n')
+  assert.deepEqual((await preview({historyCsv:summed})).months,good.months)
+  assert.deepEqual((await preview({historyCsv:[head,...history.slice(1,3),'Results from 2 campaigns,,,,13000,300,860.00,2032-02-01,2032-02-29'].join('\n')})).months,[good.months[0]])
+  // Rows that count for nothing are named: another account, dates nobody can read, and a number that a spreadsheet has shortened.
+  const loose = (n,change) => ['C'+n,'O'+n,'P'+n,'',id,'1048837261940277','2032-02-10','2032-02-12','2032-02-20','2032-02-21','100','100','USD'].map((cell,i) => change[evidenceHead[i]] ?? cell)
+  const looked = await preview({evidenceCsv:writeRows([evidenceHead,loose(1,{}),loose(2,{'Account ID':'1048837261940278'}),loose(3,{'Qualified date':'2/12/2032'}),loose(4,{'Campaign ID':'120210337745120000'})])})
+  assert.equal(good.rowsToCheck,undefined)
+  assert.deepEqual(looked.rowsToCheck?.map(({rows,says}) => [rows,says.split(' ').slice(0,5).join(' ')]),[[[3],'These rows name another ad'],[[4],'A qualified or won date'],[[5],'The campaign ID has no']],JSON.stringify(looked))
+  assert.match((await preview({historyCsv:args.historyCsv.replaceAll(id,'120210000000000000').replaceAll(other,'120210000000000000')})).message,/^History row 3 has a campaign ID that a spreadsheet has shortened/)
   const saved = await worker.call('decisions:write','history.import',{...args,idempotency_key:'meta'})
   assert.equal(saved.saved,2)
   const again = await worker.call('decisions:read','decision.list',{from:'2032-02',to:'2032-02'})

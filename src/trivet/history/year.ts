@@ -197,11 +197,29 @@ export function lineOf(report: Report, sales?: number[]) {
   }
 }
 
+/** What nobody is told by the totals alone: rows of another ad account, and rows whose stage date or campaign Trivet cannot use. */
+function look(months: Month[], account: string) {
+  const other = new Set<number>(), dates = new Set<number>(), campaign = new Set<number>()
+  for (const {sheet,rows,uncounted,unnamed} of months) {
+    const read = new Set(rows)
+    for (const row of sheet) if (!read.has(row)) other.add(row)
+    for (const row of uncounted) dates.add(row)
+    for (const row of unnamed) campaign.add(row)
+  }
+  const sorted = (rows: Set<number>) => [...rows].sort((a,b) => a-b)
+  return [
+    {rows:sorted(other),says:`These rows name another ad account than ${account}, so nothing in them counts here.`},
+    {rows:sorted(dates),says:'A qualified or won date is unreadable, or the contact or deal ID is missing, so that stage or booked value is not counted. Dates are YYYY-MM-DD.'},
+    {rows:sorted(campaign),says:'The campaign ID has no row in the month in which the customer wrote. The money counts as received and is credited to no ad. That ad can have ended before, or a spreadsheet has shortened the number.'},
+  ].filter(({rows}) => rows.length)
+}
+
 const unusable = /Invalid historical (?:qualification|won) date|Withheld or missing (?:contact|deal) ID/
 /** The rows of the sales file that a month reads, and those of them with a stage or booked value that nobody can count. */
 export function rowsOf(report: Report, sales?: number[]) {
   const rows = (matches: Report['evidence']['matches']) => Uint32Array.from(new Set(matches.map(({row}) => sales ? sales[row-2] : row)))
-  return {rows:rows(report.evidence.matches),uncounted:rows(report.evidence.matches.filter(({reason}) => reason && unusable.test(reason)))}
+  const because = (pattern: RegExp) => rows(report.evidence.matches.filter(({reason}) => reason && pattern.test(reason)))
+  return {rows:rows(report.evidence.matches),uncounted:because(unusable),unnamed:because(/Campaign ID absent from account history/)}
 }
 
 export function yearOf(args: Record<string,unknown>) {
@@ -247,5 +265,5 @@ export function yearOf(args: Record<string,unknown>) {
   if (!months.length) throw new PlainError('No closed month in these files has campaign rows.')
   const imported: Omit<Imported,'id'> = {source,...(notes ? {notes} : {}),
     undated:{rows:evidence.undated.rows.length,received:evidence.undated.received}}
-  return {account,currency,months,left,undated:evidence.undated,imported}
+  return {account,currency,months,left,undated:evidence.undated,look:look(months,account),imported}
 }
