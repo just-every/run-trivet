@@ -10,7 +10,7 @@ import type { Imported, Report, Submission } from '../model.ts'
 import { staging } from '../staged.ts'
 import { inPages, reconcile } from '../store.ts'
 import { amount, beside, figures, reportFigures } from './figures.ts'
-import { same } from './same.ts'
+import { later, same } from './same.ts'
 import { fileLimit, lineOf, mostMonths, yearOf, type Month } from './year.ts'
 
 const text = {type:'string',minLength:1,maxLength:300}
@@ -48,7 +48,7 @@ const hex = async (value: unknown) => Array.from(new Uint8Array(await crypto.sub
 type Status = 'new'|'saved'|'already_saved'|'differs'|'updated'
 type Saved = {id: string; month: string; imported: string|null; untouched: number; size: number}
 type Was = {spendMicros: number; qualified: number; won: number; received: Month['line']['received']; campaignsMissing?: string[]}
-type Held = {status: Status; saved?: {id: string; imported: string|null}; canUpdate?: boolean; was?: Was; supersedes?: string; figures?: string[]}
+type Held = {status: Status; saved?: {id: string; imported: string|null}; canUpdate?: boolean; /** What somebody did with it here. */ decided?: 'decided on it'|'revised it by hand'; /** Only its time to become a qualified lead has ended. */ finished?: true; was?: Was; supersedes?: string; figures?: string[]}
 type Kept = {snapshot: string; sources: string}
 const shown = ({snapshot,sources}: Kept) => reportFigures(JSON.parse(snapshot) as Report,(JSON.parse(sources) as Submission).evidenceCsv)
 
@@ -63,7 +63,7 @@ async function held(db: D1Database, year: Year) {
   const {results} = await db.prepare(`SELECT id,month,json_extract(snapshot,'$.imported.id') AS imported,${untouched} AS untouched,length(snapshot)+length(sources) AS size FROM trivet_decisions
     WHERE account=? AND month IN (SELECT value FROM json_each(?)) ORDER BY recorded DESC,rowid DESC`)
     .bind(year.account,JSON.stringify(year.months.map(row => row.month))).all<Saved>()
-  const matches = new Set<string>()
+  const matches = new Set<string>(), finished = new Set<string>()
   // Read the saved files a few months at a time, because all of them together can be larger than the ones sent.
   const pages = async (rows: Saved[], columns: 'sources'|'snapshot,sources', use: (saved: Saved, page: Kept) => void) => {
     for (const some of inPages(rows)) {
@@ -74,7 +74,14 @@ async function held(db: D1Database, year: Year) {
   }
   for (const {month,input} of year.months) {
     const versions = results.filter(saved => saved.month === month), sent = versions.length ? input() : null
-    await pages(versions,'sources',(saved,{sources}) => { if (same(JSON.parse(sources),sent!)) matches.add(saved.id) })
+    await pages(versions,'sources',(saved,{sources}) => {
+      const kept = JSON.parse(sources) as Submission
+      if (!same(kept,sent!)) return
+      const now = later(kept,sent!)
+      // A month that is over gets one last version that says so. One that somebody decided on keeps theirs until a figure changes.
+      if (!now.figures && now.finished && saved.untouched) finished.add(saved.id)
+      else if (!now.figures) matches.add(saved.id)
+    })
   }
   const found = new Map(year.months.map(row => {
     const rows = results.filter(saved => saved.month === row.month), last = rows[0]
@@ -85,7 +92,7 @@ async function held(db: D1Database, year: Year) {
   await pages(results.filter(saved => found.get(saved.month)!.status === 'differs' && found.get(saved.month)!.saved!.id === saved.id),'snapshot,sources',(saved,kept) => {
     const report = JSON.parse(kept.snapshot) as Report, {spendMicros,qualified,won,received} = lineOf(report), now = new Set(year.months.find(row => row.month === saved.month)!.campaigns)
     const campaignsMissing = report.campaigns.map(c => c.campaign).filter(id => !now.has(id))
-    Object.assign(found.get(saved.month)!,{canUpdate:Boolean(saved.untouched) && !campaignsMissing.length,figures:shown(kept),
+    Object.assign(found.get(saved.month)!,{canUpdate:Boolean(saved.untouched) && !campaignsMissing.length,...(saved.untouched ? {} : {decided:report.review ? 'decided on it' : 'revised it by hand'}),...(finished.has(saved.id) ? {finished:true} : {}),figures:shown(kept),
       was:{spendMicros,qualified,won,received,...(campaignsMissing.length ? {campaignsMissing} : {})}})
   })
   return found
@@ -113,7 +120,7 @@ function answer(year: Year, held: Map<string,Held>) {
     const {status,saved,figures:_page,...more} = held.get(row.month)!
     return {...row.line,...named(row.line.withheld),status,...(saved ? {id:saved.id,importId:saved.imported} : {}),...more}
   })
-  const decided = months.flatMap(({month,status,canUpdate,was}) => status === 'differs' && !canUpdate && !was?.campaignsMissing ? [month] : [])
+  const decided = months.flatMap(row => row.decided ? [row.month] : [])
   const total = (key: 'spendMicros'|'accountMicros'|'differenceMicros'|'qualified'|'won') => months.reduce((sum,row) => sum+row[key],0)
   return {
     account:year.account,currency:year.currency,months,
@@ -241,7 +248,7 @@ export const historyImport = defineTool({
       const named = (rows: typeof months) => rows.length ? ': '+rows.map(row => row.month).join(', ') : ''
       return {target:{id:args.undo,name:months.length ? 'Ad account '+months[0].account : 'Imported months'},items:[`Remove ${gone.length} imported months${named(gone)}`,
         ...gone.some(row => row.earlier) ? ['The version before counts again'+named(gone.filter(row => row.earlier))] : [],
-        ...gone.length < months.length ? [`Keep ${months.length-gone.length} that people have worked on${named(months.filter(row => !row.removable))}`] : [],
+        ...gone.length < months.length ? [`Keep ${months.length-gone.length} that somebody has worked on or a newer import has replaced${named(months.filter(row => !row.removable))}`] : [],
         ...await goes(ctx.db,args.undo)]}
     }
     const year = read(args,ctx), {months,imported,left} = year, input = months[0].input(), {rows,received} = imported.undated, deleted = await deletedRows(ctx.db,String(args.evidenceCsv))
@@ -250,13 +257,13 @@ export const historyImport = defineTool({
     const now = await held(ctx.db,year), stages = stagesOf(input.evidenceCsv), named = (rows: Month[]) => rows.map(row => row.month).join(', ')
     const updated = months.filter(({month}) => args.update === true && now.get(month)!.canUpdate)
     const saved = months.filter(row => now.get(row.month)!.status === 'new' || updated.includes(row)), stay = months.filter(row => !saved.includes(row))
-    const decided = args.update === true ? stay.filter(({month}) => now.get(month)!.canUpdate === false && !now.get(month)!.was!.campaignsMissing) : []
+    const decided = args.update === true ? stay.filter(({month}) => now.get(month)!.decided) : []
     const kept = new Set(saved.flatMap(row => [...row.sheet])), back = deleted.filter(row => kept.has(row))
-    const newer = updated.map(row => beside(`New version of ${row.month}. The older version stays readable.`,now.get(row.month)!.figures!,figures([row],year.currency,stages)))
+    const newer = updated.map(row => beside(`New version of ${row.month}. ${now.get(row.month)!.finished ? 'The figures are the same, and nobody who first wrote in it can still become a qualified lead. ' : ''}The older version stays readable.`,now.get(row.month)!.figures!,figures([row],year.currency,stages)))
     return {target:{name:'Ad account '+year.account},items:[
       ...(saved.length ? [`Save ${saved.length} past month${saved.length > 1 ? 's' : ''}: ${named(saved)}`,...figures(saved,year.currency,stages)] : ['Nothing to save. Trivet already has a comparison of every month in these files.']),
       ...(stay.length ? ['Not saved, because a comparison is already there: '+named(stay)] : []),
-      ...decided.map(row => beside(`${row.month} has newer figures in these files. It is not updated, because somebody has decided on it.`,now.get(row.month)!.figures!,figures([row],year.currency,stages))),
+      ...decided.map(row => beside(`${row.month} has newer figures in these files. It is not updated, because somebody has ${now.get(row.month)!.decided}.`,now.get(row.month)!.figures!,figures([row],year.currency,stages))),
       ...(rows ? [`Sales rows without an inquiry date, in no month: ${rows}`+received.map(({currency,micros}) =>
         // The currency is the file's own text. Only a code can be written as money.
         micros === null || !/^[A-Z]{3}$/.test(currency ?? '') ? ', with an amount or currency nobody could read' : `, with ${amount(micros,currency!)}`).join('')] : []),
@@ -273,7 +280,7 @@ export const historyImport = defineTool({
     const replaced = new Map(args.update === true ? [...found].flatMap(([month,{canUpdate,saved}]) => canUpdate ? [[month,saved!.id] as const] : []) : [])
     const fresh = year.months.filter(row => found.get(row.month)!.status === 'new' || replaced.has(row.month))
     const written = fresh.length ? await save(ctx,year,fresh,replaced) : new Map<string,Held>()
-    for (const [month,id] of replaced) Object.assign(written.get(month)!,{supersedes:id,was:found.get(month)!.was})
+    for (const [month,id] of replaced) Object.assign(written.get(month)!,{supersedes:id,was:found.get(month)!.was,...(found.get(month)!.finished ? {finished:true} : {})})
     return {result:{...(fresh.length ? {importId:[...written.values()][0].saved!.imported} : {}),saved:fresh.length-replaced.size,...(args.update === true ? {updated:replaced.size} : {}),
       ...answer(year,new Map([...found,...written])),...deletedPeople(back),url:ctx.origin+'/app'},
       resources:[...written.values()].map(({saved}) => ({uri:'trivet://decision/'+saved!.id,name:'Imported month'}))}
