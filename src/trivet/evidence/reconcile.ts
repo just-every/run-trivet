@@ -7,8 +7,10 @@ import { accountId } from '../account.ts'
 import { mostStored, tooLarge } from '../source-error.ts'
 import { currencyCode, money, withhold } from './values.ts'
 
-/** The only thing said of an inquiry whose campaign is known and that has not met the rule so far. */
-export const notQualified = 'Missing historical qualification date'
+const notQualified = 'Missing historical qualification date', notWon = 'Missing historical won date'
+const open = new Set([notQualified,notWon,`${notQualified}. ${notWon}`,`${notWon}. ${notQualified}`])
+/** All that is said of an inquiry whose campaign is known and that has not met the rule or brought an order so far, also when the sheet gives it a job number. */
+export const cameToNothing = (reason: string|null) => reason !== null && open.has(reason)
 const empty = (): Outcomes => ({ qualified: 0, won: 0, booked: 0, net: 0 })
 type Field = keyof Outcomes
 
@@ -215,7 +217,7 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
       if (reason) notes.add(reason)
       else if (campaign && stages && source.contact && row.cohort === 'selected') named.add(campaign)
     }
-    if (row.cohort !== 'outside' && [...notes].some(note => note !== notQualified)) for (const pair of row.pairs) inDoubt.add(pair.campaign)
+    if (row.cohort !== 'outside' && [...notes].some(note => !cameToNothing(note))) for (const pair of row.pairs) inDoubt.add(pair.campaign)
     const reason = [...notes].join('. ') || null
     if (reason) result.findings.push('Evidence CSV record ' + source.row + ' — ' + reason)
     for (const item of entries ?? [{ campaign: null, currency: source.currency.toUpperCase(), ...empty() }]) {
