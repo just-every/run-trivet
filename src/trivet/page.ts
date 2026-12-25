@@ -60,6 +60,10 @@ export function workspacePage(name: string, content: string, section: 'entry'|'d
     <main>${planning?'<div class="panel planning">'+content+'</div>':content}</main></body></html>`
 }
 
+const allMonths = '<a href="/app?ads">All months by ad <span>What each ad cost and brought over all saved months</span></a>'
+
+export const byAdPage = (name: string, recent: Summary[], content: string) => workspacePage(name,content+savedComparisons(recent),'report',true)
+
 function savedComparisons(recent: Summary[], currentId?: string) {
   if (!recent.length) return ''
   const links = recent.map(item => {
@@ -71,7 +75,7 @@ function savedComparisons(recent: Summary[], currentId?: string) {
       ${escape(item.month)} · ${escape(item.account)} · ID ${escape(item.id.slice(0,length))}
       <span>${item.replaced ? 'Replaced by a newer version · ' : ''}${item.imported ? 'Imported · ' : ''}${escape(item.actor)} · <time datetime="${escape(item.recorded)}">${escape(time)}</time></span></a>`
   })
-  return `<aside><h2>Saved comparisons</h2>${links.join('')}</aside>`
+  return `<aside><h2>Saved comparisons</h2>${allMonths}${links.join('')}</aside>`
 }
 
 export function page(name: string, recent: Summary[], record: {decision: Decision; input: Submission}|null, revise: boolean, error?: Problem, params = new URLSearchParams(), versions:Version[] = []) {

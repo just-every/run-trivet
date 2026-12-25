@@ -24,6 +24,7 @@ import { historyImport, historyPreview } from './history/tools.ts'
 import { historyExport } from './history/take-out.ts'
 import { deletedNotice, deletedRows, personTools } from './people.ts'
 import { unlinked } from './decision/coverage.ts'
+import { byAd } from './decision/by-ad.ts'
 import { lookBack } from './decision/look-back.ts'
 import { keepOrigin } from './revisions.ts'
 import { applyReview, type ReviewInput } from './decision/review.ts'
@@ -126,7 +127,7 @@ function position(cursor:unknown) {
   return cursor.startsWith('reviews:') ? cursor.slice(8) : cursor
 }
 const list = defineTool({
-  name:'trivet.decision.list', title:'List decisions', description:'List comparisons newest first (50 per page, pass nextCursor as cursor), or supply recordKey alone to check this agent’s record. Start review queries with cursor "reviews" (also required for detail). Use asOf YYYY-MM-DD for current decisions (10 per page, optional status due inclusive, upcoming, missing review, or imported from another tool and never reviewed). Use from and to alone (YYYY-MM, up to 24 months) to look back: spend, qualified leads and money received per campaign for each saved month, and what no campaign could be credited with, such as the same month last year. imports repeats the same undated rows for each import of one sheet, so never add them up. reportedConversions is what the ad platform credits to its ads, not what the ads caused. Use decisionId for saved calls and changes since its explicit predecessor, or add compareTo for a specific baseline. Money in micros.',
+  name:'trivet.decision.list', title:'List decisions', description:'List comparisons newest first (50 per page, pass nextCursor as cursor), or supply recordKey alone to check this agent’s record. Start review queries with cursor "reviews" (also required for detail). Use asOf YYYY-MM-DD for current decisions (10 per page, optional status due inclusive, upcoming, missing review, or imported from another tool and never reviewed). Use from and to alone (YYYY-MM, up to 24 months) to look back: spend, qualified leads and money received per campaign for each saved month, and what no campaign could be credited with, such as the same month last year. byAd adds these months up for each ad, with what its customers still owe. says beside an ad tells what in its months names no ad and can be its own, so give the owner that sentence with the figure: an ad with 0 is not shown to be worth nothing. The owner sees the same table at url.imports repeats the same undated rows for each import of one sheet, so never add them up. reportedConversions is what the ad platform credits to its ads, not what the ads caused. Use decisionId for saved calls and changes since its explicit predecessor, or add compareTo for a specific baseline. Money in micros.',
   scope:'decisions:read',readOnly:true,classes:['sensitive'],clauses,
   inputSchema:{type:'object',properties:{cursor:{type:'string',pattern:'^([a-f0-9]{64}|reviews(:[a-f0-9]{64})?)$'},asOf:{type:'string',format:'date'},
     from:{type:'string',pattern:'^[0-9]{4}-[0-9]{2}$'},to:{type:'string',pattern:'^[0-9]{4}-[0-9]{2}$'},
@@ -160,7 +161,11 @@ const list = defineTool({
   },
   async run(args,ctx) {
     permit(ctx.person)
-    if (typeof args.from==='string') return {result:await lookBack(ctx.db,args.from,String(args.to))}
+    if (typeof args.from==='string') {
+      const saved = await lookBack(ctx.db,args.from,String(args.to))
+      // A sum of some of the months would look like a sum of all.
+      return {result:{...saved,...(saved.complete ? {byAd:byAd(saved.months)} : {}),url:`${ctx.origin}/app?ads&from=${args.from}&to=${args.to}`}}
+    }
     if (typeof args.decisionId==='string') return {result:await revisitDetail(ctx.db,args.decisionId,args.compareTo as string | undefined)}
     if (typeof args.asOf==='string') return {result:await revisitPage(ctx.db,args.asOf,args.status as string | undefined,position(args.cursor))}
     if (typeof args.recordKey === 'string') {

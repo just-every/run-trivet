@@ -9,7 +9,9 @@ import { readForm } from './form.ts'
 import { deletedNotice, deletedRows } from './people.ts'
 import { loadDraft, draftChains } from './budget/drafts.ts'
 import { budgetView } from './budget/view.ts'
-import { page, workspacePage } from './page.ts'
+import { byAdPage, page, workspacePage } from './page.ts'
+import { byAdView } from './close/by-ad.ts'
+import { lookBack } from './decision/look-back.ts'
 import { save } from './record.ts'
 import { monthLeft } from './budget/month-left.ts'
 import { campaignsView } from './adbuy/page.ts'
@@ -103,6 +105,12 @@ export async function workspace(request: Request, env: Bindings, actor: {id:stri
     const turnedUp = bought.filter(row => !confirmedStop(row) && (foundAgain(row)?.foundAt ?? '') > new Date(now-30*864e5).toISOString())
     return html(workspacePage(name,campaignsView(campaigns,await campaignDecisions(env.DB,campaigns.map(row => row.id)),
       commitments(bought),await campaignTags(env.DB),latest?.[0],nextCursor,await monthLeft(env.DB,bought,now),now,turnedUp,note ?? '',await personStops(env.DB,campaigns.map(row => row.id))),'campaigns',list.length > 0),closed ? 409 : 200)
+  }
+  if (params.has('ads') && list.length) {
+    const month = /^\d{4}-(0[1-9]|1[0-2])$/, asked = (key: string) => month.test(params.get(key) ?? '') ? params.get(key)! : null
+    // The list starts with the newest month that counts.
+    const to = asked('to') ?? list[0].month, from = asked('from') ?? new Date(Date.UTC(Number(to.slice(0,4)),Number(to.slice(5))-24,1)).toISOString().slice(0,7)
+    return html(byAdPage(name,list,byAdView(await lookBack(env.DB,from,to,120))))
   }
   const drafts = params.has('budgets')
   if (params.has('budget') || drafts || (!list.length && !params.has('new') && !params.has('id'))) {
