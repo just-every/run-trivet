@@ -10,6 +10,8 @@ export interface Ad {
   /** null when no sales row of any of its months names it. That is not a count of zero. */
   qualified: number | null; won: number | null; receivedMicros: number | null; owedMicros: number | null
   returnOnSpend: number | null
+  /** The return once customers have also paid what they still owe. */
+  returnOncePaid: number | null
   /** What names no ad in the months in which this one ran. Any of it can belong to this ad. */
   nameNoAd: NoAd
   /** The return if all of that were this ad's. */
@@ -55,15 +57,15 @@ function adOver(campaign: string, months: SavedMonth[], currency: string): Ad {
   const rows = months.flatMap(month => month.campaigns.filter(row => row.campaign === campaign)), name = rows.at(-1)!.name
   const formerNames = [...new Set(rows.map(row => row.name))].filter(other => other && other !== name)
   const spendMicros = sum(rows.map(row => row.spendMicros)) ?? 0, incomplete = months.some(month => month.incompleteSpend)
-  const receivedMicros = sum(rows.map(row => row.receivedMicros)), won = sum(rows.map(row => row.won)), nameNoAd = noAd(months)
+  const receivedMicros = sum(rows.map(row => row.receivedMicros)), owedMicros = sum(rows.map(row => row.owedMicros)), won = sum(rows.map(row => row.won)), nameNoAd = noAd(months)
   const back = (micros: number | null) => micros === null || !spendMicros || incomplete ? null : micros / spendMicros
   const open = unnamed(nameNoAd, currency), unfinished = months.filter(month => month.notFinished).length
   const known = won !== null || receivedMicros !== null
   return {
     campaign, name, ...(formerNames.length ? { formerNames } : {}), months: months.map(({ month }) => month),
     spendMicros, ...(incomplete ? { spendIncomplete: true } : {}),
-    qualified: sum(rows.map(row => row.qualified)), won, receivedMicros, owedMicros: sum(rows.map(row => row.owedMicros)),
-    returnOnSpend: back(receivedMicros), nameNoAd, returnAtMost: back((receivedMicros ?? 0) + Math.max(0, nameNoAd.receivedMicros)),
+    qualified: sum(rows.map(row => row.qualified)), won, receivedMicros, owedMicros,
+    returnOnSpend: back(receivedMicros), returnOncePaid: back(receivedMicros === null ? null : receivedMicros + (owedMicros ?? 0)), nameNoAd, returnAtMost: back((receivedMicros ?? 0) + Math.max(0, nameNoAd.receivedMicros)),
     says: [known ? open && 'At least.' : 'Nobody knows: no sales row names it.', open || (known ? 'No order in its months is without a known source.' : ''),
       unfinished ? `${unfinished === 1 ? 'One' : unfinished} of its months can still get leads and orders.` : ''].filter(Boolean).join(' '),
   }

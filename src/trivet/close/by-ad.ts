@@ -8,9 +8,10 @@ const times = (value: number) => value.toFixed(2) + '×'
 
 function row(ad: Ad, label: string, money: (micros: number) => string) {
   const known = (value: number | null, show: (value: number) => string = String) => value === null ? '—' : show(value)
+  const later = ad.owedMicros && ad.returnOncePaid !== null ? ` <small>${times(ad.returnOncePaid)} once all is paid</small>` : ''
   const could = ad.returnAtMost !== null && ad.returnAtMost > (ad.returnOnSpend ?? 0) ? ` <small>up to ${times(ad.returnAtMost)}</small>` : ''
   const cells = [money(ad.spendMicros) + (ad.spendIncomplete ? ' <small>costs missing</small>' : ''), known(ad.qualified), known(ad.won),
-    known(ad.receivedMicros, money), known(ad.owedMicros, money), known(ad.returnOnSpend, times) + could]
+    known(ad.receivedMicros, money), known(ad.owedMicros, money), known(ad.returnOnSpend, times) + later + could]
   return `<tr><th scope="row">${escape(label)}${ad.formerNames ? ` <small>earlier ${escape(ad.formerNames.join(', '))}</small>` : ''} <small>${inMonths(ad.months.length)}. ${escape(ad.says)}</small></th>${cells.map((cell, i) =>
     `<td data-label="${labels[i]}">${cell}</td>`).join('')}</tr>`
 }
@@ -41,5 +42,5 @@ export function byAdView({ from, to, complete, months, imports }: Awaited<Return
     ${complete ? '' : '<p class="warning"><strong>There are more saved months than this page can add up. Choose fewer.</strong></p>'}
     ${!accounts.length ? '<p>No saved month in this time.</p>' : complete ? accounts.map(account => table(account, accounts.length > 1)).join('') : ''}
     ${notes ? `<p><strong>Noted with the files:</strong> ${escape(notes)}</p>` : ''}
-    <p class="note">Orders and money count in the month in which the customer first wrote. Received is less refunds. Still owed is what those customers have not paid yet, as far as the sales file shows. Return divides received by spend. “Up to” is the return if every order without an ad in those months were this ad’s. A dash means nobody knows.</p></article>`
+    <p class="note">Orders and money count in the month in which the customer first wrote. Received is less refunds. Still owed is what those customers have not paid yet, as far as the sales file shows. Return divides received by spend. “Up to” is that return if every order without an ad in those months were this ad’s. A dash means nobody knows.</p></article>`
 }
