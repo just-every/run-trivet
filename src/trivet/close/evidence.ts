@@ -1,8 +1,9 @@
 import { credited } from '../credited.ts'
 import { coverage, share } from '../decision/coverage.ts'
+import { cohortDates } from '../decision/reasons.ts'
 import { notQualified } from '../evidence/reconcile.ts'
 import { idText, type Decision, type Match, type Report } from '../model.ts'
-import { amount, escape, fold, ranges } from './format.ts'
+import { amount, escape, fold, monthLabel, ranges } from './format.ts'
 
 export function measures({period:p,history,evidence,campaigns,unmatchedSpend}:Report) {
   const data = coverage(p.currency,history,evidence)
@@ -36,9 +37,10 @@ export function comparison({report,id}:Decision) {
   const {period:p,history,evidence,campaigns} = report
   const data = coverage(p.currency,history,evidence)
   const money = amount(p.currency)
+  const {immature,completeOn} = cohortDates(p)
   const unitCost = new Intl.NumberFormat('en-US',{style:'currency',currency:p.currency})
   const labels = ['Spend','Reported conversions','Qualified','Cost per lead','Won','Booked','Net','Return']
-  return `<h3>Campaign comparison</h3><div class="scroll" tabindex="0"><table><thead><tr><th>Campaign</th>
+  return `<h3>Campaign comparison</h3>${immature?`<p><strong>Not finished.</strong> Sales from people who first wrote in ${monthLabel(p.month)} still count until ${escape(completeOn)}. A campaign that shows none today can still get some.</p>`:''}<div class="scroll" tabindex="0"><table><thead><tr><th>Campaign</th>
     ${labels.map(label=>`<th>${label}</th>`).join('')}</tr></thead><tbody>
     ${campaigns.map((c,i)=>{
       const bucket = data.attributed.get(c.campaign)
