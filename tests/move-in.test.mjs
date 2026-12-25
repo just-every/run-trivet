@@ -459,6 +459,13 @@ test('a Meta Ads Manager export goes in as downloaded, and a row that fits no mo
   const again2 = await odd.call('decisions:write','decision.record',{...Object.fromEntries(['account','currency','timeZone','extracted','asOf','qualification','windowDays','historyCsv','evidenceCsv'].map(key => [key,named[key]])),
     month:'2032-02',controlMicros:usd(400),review,idempotency_key:'c1-decided'})
   assert.equal(again2.code,'person_deleted',JSON.stringify(again2))
+  // So would the owner's own form.
+  const form = new FormData()
+  for (const [key,value] of Object.entries({month:'2032-02',control:'400',historyCsvText:args.historyCsv.split('\n').slice(0,3).join('\n'),evidenceCsvText:named.evidenceCsv})) form.set(key,value)
+  for (const key of ['account','currency','timeZone','extracted','asOf','qualification','windowDays']) form.set(key,String(args[key]))
+  const typed = new globalThis.Response(form), refused = await odd.owner('/app',{method:'POST',type:typed.headers.get('content-type'),body:await typed.text()})
+  assert.equal(refused.status,422)
+  assert.match(await refused.text(),/about somebody deleted earlier\. Nothing was saved/)
   await odd.policy(false,heldPolicy())
   const idle = await told({...named,idempotency_key:'c1-idle'}), fresh = JSON.parse(JSON.stringify(named).replaceAll('1048837261940277','5048837261940277'))
   assert.match(idle[0],/^Nothing to save/)

@@ -6,6 +6,7 @@ import { exportComparison } from './decision.ts'
 import { load, recent, reconcile } from './store.ts'
 import { keepOrigin, revise, versions } from './revisions.ts'
 import { readForm } from './form.ts'
+import { deletedNotice, deletedRows } from './people.ts'
 import { loadDraft, draftChains } from './budget/drafts.ts'
 import { budgetView } from './budget/view.ts'
 import { page, workspacePage } from './page.ts'
@@ -75,6 +76,8 @@ export async function workspace(request: Request, env: Bindings, actor: {id:stri
     try {
       form = await readForm(request)
       input = await form.validate()
+      const back = await deletedRows(env.DB,input.evidenceCsv)
+      if (back.length) throw new SourceError('evidenceCsv',deletedNotice(back)+'. Nothing was saved, because it would bring them back. Take these rows out and send the file again.')
       const previous = params.has('revise') ? await load(env.DB,params.get('id') ?? '') : null
       report = keepOrigin(reconcile(input),previous?.decision.report)
     } catch (failure) {
