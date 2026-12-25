@@ -12,6 +12,8 @@ Choose **Edit decision**. Select **Retain**, **Pause**, **Bounded experiment** o
 
 The new revision records who made the call. Recording it changes no ads and grants no spending authority. A recommendation to pause a campaign is separate from **Pause agents**.
 
+A later import leaves an imported month alone once somebody has decided on it. If its sales are not finished, decide when they are, or bring the month up to date as [move-in.md](move-in.md) describes.
+
 ## Revisit
 
 On the review date, reopen the saved comparison. Check late qualifications, receipts and refunds. [Revise the sources](revisions.md) when new evidence arrives.

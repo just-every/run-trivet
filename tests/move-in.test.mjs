@@ -404,6 +404,7 @@ test('a Meta Ads Manager export goes in as downloaded, and a row that fits no mo
   assert.match(shown,/Not finished\. Sales from people who first wrote in February 2032 still count until 2032-05-29\./)
   assert.match(shown,new RegExp(`ID ${february.slice(0,8)} Replaced by a newer version · Imported`))
   assert.equal(shown.match(/Replaced by a newer version/g).length,1)
+  assert.match(await (await worker.owner(`/app?id=${update.months[0].id}&edit`)).text(),/Once you save a decision, a later import leaves the month as it is/)
   const detail = await worker.call('decisions:read','decision.list',{cursor:'reviews',decisionId:update.months[0].id})
   assert.deepEqual([detail.before.id,detail.after.id],[february,update.months[0].id])
   assert.equal((await write({...later,update:true,idempotency_key:'late-again'})).updated,0)

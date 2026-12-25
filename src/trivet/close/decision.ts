@@ -4,6 +4,7 @@ import { comparison, openRows } from './evidence.ts'
 
 function edit({report:r,id}:Decision) {
   return `<form id="decision" class="edit" action="/app?id=${id}&amp;action=decision" method="post" enctype="multipart/form-data">
+    ${r.imported&&!r.review?'<p><strong>This month was imported.</strong> Once you save a decision, a later import leaves the month as it is, so sales that come in afterwards no longer change it.</p>':''}
     ${r.campaigns.map((campaign,i)=>{
       const selected = r.review?.calls.find(c=>c.campaign===campaign.campaign)?.choice
       return `<fieldset><legend>${escape(campaign.name||campaign.campaign)}</legend><div class="choices">
