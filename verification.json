@@ -28,7 +28,7 @@
       "commands": [
         "pnpm run build",
         "pnpm run test:runtime",
-        "node --experimental-strip-types --test tests/owner-stop.test.mjs tests/lost-purchase.test.mjs tests/when-asked.test.mjs tests/own-agent.test.mjs tests/records-coming-in.test.mjs tests/older-backup.test.mjs tests/results-line.test.mjs tests/results-saved.test.mjs tests/source-results.test.mjs tests/ad-week.test.mjs tests/month-budget.test.mjs tests/move-in.test.mjs tests/next-import.test.mjs tests/agent-queues.test.mjs tests/campaign-review.test.mjs tests/google-authority.test.mjs tests/receipt.test.mjs",
+        "node --experimental-strip-types --test tests/owner-stop.test.mjs tests/lost-purchase.test.mjs tests/when-asked.test.mjs tests/own-agent.test.mjs tests/records-coming-in.test.mjs tests/older-backup.test.mjs tests/results-line.test.mjs tests/results-saved.test.mjs tests/source-results.test.mjs tests/ad-week.test.mjs tests/month-budget.test.mjs tests/move-in.test.mjs tests/next-import.test.mjs tests/all-months.test.mjs tests/ad-orders.test.mjs tests/delete-person.test.mjs tests/month-by-hand.test.mjs tests/skipped-rows.test.mjs tests/agent-queues.test.mjs tests/campaign-review.test.mjs tests/google-authority.test.mjs tests/receipt.test.mjs",
         "pnpm check:deployment-spec",
         "pnpm run build --site",
         "node --experimental-strip-types --test tests/home.test.mjs",

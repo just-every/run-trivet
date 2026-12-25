@@ -1,5 +1,25 @@
 # Changes
 
+## 0.1.41 · 2026-12-25
+
+**All months by ad**, the first link under **Saved comparisons**, adds up what each ad cost and brought over the saved months: spend, qualified inquiries, orders, money received, what customers still owe, and the return with and without it. Beside each ad stands what in its months and the month after names no ad and can be its own, so that an ad is not read as worth nothing. An agent gets the same table from `trivet.decision.list` with `from` and `to`.
+
+The sales file can now say that a customer came without an ad: write `none` as Campaign ID. A blank one still means that nobody knows. An order that comes after its ad has ended counts for that ad. Money in another currency than the ads is shown beside the sum and is in no return.
+
+A customer who asked in two months counts once, in the month of the first inquiry that met the rule. Before, they counted in neither. An ad whose inquiries all came to nothing shows 0 instead of a dash, and a customer who was lost is no longer listed as an open row.
+
+Sending the same files every week is safer. A month whose figures did not change gets no new version. A month gets one when a payment falls due or its time is over. A month that somebody decided on stays as it is, and the agent hears that newer figures exist. Files separated by semicolons are read. Trivet skips the row in which Meta adds up all campaigns, refuses campaign IDs that a spreadsheet has shortened, and names the rows it cannot use.
+
+Deleting a customer now also takes payments that name only their job, receipt or click number, and later files with such a payment are recognised. A short number that is a count or a score no longer deletes a payment of somebody else. The page that asks for a yes shows the days on which the customer first wrote and ordered.
+
+**Budget drafts** shows what is left of the month's limit. `trivet.history.export` hands out the budgets with the months, if the access has `budgets:read`. An imported month says what its files show, with the amount, instead of giving an order. The decision form says what its four choices mean.
+
+What is still open: a payment without a name of a customer who was deleted before this version is not recognised. The guide on deleting a customer has the steps if you still have a backup from before that deletion. A budget has no place for a planned change of an ad. A month that somebody decided on is not brought up to date by an import. A month in which no ad ran is not saved, so its orders count for no ad until the campaign report has a row for it. The import now names those rows and their money. All of this was tried with invented companies and files on a local database, never with a real Meta or Google account and never on a real deployment.
+
+There is no migration, no new setting and no new scope.
+
+From 0.1.40 there is nothing to decide first. Refresh `tools/list`. Answer waiting requests before the update: one to delete a customer, to save a budget that buys nothing new but names money spent elsewhere, or to save months that Trivet now counts differently closes on a later yes, nothing runs, and the agent asks again. The next weekly import with `update` can give a new version once to months that 0.1.40 counted differently, such as those of customers who asked twice. From an older version, read Trivet 0.1.38 in OPERATIONS.md and the ones before it first, and apply every missing migration through 0036 before the new Worker. For undo, deploy signed 0.1.40 on the same stores and bindings: both versions have the same tables. There, leave the Campaign ID blank instead of `none`. Trivet 0.1.41 in OPERATIONS.md has the steps.
+
 ## 0.1.40 · 2026-12-23
 
 An owner or an administrator can now stop an ad alone, with one press and without an agent. **Campaigns** shows what each ad says and has **Stop this ad** beside every ad that can still run. The page Trivet opens with says which ads can run and cost money now, and leads there. **Agents** lists them under the pause button, because pausing agents does not stop an ad.

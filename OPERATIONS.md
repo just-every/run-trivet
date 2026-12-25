@@ -126,6 +126,34 @@ Trivet has one job of its own, at minute 23 of every hour. Since 0.1.40 it first
 
 Read the ones after the version you have, up to the one you take. A release that is not listed needs nothing but the steps above.
 
+### Trivet 0.1.41
+
+**All months by ad** adds up what each ad cost and brought, and weekly imports and the deletion of a customer are more exact. No migration, setting, binding or scope, and rer stays at 0.2.282. The store stays at 0036.
+
+From 0.1.40 there is nothing to decide first. Keys, people, sessions, Pause and Stop go on as before. Refresh `tools/list`: the descriptions of `trivet.decision.list`, `trivet.decision.record`, `trivet.history.import` and `trivet.history.export` say more, and no field was taken away.
+
+Before the update, answer what waits. These requests close as `approval_evidence_changed` on a later yes, because their pages now read differently: `trivet.person.delete`, a budget with no new spend that names money spent elsewhere, and an import, an update or a monthly decision whose sales this version counts differently. Nothing runs, and the agent asks again.
+
+After the update:
+
+1. Send the past months again with the newest files and `"update":true`, as in any week. Months that 0.1.40 counted differently get one new version, such as those of customers who asked in two months, who counted in neither before. `was` holds the old figures, so tell the owner what changed. Sent once more, the same files change nothing. A month that somebody decided on keeps its figures. See [Move in](docs/move-in.md#bring-the-history-in).
+2. Open **All months by ad** under **Saved comparisons** with the owner. If orders name no ad, ask where those customers came from before an ad is stopped or raised.
+3. If customers were deleted on an earlier version, a payment that names only their job, receipt or click number is not recognised as theirs. [People deleted before Trivet 0.1.41](docs/delete-a-person.md#people-deleted-before-trivet-0141) has the steps.
+
+Tell the owner that this was tried with invented files on a local database only, never with a real Meta or Google account or a real deployment.
+
+From an older version, follow [Trivet 0.1.38](#trivet-0138) and the ones before it, which add migrations and close some requests. The steps of [Update](#update) add every missing table before the new version serves.
+
+Undo: 0.1.40 has the same tables and reads every month as it was saved.
+
+1. Follow [Go back](#go-back) without its step 4. Hosted, `rer deploy --put-back` works.
+2. Leave the Campaign ID blank there where it says `none`. 0.1.40 takes `none` for a campaign it does not know.
+3. Save sales files with commas. 0.1.40 refuses semicolons.
+4. Take the payments of deleted customers out of the sheet yourself. 0.1.40 does not recognise one that names only a job, receipt or click number.
+5. A month that an update on 0.1.40 changes counts customers who asked in two months in neither again. The next update after the return puts that right.
+
+For the [rehearsal](tests/release-40-return.mjs), keep the built `dist/server` of 0.1.40 outside the checkout, build this version and run `TRIVET_PARENT_40=/path/to/server node --experimental-strip-types --test tests/release-40-return.mjs`.
+
 ### Trivet 0.1.40
 
 An owner or administrator can [stop an ad](docs/stop-an-ad.md) without an agent. No migration, setting, binding or scope, and rer stays at 0.2.282. The store stays at 0036. A person's stop is saved with the decisions of the campaign.
