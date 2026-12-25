@@ -7,7 +7,7 @@ import type { Imported, Report, Submission } from '../model.ts'
 import { submission } from '../period.ts'
 import { fromSource, PlainError, SourceError, TooLarge, type Source } from '../source-error.ts'
 import { reconcile } from '../store.ts'
-import { calendar, columnNames, googleDate, headings, span, totalLabel, unknown } from './rows.ts'
+import { calendar, columnNames, googleDate, headings, span, summaryRow, totalLabel, unknown } from './rows.ts'
 
 // Files that cover many months become one ordinary comparison a month, with the rows of that month only.
 // Only its figures are kept. Two years of the files and comparisons themselves would fill the Worker's memory, so input makes them again.
@@ -48,7 +48,7 @@ function controls(csv: string, account: string, currency: string, running: strin
   for (const [i,cells] of table.slice(start+1).entries()) {
     const key = monthOf(cells[month]) || span(cells[starts]?.trim() ?? '',cells[ends]?.trim() ?? '',running).slice(0,7), amount = micros((cells[cost] ?? '').trim().replaceAll(',',''))
     const row = start+i+2
-    if (!key && (totalLabel(cells[0]) || /^total/i.test(cells[month]?.trim() ?? ''))) continue
+    if (!key && (totalLabel(cells[0]) || /^total/i.test(cells[month]?.trim() ?? '') || starts >= 0 && !cells[0]?.trim())) continue
     if (!key || amount === null || amount < 0) throw refuse('accountCsv',`Account report row ${row} has no readable Month and Cost.${starts < 0 ? '' : ' '+wholeMonths}`)
     if (customer >= 0 && accountId(cells[customer] ?? '') !== account) throw refuse('accountCsv',`Account report row ${row} is for another account.`)
     if (code >= 0 && cells[code]?.trim().toUpperCase() !== currency) throw refuse('accountCsv',`Account report row ${row} is in another currency.`)
@@ -70,17 +70,27 @@ export function rowMonth(names: string[], running: string) {
   }}
 }
 
+/** 15 digits and zeros, or 1.20210E+17. */
+const shortened = (id: string) => /^\d\.?\d*e\+?\d+$/i.test(id) || /^\d{15}0{1,}$/.test(id)
+
 function historyMonths(csv: string, running: string) {
   const file = fromSource('historyCsv',() => csvFile(csv)), top = Array.from({length:Math.min(10,file.length)},(_,i) => file.row(i))
   const start = headings(top,'campaign id'), headers = top[start] ?? []
   const {names} = columnNames(headers), {dated,reported,read} = rowMonth(names,running)
   if (!dated) throw refuse('historyCsv','Supply a Month or Day column, or Reporting starts and Reporting ends, so that each row can be put in its month.')
-  const months = new Map<string,number[]>(), unread: number[] = [], campaign = names.indexOf('campaign id')
+  const months = new Map<string,number[]>(), unread: number[] = [], campaign = names.indexOf('campaign id'), title = names.findIndex(name => name === 'campaign' || name === 'campaign name')
+  const called = new Map<string,string>()
   for (let i = start+1; i < file.length; i++) {
     const cells = file.row(i), month = read(cells), id = unknown(cells[campaign]?.trim() ?? '')
+    if (shortened(id)) {
+      // A spreadsheet that opened the file made these numbers, and two campaigns can now share one.
+      const name = cells[title]?.trim() ?? '', other = called.get(id) ?? name
+      if (/e/i.test(id) || other !== name) throw refuse('historyCsv',`History row ${i+1} has a campaign ID that a spreadsheet has shortened, so campaigns can no longer be told apart. Download the report again and send the file unopened.`)
+      called.set(id,name)
+    }
     if (month) put(months,month,i)
     // The totals of the whole file belong to no month. The account report is the control. A row with a campaign ID is never one.
-    else if (id ? !totalLabel(id) : !/^(total|filtered total)/i.test(cells[0]?.trim() ?? '')) unread.push(i+1)
+    else if (id ? !totalLabel(id) : !/^(total|filtered total)/i.test(cells[0]?.trim() ?? '') && !(reported && summaryRow(id,cells[title] ?? ''))) unread.push(i+1)
   }
   if (unread.length) throw refuse('historyCsv',`History rows ${listed(unread)} have no readable Month or Day.${reported ? ' '+wholeMonths : ''}`)
   // Meta's Results are leads for one campaign and link clicks for the next. Only the campaigns can say, so they are never added up.

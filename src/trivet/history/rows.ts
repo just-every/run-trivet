@@ -112,6 +112,9 @@ export function headings(table: string[][], ...names: string[]): number {
 export const totalLabel = (...cells: string[]) => cells.map(cell => cell.trim())
   .find(value => /^(totals?(?:$|:)|filtered total|account total$)/i.test(value)) ?? ''
 
+/** Meta can add one row for all campaigns. It has no campaign ID and no name, or a name that counts the rows. */
+export const summaryRow = (id: string, name: string) => !id && (!name.trim() || /^results from \d/i.test(name.trim()))
+
 export function unknown(value: string): string {
   return /^(--|—|n\/a)$/i.test(value) ? '' : value
 }
@@ -171,7 +174,7 @@ export function readRows(input: Period, table: string[][], findings: string[], g
     const row = i + start + 2
     const cell = (field: keyof typeof columns) => unknown(cells[indexes.get(field) ?? -1]?.trim() ?? '')
     const id = cell('campaign')
-    const total = totalLabel(id) || (id ? '' : totalLabel(cell('name'), cells[0]))
+    const total = totalLabel(id) || (id ? '' : totalLabel(cell('name'), cells[0])) || (indexes.has('starts') && summaryRow(id, cell('name')) ? 'Summary row' : '')
     // The label can stand where a date, customer or currency belongs. It is not a wrong one.
     const get = (field: keyof typeof columns) => total && totalLabel(cell(field)) ? '' : cell(field)
     try {
