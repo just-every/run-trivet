@@ -107,7 +107,7 @@ function keepDeleted(args: Record<string,unknown>, rows: number[]) {
   if (args.update === true && rows.length) throw new ToolRefusal('person_deleted',deletedNotice(rows)+'. Nothing was saved, because an update would bring them back. Take these rows out of the sheet and send the files again.',{field:'evidenceCsv'})
 }
 
-const decidedNext = 'Somebody has decided on these months, so they keep the figures of that day and the newer ones in this answer are not saved. Tell the owner both: was holds the saved figures. To bring a month up to date, send its campaign rows and the sales rows of the customers who wrote in it, without undated ones, to trivet.decision.record, with a complete review whose supersedes is the id shown here.'
+const decidedNext = 'Somebody has decided on these months or revised them by hand, so they keep the figures of that day and the newer ones in this answer are not saved. Tell the owner both: was holds the saved figures. To bring a month up to date, send its campaign rows and the sales rows of the customers who wrote in it, without undated ones, to trivet.decision.record, with a complete review whose supersedes is the id shown here.'
 function answer(year: Year, held: Map<string,Held>) {
   const months = year.months.map(row => {
     const {status,saved,figures:_page,...more} = held.get(row.month)!
