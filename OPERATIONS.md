@@ -88,12 +88,12 @@ Going back changes the program and keeps the records. Do not restore the backup 
 1. Read what the newer release says about undo under [What single releases need](#what-single-releases-need). Do not answer waiting requests on the old version.
 2. Stop Trivet and save the records again: `pnpm exec rer export --output exports/NAME-2.rer`.
 3. `git switch --detach OLD`, then `pnpm install --frozen-lockfile`.
-4. If the newer release added tables, copy its new files in `migrations/core` unchanged into the old checkout: `git checkout NEW -- migrations/core`. Without them the old version can refuse to start or to save the records.
+4. If the newer release added a migration, copy its new files in `migrations/core` unchanged into the old checkout: `git checkout NEW -- migrations/core`. Without them the old version can refuse to start or to save the records.
 5. `pnpm exec rer setup --non-interactive --port PORT`, then `pnpm exec rer preview --detach`, then the check in step 8 of [Update](#update).
 
 To take the newer version again: `git switch BRANCH`, the branch you updated (`company` above), and steps 5 to 8 of [Update](#update).
 
-Hosted: `pnpm exec rer deploy --put-back VERSION_ID` serves the version before when both have the same tables. `rer deploy` prints the ID. Otherwise do steps 3 and 4 and run `pnpm exec rer deploy`.
+Hosted: `pnpm exec rer deploy --put-back VERSION_ID` serves the version before when both have the same migrations. `rer deploy` prints the ID. Otherwise do steps 3 and 4 and run `pnpm exec rer deploy`.
 
 ## It stopped working
 
@@ -128,7 +128,9 @@ Read the ones after the version you have, up to the one you take. A release that
 
 ### Trivet 0.1.41
 
-**All months by ad** adds up what each ad cost and brought, and weekly imports and the deletion of a customer are more exact. No migration, setting, binding or scope, and rer stays at 0.2.282. The store stays at 0036.
+**All months by ad** adds up what each ad cost and brought, and weekly imports and the deletion of a customer are more exact. No setting, binding or scope, and rer stays at 0.2.282.
+
+One migration. `0037_erased_events.sql` repairs what the agent reads after a deletion. From 0.1.34 on, a deletion erased the request that had waited for a yes and left its events, if the stored answer of that request named the customer, as a monthly decision does, or an import with the customer in its notes. After that `trivet.events.list` answered `execution_failed` on every call. The migration empties the events of requests that are already erased, so the list answers again, and nobody has to be deleted once more. It adds two triggers and no table, and leaves every other event as it is. The steps of [Update](#update) apply it.
 
 From 0.1.40 there is nothing to decide first. Keys, people, sessions, Pause and Stop go on as before. Refresh `tools/list`: the descriptions of `trivet.decision.list`, `trivet.decision.record`, `trivet.history.import` and `trivet.history.export` say more, and no field was taken away.
 
@@ -139,6 +141,9 @@ After the update:
 1. Send the past months again with the newest files and `"update":true`, as in any week. Months that 0.1.40 counted differently get one new version, such as those of customers who asked in two months, who counted in neither before. `was` holds the old figures, so tell the owner what changed. Sent once more, the same files change nothing. A month that somebody decided on keeps its figures. See [Move in](docs/move-in.md#bring-the-history-in).
 2. Open **All months by ad** under **Saved comparisons** with the owner. If orders name no ad, ask where those customers came from before an ad is stopped or raised.
 3. If customers were deleted on an earlier version, a payment that names only their job, receipt or click number is not recognised as theirs. [People deleted before Trivet 0.1.41](docs/delete-a-person.md#people-deleted-before-trivet-0141) has the steps.
+4. If customers were deleted on an earlier version, call `trivet.events.list` once without `after`. It answers again, also with what happened while it failed.
+
+A backup made before the update can be restored into this version. The restore repairs the events as well, so `compare-copies.mjs` names those of erased requests as changed.
 
 Tell the owner that this was tried with invented files on a local database only, never with a real Meta or Google account or a real deployment.
 
@@ -146,13 +151,13 @@ From an older version, follow [Trivet 0.1.38](#trivet-0138) and the ones before 
 
 Undo: 0.1.40 has the same tables and reads every month as it was saved.
 
-1. Follow [Go back](#go-back) without its step 4. Hosted, `rer deploy --put-back` works.
+1. Follow [Go back](#go-back) with its step 4, which copies `0037_erased_events.sql`. Never remove the migration. With it the events stay readable on 0.1.40, also after another deletion there. Hosted, `rer deploy --put-back` does not cross this release, so run `rer deploy` as described there.
 2. Leave the Campaign ID blank there where it says `none`. 0.1.40 takes `none` for a campaign it does not know.
 3. Save sales files with commas. 0.1.40 refuses semicolons.
 4. Take the payments of deleted customers out of the sheet yourself. 0.1.40 does not recognise one that names only a job, receipt or click number.
 5. A month that an update on 0.1.40 changes counts customers who asked in two months in neither again. The next update after the return puts that right.
 
-For the [rehearsal](tests/release-40-return.mjs), keep the built `dist/server` of 0.1.40 outside the checkout, build this version and run `TRIVET_PARENT_40=/path/to/server node --experimental-strip-types --test tests/release-40-return.mjs`.
+For the [rehearsal](tests/release-40-return.mjs), keep the built `dist/server` of 0.1.40 outside the checkout, build this version and run `TRIVET_PARENT_40=/path/to/server node --experimental-strip-types --test tests/release-40-return.mjs`. [The one for deletions](tests/release-40-deletion-return.mjs) runs the same way.
 
 ### Trivet 0.1.40
 

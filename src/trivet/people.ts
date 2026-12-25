@@ -14,7 +14,7 @@ import { reconcileRows } from './evidence/reconcile.ts'
 import type { Report, Submission } from './model.ts'
 
 // Everything Trivet keeps about a customer sits in the sales rows of saved comparisons, in the reasons people typed,
-// and for a while in the agent door's stored answers. A deletion rewrites all three, in every version of a month.
+// and in what the agent door keeps of the calls. A deletion rewrites all three, in every version of a month.
 const entity = 'trivet.person'
 const plain = (value: string) => value.normalize('NFC').trim().replace(/\s+/g,' ').toLowerCase()
 const hash = (value: string) => createHash('sha256').update(entity+'\0'+value).digest('hex')

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import spec from '../management/integration/deployment-spec.json' with {type:'json'}
 import { heldPolicy } from '../node_modules/@runeditrun/rer/modules/agent-door/conformance/crypto.mjs'
+import { splitSqlStatements } from '../scripts/delivery/base/sql-statements.mjs'
 import { writeRows } from '../src/trivet/csv.ts'
 import { account, files, office, sheet, tables, usd } from './office.mjs'
 
@@ -11,22 +12,26 @@ const wrote = (contact,deal,campaign,booked) => ({'Contact ID':contact,'Deal ID'
 const paid = (deal,receipt,amount) => ({'Deal ID':deal,'Receipt ID':receipt,'Account ID':account,'Payment date':'2032-03-20',Amount:String(amount),Currency:'USD'})
 const buyer = [wrote('C1','O1',tables,1000),paid('O1','R1',400)], friend = ad => [wrote('C3','O3',ad,300),paid('O3','R3',300)]
 const early = [wrote('C4','O4',tables,70),paid('O4','R4',70)], late = [wrote('C5','O5',tables,50),paid('O5','R5',50)]
+const migrations = spec.migrations.slice(0,36), added = spec.migrations.slice(36)
+async function migrate({database}) { const db = await database(); for (const {sql} of added) await db.batch(splitSqlStatements(sql).map(s => db.prepare(s))) }
 /** Somebody who asked in two months. 0.1.40 counted no inquiry of theirs at all. */
 const twice = ['2032-02-05','2032-03-05'].map(day => ({'Contact ID':'C6','Campaign ID':tables,'Account ID':account,'Interaction date':day,'Qualified date':day}))
 
 test('a month that 0.1.40 saved with "none" is brought up to date, and one without payments never shows zero',async t => {
-  const {write,list,worker} = await office(t,{server:process.env.TRIVET_PARENT_40,migrations:spec.migrations})
+  const {write,list,worker} = await office(t,{server:process.env.TRIVET_PARENT_40,migrations})
   const evidenceCsv = sheet([...buyer,...friend('none')]), february = async () => (await list('2032-02')).months[0]
   assert.equal((await write('history.import',{...files,evidenceCsv})).saved,2)
+  await migrate(worker)
   await worker.restart()
   assert.equal((await february()).noAdBrought,undefined)
   assert.equal((await write('history.import',{...files,evidenceCsv,update:true})).updated,1)
   assert.equal((await february()).noAdBrought.received[0].micros,usd(300))
   assert.equal((await write('history.import',{...files,evidenceCsv,update:true})).updated,0)
 
-  const other = await office(t,{server:process.env.TRIVET_PARENT_40,migrations:spec.migrations})
+  const other = await office(t,{server:process.env.TRIVET_PARENT_40,migrations})
   const bare = writeRows([['Contact ID','Deal ID','Campaign ID','Account ID','Interaction date','Qualified date','Won date','Booked','Currency'],['C1','O1',tables,account,'2032-02-10','2032-02-12','2032-02-20','1000','USD']])
   assert.equal((await other.write('history.import',{...files,evidenceCsv:bare})).saved,2)
+  await migrate(other.worker)
   await other.worker.restart()
   const {byAd:[yard],months:[saved]} = await other.list('2032-02')
   assert.deepEqual([saved.noPayments,...['won','receivedMicros','owedMicros','returnOnSpend'].map(key => yard.ads.find(ad => ad.name === 'Tables')[key])],[true,1,null,null,null])
@@ -36,8 +41,8 @@ test('a month that 0.1.40 saved with "none" is brought up to date, and one witho
 test('0.1.40 goes on with what this version saved, and this version with what 0.1.40 saved',async t => {
   const server = process.env.TRIVET_PARENT_40
   assert.ok(server,'Set TRIVET_PARENT_40 to the built dist/server of 0.1.40')
-  assert.deepEqual([spec.migrations.length,spec.migrations.at(-1).name],[36,'0036_staged_comparisons.sql'])
-  const {worker,write,preview,list,page} = await office(t,{server,migrations:spec.migrations})
+  assert.deepEqual([migrations.at(-1).name,added.map(m => m.name)],['0036_staged_comparisons.sql',['0037_erased_events.sql']])
+  const {worker,write,preview,list,page} = await office(t,{server,migrations})
   const february = async () => (await list('2032-02')).months[0], budgets = async () => (await worker.call('budgets:read','budget.list',{}))
   const named = async rows => (await preview({evidenceCsv:sheet(rows)})).deletedPeople?.rows
   const update = async rows => { const answer = await write('history.import',{...files,evidenceCsv:sheet(rows),update:true}); assert.equal(answer.code,undefined,JSON.stringify(answer)); return answer }
@@ -57,6 +62,7 @@ test('0.1.40 goes on with what this version saved, and this version with what 0.
     budget:await waits(worker.call('budgets:write','budget.save',{idempotency_key:'may',proposal:{month:'2032-05',newSpendMicros:0,currency:'USD',rationale:'As in April.',outside:{...outside,through:'2032-04-14',spentMicros:0}}}))}
 
   // The update. The pages of these requests read differently now, so a yes to the old page closes them, nothing runs and the agent asks again.
+  await migrate(worker)
   await worker.restart()
   const answers = {}
   for (const [name,id] of Object.entries(waiting)) {

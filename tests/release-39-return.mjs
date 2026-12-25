@@ -2,6 +2,7 @@
 //   TRIVET_PARENT_39=/path/to/0.1.39/dist/server node --experimental-strip-types --test tests/release-39-return.mjs
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { splitSqlStatements } from '../scripts/delivery/base/sql-statements.mjs'
 import spec from '../management/integration/deployment-spec.json' with {type:'json'}
 import network from './ad-network.mjs'
 import { campaign, held, movedClock } from './campaign-review.mjs'
@@ -13,10 +14,11 @@ const day = n => new Date(Date.now()+n*864e5).toISOString().slice(0,10)
 test('a stop that no read has confirmed waits through 0.1.39, and ends after the return',async t => {
   const server = process.env.TRIVET_PARENT_39
   assert.ok(server,'Set TRIVET_PARENT_39 to the built dist/server of 0.1.39')
-  assert.deepEqual([spec.migrations.length,spec.migrations.at(-1).name],[36,'0036_staged_comparisons.sql'])
+  const migrations = spec.migrations.slice(0,36), added = spec.migrations.slice(36)
+  assert.deepEqual([migrations.at(-1).name,added.map(m => m.name)],['0036_staged_comparisons.sql',['0037_erased_events.sql']])
   const clock = movedClock(t), stops = []
   let answers = true
-  const {call,policy,owner,hour,restart,signIn} = await campaignWorker(t,async request => {
+  const {call,policy,owner,hour,database,restart,signIn} = await campaignWorker(t,async request => {
     const url = new URL(request.url)
     if (url.pathname.endsWith('/status')) {
       stops.push(url.pathname.split('/')[2])
@@ -24,7 +26,7 @@ test('a stop that no read has confirmed waits through 0.1.39, and ends after the
     }
     const answer = await network.fetch(request)
     return new Response(await answer.text(),{status:answer.status})
-  },clock.instant,true,{},{server,migrations:spec.migrations})
+  },clock.instant,true,{},{server,migrations})
   await signIn()
   const apply = args => call('campaigns:write','campaign.apply',args), read = args => call('campaigns:read','campaign.read',args)
   const create = (key,name = key,endDate = day(40)) => ({op:'create',launch:true,idempotency_key:key,campaign:{...campaign,key,name,dailyBudgetMicros:usd(5),capMicros:usd(50),
@@ -49,6 +51,8 @@ test('a stop that no read has confirmed waits through 0.1.39, and ends after the
   const plain = await wait('plain'), late = await wait('late','late',day(1)), copy = await wait('copy','done')
 
   // After the update a person stops ads that 0.1.39 bought, also while the network is silent.
+  const db = await database()
+  for (const {sql} of added) await db.batch(splitSqlStatements(sql).map(s => db.prepare(s)))
   await restart()
   assert.match(await page('/app?stop='+ads.agents.id),/This ad is stopped/)
   await press(ads.done.id)

@@ -21,6 +21,7 @@ Call `trivet.person.delete` (`decisions:write`) with the same `person` and a new
 - Their sales rows leave every version of every month. Rows that name only their deal, receipt or click go too. A deal, receipt or click that also stands on another customer's row stays theirs. A number of up to six digits counts as the person only in the contact column, because elsewhere it can be a score or a number of staff.
 - The money and leads of those months go down by what they bought. Spend, decisions, dates and other customers stay.
 - Their name in typed reasons, and in the notes and source name of an import, becomes `[deleted]`. So does a contact ID or phone number of three or more digits that you sent, where it stands as a word of its own. Look through the reasons once more for other ways to write it.
+- What the agent's record holds about a call with their data goes as a whole: the stored answer, the request with its yes or no, its entries in the record of work and its events. **Agents** then shows the time, the action and the outcome as **Erased record**, and no longer who asked. `trivet.events.list` leaves these events out and goes on with all others. The record of the deletion itself stays.
 - A restore leaves a copy of the whole backup in the database. `restoreCopy: true` means the person can be in it. Any deletion removes that copy.
 - Policy can ask the owner for a yes first, or block deleting. The person who sets the policy decides. The page that asks shows only the start of each name or number, the months, and until it is answered the days the customer first wrote and ordered. Tell the owner who it is and these days beforehand, so that they can compare them with their own papers.
 
@@ -47,6 +48,8 @@ An earlier Trivet kept a check of what you sent and of the contact ID, and none 
 4. Save the longer list and delete the separate installation and the backup.
 
 Without such a backup, take the payment and refund lines of these people out of the sheet yourself.
+
+From 0.1.34 to 0.1.40 a deletion could also leave events of an erased request behind, and then `trivet.events.list` answered `execution_failed` on every call. The update to 0.1.41 repairs that by itself. Nobody has to be deleted again for it.
 
 ## What the next import and the export do
 

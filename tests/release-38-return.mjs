@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { autonomousPolicy, heldPolicy } from '../node_modules/@runeditrun/rer/modules/agent-door/conformance/crypto.mjs'
+import { splitSqlStatements } from '../scripts/delivery/base/sql-statements.mjs'
 import spec from '../management/integration/deployment-spec.json' with {type:'json'}
 import network from './ad-network.mjs'
 import { campaignWorker, Request } from './campaign-worker.mjs'
@@ -22,7 +23,8 @@ const all = Object.fromEntries(kinds.map(name => [name,'executed']))
 test('0.1.38 records, keys, Pause and waiting requests survive the update, the way back and the return',async t => {
   const server = process.env.TRIVET_PARENT_38
   assert.ok(server,'Set TRIVET_PARENT_38 to the built dist/server of 0.1.38')
-  assert.deepEqual([spec.migrations.length,spec.migrations.at(-1).name],[36,'0036_staged_comparisons.sql'])
+  const migrations = spec.migrations.slice(0,36), added = spec.migrations.slice(36)
+  assert.deepEqual([migrations.at(-1).name,added.map(m => m.name)],['0036_staged_comparisons.sql',['0037_erased_events.sql']])
   const hidden = new Set(), {controlMicros:_,month:past,...shared} = month
   const files = {...shared,source:'Old tool',accountCsv:`Month,Cost\n${past},725`,
     historyCsv:month.historyCsv.split('\n').map((line,i) => line+(i ? ','+past : ',Month')).join('\n')}
@@ -33,7 +35,7 @@ test('0.1.38 records, keys, Pause and waiting requests survive the update, the w
     if (asked && hidden.has(asked)) return Response.json({campaigns:[]})
     const answer = await network.fetch(request)
     return new Response(await answer.text(),{status:answer.status})
-  },undefined,true,{},{server,migrations:spec.migrations})
+  },undefined,true,{},{server,migrations})
   await signIn()
   const apply = (key,args) => call('campaigns:write','campaign.apply',{...args,idempotency_key:key})
   const buy = key => apply(key,{op:'create',launch:true,campaign:ad(key)})
@@ -121,6 +123,8 @@ test('0.1.38 records, keys, Pause and waiting requests survive the update, the w
   const old = await wait('old'), untouched = await wait('untouched'), before = bought, saved = await records()
 
   // The update adds no table and nobody signs in again.
+  const db = await database()
+  for (const {sql} of added) await db.batch(splitSqlStatements(sql).map(s => db.prepare(s)))
   await restart()
   assert.deepEqual(await records(),saved)
   assert.deepEqual(await answers(old),all)

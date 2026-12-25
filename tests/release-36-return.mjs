@@ -19,7 +19,7 @@ test('0.1.36 people, access and requests survive the update, the way back and th
   const server = process.env.TRIVET_PARENT_36
   assert.ok(server,'Set TRIVET_PARENT_36 to the built dist/server of 0.1.36')
   const migrations = spec.migrations.slice(0,32), added = spec.migrations.slice(32)
-  assert.deepEqual([migrations.at(-1).name,added.map(m => m.name)],['0032_agent_standing_approvals.sql',['0033_orders.sql','0034_business_open.sql','0035_lost_purchases.sql','0036_staged_comparisons.sql']])
+  assert.deepEqual([migrations.at(-1).name,added.map(m => m.name)],['0032_agent_standing_approvals.sql',['0033_orders.sql','0034_business_open.sql','0035_lost_purchases.sql','0036_staged_comparisons.sql','0037_erased_events.sql']])
   let bought = 0
   const {call,policy,owner,database,restart,claimed,operator,send,origin} = await campaignWorker(t,async request => {
     if (request.method === 'POST' && new URL(request.url).pathname === '/campaigns') bought++
