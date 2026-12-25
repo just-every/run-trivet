@@ -22,7 +22,7 @@ Call `trivet.person.delete` (`decisions:write`) with the same `person` and a new
 - The money and leads of those months go down by what they bought. Spend, decisions, dates and other customers stay.
 - Their name in typed reasons, and in the notes and source name of an import, becomes `[deleted]`.
 - A restore leaves a copy of the whole backup in the database. `restoreCopy: true` means the person can be in it. Any deletion removes that copy.
-- Policy can ask the owner for a yes first, or block deleting. The person who sets the policy decides. The page that asks stays in the records, so it shows only the start of each name or number, the months, and the days the customer first wrote and ordered. Tell the owner who it is and these days beforehand, so that they can compare them with their own papers.
+- Policy can ask the owner for a yes first, or block deleting. The person who sets the policy decides. The page that asks shows only the start of each name or number, the months, and until it is answered the days the customer first wrote and ordered. Tell the owner who it is and these days beforehand, so that they can compare them with their own papers.
 
 Success is `left.none: true`. Otherwise `next` says what to do. Trivet cannot reach the places in `outsideTrivet`: delete the person in the CRM, the payment records and the exports you kept, or the next import brings them back.
 

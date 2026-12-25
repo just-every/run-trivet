@@ -454,11 +454,14 @@ test('a Meta Ads Manager export goes in as downloaded, and a row that fits no mo
   assert.deepEqual([gone.deleted?.comparisons.length,gone.left?.none],[2,true],JSON.stringify(gone))
   const clean = await odd.call('decisions:read','history.export',{from:'2032-02',to:'2032-03'})
   assert.deepEqual([clean.files[0].import.source,clean.imports[0].source,clean.files[0].import.historyCsv],['Sheet of [deleted]','Sheet of [deleted]',files.files[0].import.historyCsv])
-  // Whoever is asked for the yes sees only the start of the number, and the days to compare with their own papers.
+  // Whoever is asked for the yes sees the days to compare with their own papers, and none of it once the request is closed.
   await odd.policy(false,heldPolicy())
   const wait = (await odd.call('decisions:write','person.delete',{person:['C1'],idempotency_key:'c1-asked'})).approval.id
-  const {target,items} = (await (await odd.owner('/agents/api/approvals/'+wait)).json()).approval.summary
-  assert.deepEqual([target.name.includes('C1'),items.filter(item => /^(First wrote|Ordered)/.test(item))],[true,['First wrote: 2032-02-10','Ordered: 2032-02-20']],JSON.stringify([target,items]))
+  const asking = async () => (await (await odd.owner('/agents/api/approvals/'+wait)).json()).approval
+  const {summary,revision,summary_sha256} = await asking()
+  assert.match(summary.target.name,/^Customer .* · first wrote 2032-02-10 · ordered 2032-02-20$/)
+  assert.equal((await odd.owner(`/agents/api/approvals/${wait}/reject`,{method:'POST',body:JSON.stringify({revision,summary_sha256})})).status,200)
+  assert.doesNotMatch(JSON.stringify(await asking()),/2032-02-10|2032-02-20/)
   await odd.policy()
   // Nobody is asked for a yes that must save nothing, and the page warns only of deleted people whom a yes brings back.
   assert.equal((await odd.call('decisions:write','person.delete',{person:['C1'],idempotency_key:'c1'})).left?.none,true)

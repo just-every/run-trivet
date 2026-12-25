@@ -298,7 +298,7 @@ function hint(value: string) {
 /** Whoever says yes sees only the start of a number. The days let them compare it with their own papers. A cell that is no day stays out. */
 function days(what: string, cells: string[]) {
   const found = [...new Set(cells.map(cell => cell.trim()).filter(cell => /^\d{4}-\d\d-\d\d$/.test(cell)))].sort()
-  return found.length ? [`${what}: ${found.slice(0,5).join(', ')}${found.length > 5 ? ` and ${found.length-5} more days` : ''}`] : []
+  return found.length ? ` · ${what} ${found.slice(0,5).join(', ')}${found.length > 5 ? ` and on ${found.length-5} more days` : ''}` : ''
 }
 const outside = ['Backups and archives made before this deletion','Exports, CRM and payment records the sales rows came from','Audience lists at an ad network',
   'Unused space in a local database file until it is written over, and Cloudflare’s own copies of a hosted database for up to 30 days']
@@ -336,11 +336,12 @@ export function personTools(secret: string) {
       // The list is only checks, so the page says how many of them this installation has really seen before.
       const before = new Set((await deletions(ctx.db)).map(entry => entry.split('.')[0])), unknown = sent.filter(entry => !before.has(entry.split('.')[0])).length
       const reasons = found.places.filter(place => place.text).length+found.campaignDecisions.length+found.budgets.length
-      return {target:{name:person.length ? 'Customer '+person.map(hint).join(', ')+(sent.length ? ' and a deletions list' : '') : unknown ? 'People on a deletions list' : 'People deleted earlier'},items:[
+      // The name of a target leaves the record once the request is closed. The items stay.
+      const seen = [days('first wrote',found.places.flatMap(place => place.wrote)),days('ordered',found.places.flatMap(place => place.ordered))].join('')
+      return {target:{name:person.length ? 'Customer '+person.map(hint).join(', ')+seen+(sent.length ? ' and a deletions list' : '') : unknown ? 'People on a deletions list' : 'People deleted earlier'},items:[
         ...sent.length ? [`Deletions list: ${sent.length} entries, ${unknown} of them never deleted here`] : [],
         ...unknown ? ['That is right only after restoring an older backup. Otherwise these are customers you still have.'] : [],
         `${rows} sales rows in ${found.places.length} saved comparisons, older versions of a month included`,...found.places.length ? ['Months: '+[...new Set(found.places.map(place => place.month))].join(', ')] : [],
-        ...person.length ? [...days('First wrote',found.places.flatMap(place => place.wrote)),...days('Ordered',found.places.flatMap(place => place.ordered))] : [],
         ...rows ? ['Totals of those months change'] : [],...reasons ? [`Words cut from typed reasons, notes or source names in ${reasons} saved records`] : [],'Cannot be undone. No ads change.']}
     },
     async run(args,ctx) {
