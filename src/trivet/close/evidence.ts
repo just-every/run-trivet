@@ -3,7 +3,8 @@ import { coverage, share } from '../decision/coverage.ts'
 import { cohortDates } from '../decision/reasons.ts'
 import { cameToNothing, countedElsewhere } from '../evidence/reconcile.ts'
 import { idText, type Decision, type Match, type Report } from '../model.ts'
-import { amount, escape, fold, monthLabel, ranges } from './format.ts'
+import { stillOwed } from '../evidence/owed.ts'
+import { amount, campaignLabel, escape, fold, monthLabel, ranges } from './format.ts'
 
 export function measures({period:p,history,evidence,campaigns,unmatchedSpend}:Report) {
   const data = coverage(p.currency,history,evidence)
@@ -37,10 +38,10 @@ export function comparison({report,id}:Decision) {
   const {period:p,history,evidence,campaigns} = report
   const data = coverage(p.currency,history,evidence)
   const money = amount(p.currency)
-  const {immature,completeOn} = cohortDates(p)
+  const {immature,completeOn} = cohortDates(p), owed = stillOwed(report), label = campaignLabel(campaigns)
   const unitCost = new Intl.NumberFormat('en-US',{style:'currency',currency:p.currency})
   const labels = ['Spend','Reported conversions','Qualified','Cost per lead','Won','Booked','Net','Return']
-  return `<h3>Campaign comparison</h3>${immature?`<p><strong>Not finished.</strong> People who first wrote in ${monthLabel(p.month)} can still become qualified leads until ${escape(completeOn)}, and their orders and payments count after that too. A campaign that shows none today can still get some.</p>`:''}<div class="scroll" tabindex="0"><table><thead><tr><th>Campaign</th>
+  return `<h3>Campaign comparison</h3><p>This is one month. <a href="/app?ads">See all months by ad</a></p>${immature?`<p><strong>Not finished.</strong> People who first wrote in ${monthLabel(p.month)} can still become qualified leads until ${escape(completeOn)}, and their orders and payments count after that too. A campaign that shows none today can still get some.</p>`:''}<div class="scroll" tabindex="0"><table><thead><tr><th>Campaign</th>
     ${labels.map(label=>`<th>${label}</th>`).join('')}</tr></thead><tbody>
     ${campaigns.map((c,i)=>{
       const bucket = data.attributed.get(c.campaign)
@@ -48,12 +49,12 @@ export function comparison({report,id}:Decision) {
       const native = bucket?.currency===p.currency
       const cells = [c.cost===null?'—':money(c.cost),c.conversions??'—',bucket?c.qualified:'—',
         c.costPerQualified==null?'—':unitCost.format(c.costPerQualified/1e6),bucket?c.won:'—',native?money(c.booked):'—',
-        native?money(c.net):'—',!bucket||c.returnOnSpend==null?'—':c.returnOnSpend.toFixed(2)+'×']
-      return `<tr><th scope="row"><a href="/app?id=${id}&amp;step=4#c${i}">${escape(c.name||c.campaign)}</a></th>${cells.map((v,n)=>
+        native?money(c.net):'—',(!bucket||c.returnOnSpend==null?'—':c.returnOnSpend.toFixed(2)+'×')+(native&&owed.get(c.campaign)?` <small>${money(owed.get(c.campaign)!)}<br>still owed</small>`:'')]
+      return `<tr><th scope="row"><a href="/app?id=${id}&amp;step=4#c${i}">${escape(label(c))}</a></th>${cells.map((v,n)=>
         `<td data-label="${labels[n]}">${v}</td>`).join('')}</tr>`
     }).join('')}</tbody></table></div>
     ${tieOut(report)}
-    <p class="note">Return divides matched net by campaign spend. A dash means unavailable. Missing evidence can hide sales.${campaigns.some(c=>c.conversions)?' '+credited:''}</p>`
+    <p class="note">Return divides matched net by campaign spend, so it counts only what was paid. “Still owed” is booked and not paid yet. A dash means unavailable. Missing evidence can hide sales.${campaigns.some(c=>c.conversions)?' '+credited:''}</p>`
 }
 
 export function findings({campaigns,history,evidence}:Report) {

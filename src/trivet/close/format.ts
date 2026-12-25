@@ -12,6 +12,13 @@ export const rounded = (currency:string) => (micros:number) => {
   return cents || !micros ? money(cents) : micros > 0 ? 'less than '+money(1e4) : 'between '+money(-1e4)+' and '+money(0)
 }
 
+/** An ad by its name. Two ads can share one, and then the ID tells them apart. */
+export function campaignLabel(campaigns: {campaign: string; name: string}[]) {
+  const times = new Map<string,number>()
+  for (const {name} of campaigns) times.set(name,(times.get(name) ?? 0)+1)
+  return ({campaign,name}: {campaign: string; name: string}) => !name ? campaign : times.get(name)! > 1 ? `${name} (${campaign})` : name
+}
+
 export const fold =(title:string, lines:string[]) => lines.length ?
   `<details><summary>${title} (${lines.length})</summary><ul>${lines.map(line=>`<li>${escape(line)}</li>`).join('')}</ul></details>` : ''
 
