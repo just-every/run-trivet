@@ -107,11 +107,13 @@ function keepDeleted(args: Record<string,unknown>, rows: number[]) {
   if (args.update === true && rows.length) throw new ToolRefusal('person_deleted',deletedNotice(rows)+'. Nothing was saved, because an update would bring them back. Take these rows out of the sheet and send the files again.',{field:'evidenceCsv'})
 }
 
+const decidedNext = 'Somebody has decided on these months, so they keep the figures of that day and the newer ones in this answer are not saved. Tell the owner both: was holds the saved figures. To bring a month up to date, send its campaign rows and the sales rows of the customers who wrote in it, without undated ones, to trivet.decision.record, with a complete review whose supersedes is the id shown here.'
 function answer(year: Year, held: Map<string,Held>) {
   const months = year.months.map(row => {
     const {status,saved,figures:_page,...more} = held.get(row.month)!
     return {...row.line,...named(row.line.withheld),status,...(saved ? {id:saved.id,importId:saved.imported} : {}),...more}
   })
+  const decided = months.flatMap(({month,status,canUpdate,was}) => status === 'differs' && !canUpdate && !was?.campaignsMissing ? [month] : [])
   const total = (key: 'spendMicros'|'accountMicros'|'differenceMicros'|'qualified'|'won') => months.reduce((sum,row) => sum+row[key],0)
   return {
     account:year.account,currency:year.currency,months,
@@ -119,7 +121,9 @@ function answer(year: Year, held: Map<string,Held>) {
       qualified:total('qualified'),won:total('won'),
       receivedMicros:months.reduce((sum,row) => sum+row.received.find(({currency}) => currency === year.currency)!.micros,0)},
     ...(months.some(row => row.reportedConversions) ? {reportedConversionsNote:credited} : {}),
-    leftOut:{months:year.left,noInquiryDate:{...first(year.undated.rows,5000),received:year.undated.received}},providerWrites:0,
+    leftOut:{months:year.left,noInquiryDate:{...first(year.undated.rows,5000),received:year.undated.received}},
+    ...(year.look.length ? {rowsToCheck:year.look.map(({rows,says}) => ({says,...first(rows,1000)}))} : {}),
+    ...(decided.length ? {decidedMonths:{months:decided,next:decidedNext}} : {}),providerWrites:0,
   }
 }
 
@@ -246,11 +250,13 @@ export const historyImport = defineTool({
     const now = await held(ctx.db,year), stages = stagesOf(input.evidenceCsv), named = (rows: Month[]) => rows.map(row => row.month).join(', ')
     const updated = months.filter(({month}) => args.update === true && now.get(month)!.canUpdate)
     const saved = months.filter(row => now.get(row.month)!.status === 'new' || updated.includes(row)), stay = months.filter(row => !saved.includes(row))
+    const decided = args.update === true ? stay.filter(({month}) => now.get(month)!.canUpdate === false && !now.get(month)!.was!.campaignsMissing) : []
     const kept = new Set(saved.flatMap(row => [...row.sheet])), back = deleted.filter(row => kept.has(row))
     const newer = updated.map(row => beside(`New version of ${row.month}. The older version stays readable.`,now.get(row.month)!.figures!,figures([row],year.currency,stages)))
     return {target:{name:'Ad account '+year.account},items:[
       ...(saved.length ? [`Save ${saved.length} past month${saved.length > 1 ? 's' : ''}: ${named(saved)}`,...figures(saved,year.currency,stages)] : ['Nothing to save. Trivet already has a comparison of every month in these files.']),
       ...(stay.length ? ['Not saved, because a comparison is already there: '+named(stay)] : []),
+      ...decided.map(row => beside(`${row.month} has newer figures in these files. It is not updated, because somebody has decided on it.`,now.get(row.month)!.figures!,figures([row],year.currency,stages))),
       ...(rows ? [`Sales rows without an inquiry date, in no month: ${rows}`+received.map(({currency,micros}) =>
         // The currency is the file's own text. Only a code can be written as money.
         micros === null || !/^[A-Z]{3}$/.test(currency ?? '') ? ', with an amount or currency nobody could read' : `, with ${amount(micros,currency!)}`).join('')] : []),

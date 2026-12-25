@@ -408,6 +408,12 @@ test('a Meta Ads Manager export goes in as downloaded, and a row that fits no mo
     month:'2032-02',controlMicros:usd(400),review,idempotency_key:'decided'})
   const left = await write({...later,update:true,idempotency_key:'late-decided'})
   assert.deepEqual([left.updated,left.months[0].status,left.months[0].canUpdate,await month('2032-02')],[0,'differs',false,[[decided.id,usd(580)]]],JSON.stringify(decided))
+  // The agent is told what to do with the late money, and a person who is asked sees both figures.
+  assert.deepEqual(left.decidedMonths.months,['2032-02'])
+  assert.match(left.decidedMonths.next,/Tell the owner both.*trivet\.decision\.record/)
+  const [then,since] = sided(await page({...args,...later,update:true,idempotency_key:'late-decided-page'}),'2032-02 has newer figures in these files. It is not updated, because somebody has decided on it.')
+  assert.match(then,/^Before\n[^]*Received less refunds: USD 580\.00\b/)
+  assert.match(since,/^After\n[^]*Received less refunds: USD 1450\.00\b/)
   // The files say how many cells a spreadsheet would work out, and keep them as they were. A refund is a number.
   assert.equal((await worker.call('decisions:read','history.export',{from:'2032-02',to:'2032-03'})).formulaCells,undefined)
   const odd = await campaignWorker(t,undefined,() => shift), named = {...args,source:'Sheet of Anna Blum',historyCsv:args.historyCsv.replace('Showroom Saturdays','=Showroom'),
