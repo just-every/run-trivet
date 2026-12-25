@@ -116,7 +116,7 @@ export function campaignsView(campaigns: Campaign[], decisions: CampaignDecision
       : (atLeast > 0 ? left(atLeast,false) : '')+` A campaign that began before this month makes what is left ${atLeast > 0 ? 'uncertain' : 'unknown'} on this page. Your agent can read it.`
     } <a href="/app?budget=${escape(elsewhere.budgetId)}">Open the draft it comes from</a>${
     elsewhere.notCounted ? ` ${escape(elsewhere.notCounted.says)}` : ''}</p>` : ''
-  if (!campaigns.length) return '<h1 class="draft-title">Campaigns</h1><p>No campaigns bought through Trivet yet.</p>'+outside
+  if (!campaigns.length) return '<h1 class="draft-title">Campaigns</h1><p>No campaigns bought through Trivet yet. Ads you run yourself at Meta, Google or another ad company are not listed here. See and stop them there.</p>'+outside
   return `<h1 class="draft-title">Campaigns</h1>
     ${note ? `<p role="status"><strong>${escape(note)}</strong></p>` : ''}
     ${turnedUp.map(c => `<p role="status"><strong>A purchase closed as lost has turned up: <a href="/app?campaigns=${escape(c.id)}#${escape(c.id)}">${escape(c.spec.name)}</a>.</strong> It may be running and costing money. Its cap of ${money(c.spec.capMicros,c.spec.currency)} counts again.</p>`).join('')}

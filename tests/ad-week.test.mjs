@@ -131,7 +131,7 @@ test('an agent runs a week of paid ads inside 1,500 dollars and its owner reads 
   const proposal = {month:'2032-03',newSpendMicros:usd(1500),currency:'USD',revisit:date(5),
     rationale:'Lee set 1,500 dollars for March. Four ads, capped at 450, 450, 300 and 300.'}
   const budget = await say('budgets:write','budget.save',{proposal,idempotency_key:'march'})
-  assert.match(await lee('/app?campaigns'),/No campaigns bought through Trivet yet/)
+  assert.match(await lee('/app?campaigns'),/No campaigns bought through Trivet yet\. Ads you run yourself at Meta, Google or another ad company are not listed here/)
   assert.match(await lee('/app?budgets'),/Actual spend Unmeasured/)
   for (const [key,{name,daily,cap,headline}] of Object.entries(ads)) campaigns[key] = (await apply({op:'create',launch:true,
     idempotency_key:'buy-'+key,campaign:{key,name,currency:'USD',dailyBudgetMicros:usd(daily),capMicros:usd(cap),startDate:date(1),endDate:'2032-03-31',

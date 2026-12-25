@@ -8,7 +8,7 @@ export function entry(drafts: boolean, owner: boolean) {
       <div class="step"><span>2</span><div>Once your agent saves it, review it in ${drafts ? 'Budget drafts' : '<a href="/app?budgets">Budget drafts</a>'}.</div></div>
     </div>
     <p>A draft doesn’t authorise spending or change ad delivery.</p>
-    <footer>Have a closed month? Compare Google Ads exports with leads and payments.
+    <footer>Have a closed month? Compare Google Ads or Meta Ads exports with leads and payments.
       <a href="/app?new">New comparison</a></footer>
   </section>`
 }
