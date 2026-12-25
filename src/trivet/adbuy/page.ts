@@ -113,7 +113,7 @@ export function campaignsView(campaigns: Campaign[], decisions: CampaignDecision
   // Saved records cannot split a campaign from an earlier month, so then at most a lowest figure is known.
   const month = new Date(now).toISOString().slice(0,7)
   const atLeast = elsewhere && 'leftAtLeastMicros' in elsewhere ? elsewhere.leftAtLeastMicros : null
-  const outside = elsewhere ? `<p>This month, as told to Trivet: ${outsideText(elsewhere,elsewhere.currency,rounded)}${
+  const outside = elsewhere ? `<p>This month, as told to Trivet: ${outsideText(elsewhere,month,elsewhere.currency,rounded)}${
     typeof elsewhere.leftMicros === 'number' ? left(elsewhere.leftMicros,true) : typeof atLeast !== 'number' ? ''
       : (atLeast > 0 ? left(atLeast,false) : '')+` A campaign that began before this month makes what is left ${atLeast > 0 ? 'uncertain' : 'unknown'} on this page. Your agent can read it.`
     } <a href="/app?budget=${escape(elsewhere.budgetId)}">Open the draft it comes from</a>${

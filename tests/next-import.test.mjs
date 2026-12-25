@@ -90,16 +90,17 @@ test('a download in another shape gives the same months, and a shortened number 
 })
 
 test('a deleted customer leaves a draft too, and the next sheet names a refund that has only the job number',async t => {
-  const {worker,write,preview} = await office(t)
+  const {worker,write,preview,page} = await office(t)
   const refund = ['','O1','O1-refund','','',account,'2032-02-10','','','2032-03-20','','-80','USD'], other = ['C3','O3','R3','',tables,account,'2032-02-11','2032-02-12','2032-02-20','2032-02-21','100','100','USD']
   const shared = ['','O3','R3-refund','','',account,'2032-02-11','','','2032-03-20','','-10','USD'], sheet = {evidenceCsv:sales(deposit,refund,other,shared)}
   await write('history.import',{...files,...sheet})
-  const draft = await worker.call('budgets:write','budget.save',{idempotency_key:'draft',proposal:{month:'2032-04',newSpendMicros:0,currency:'USD',rationale:'Ads we run ourselves.',
-    outside:{source:'Sheet of Anna Blum',through:'2032-04-13',spentMicros:0,promisedMicros:0,limitMicros:usd(1)}}})
+  const draft = await worker.call('budgets:write','budget.save',{idempotency_key:'draft',proposal:{month:'2032-05',newSpendMicros:0,currency:'USD',rationale:'Ads we run ourselves.',
+    outside:{source:'Sheet of Anna Blum',through:'2032-04-14',spentMicros:0,promisedMicros:0,limitMicros:usd(1)}}})
   assert.ok(draft.id,JSON.stringify(draft))
   const gone = await write('person.delete',{person:['C1','Anna Blum']})
   assert.deepEqual([gone.deleted?.budgets,gone.left?.none],[[draft.id],true],JSON.stringify(gone))
-  assert.match(await (await worker.owner('/app?budget='+draft.id)).text(),/Sheet of \[deleted\]/)
+  // Before a month has a day to report, the draft does not say that nothing was spent in it.
+  assert.match(await page('/app?budget='+draft.id),/no day of 2032-05 is reported yet, the last one is 2032-04-14, and \$0\.00 is promised outside Trivet, from Sheet of \[deleted\]/)
   assert.deepEqual((await preview(sheet)).deletedPeople.rows,[2,3])
 })
 

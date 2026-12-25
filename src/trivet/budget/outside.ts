@@ -16,9 +16,12 @@ export async function toldOutside(db: D1Database, month: string, currency?: stri
 }
 
 /** Reported by whoever saved the draft. Trivet did not measure it. */
-export function outsideText(outside: Outside, currency: string, format: typeof amount | typeof rounded = amount) {
+export function outsideText(outside: Outside, month: string, currency: string, format: typeof amount | typeof rounded = amount) {
   const money = (micros: number) => escape(format(currency)(micros))
-  return `${money(outside.spentMicros)} spent through ${escape(outside.through)} and ${money(outside.promisedMicros)} more promised outside Trivet, from ${escape(outside.source)}.${
+  // A draft saved on the first morning knows no day of its month yet. That is not a month without spending.
+  const spent = outside.through.slice(0,7) < month ? `no day of ${month} is reported yet, the last one is ${escape(outside.through)}, and ${money(outside.promisedMicros)} is`
+    : `${money(outside.spentMicros)} spent through ${escape(outside.through)} and ${money(outside.promisedMicros)} more`
+  return `${spent} promised outside Trivet, from ${escape(outside.source)}.${
     outside.limitMicros === undefined ? '' : ` The limit for the month is ${money(outside.limitMicros)}.`}`
 }
 
