@@ -40,7 +40,7 @@ export function comparison({report,id}:Decision) {
   const {immature,completeOn} = cohortDates(p)
   const unitCost = new Intl.NumberFormat('en-US',{style:'currency',currency:p.currency})
   const labels = ['Spend','Reported conversions','Qualified','Cost per lead','Won','Booked','Net','Return']
-  return `<h3>Campaign comparison</h3>${immature?`<p><strong>Not finished.</strong> Sales from people who first wrote in ${monthLabel(p.month)} still count until ${escape(completeOn)}. A campaign that shows none today can still get some.</p>`:''}<div class="scroll" tabindex="0"><table><thead><tr><th>Campaign</th>
+  return `<h3>Campaign comparison</h3>${immature?`<p><strong>Not finished.</strong> People who first wrote in ${monthLabel(p.month)} can still become qualified leads until ${escape(completeOn)}, and their orders and payments count after that too. A campaign that shows none today can still get some.</p>`:''}<div class="scroll" tabindex="0"><table><thead><tr><th>Campaign</th>
     ${labels.map(label=>`<th>${label}</th>`).join('')}</tr></thead><tbody>
     ${campaigns.map((c,i)=>{
       const bucket = data.attributed.get(c.campaign)

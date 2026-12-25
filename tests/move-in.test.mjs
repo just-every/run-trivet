@@ -401,7 +401,7 @@ test('a Meta Ads Manager export goes in as downloaded, and a row that fits no mo
     [0,1,[['updated',february],['already_saved',undefined]],[[update.months[0].id,usd(1450)]]],JSON.stringify(update))
   // The page marks the older version, and says that February buyers can still pay.
   const shown = (await (await worker.owner('/app?id='+update.months[0].id)).text()).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ')
-  assert.match(shown,/Not finished\. Sales from people who first wrote in February 2032 still count until 2032-05-29\./)
+  assert.match(shown,/Not finished\. People who first wrote in February 2032 can still become qualified leads until 2032-05-29, and their orders and payments count after that too\./)
   assert.match(shown,new RegExp(`ID ${february.slice(0,8)} Replaced by a newer version · Imported`))
   assert.equal(shown.match(/Replaced by a newer version/g).length,1)
   assert.match(await (await worker.owner(`/app?id=${update.months[0].id}&edit`)).text(),/Once you save a decision, a later import leaves the month as it is/)
