@@ -1,49 +1,11 @@
 // The same three files come again week after week. What the calendar, a hand or a deletion changes in between has to arrive,
 // and what only looks different must not. The company and its files are invented, and everything runs on the built Worker.
 import assert from 'node:assert/strict'
-import { after, test } from 'node:test'
-import { writeRows } from '../src/trivet/csv.ts'
-import { campaignWorker, Response } from './campaign-worker.mjs'
-
-// The signer, the store and the Worker share one moved clock.
-const RealDate = Date
-let shift = 0
-globalThis.Date = class extends RealDate {
-  constructor(...args) { super(...(args.length ? args : [RealDate.now()+shift])) }
-  static now() { return RealDate.now()+shift }
-}
-after(() => { globalThis.Date = RealDate })
-const setDay = day => { shift = RealDate.parse(day+'T14:00:00Z')-RealDate.now() }
-const usd = amount => Math.round(amount*1e6)
-
-const account = '1048837261940277', tables = '120210337745120417', showroom = '120208450017730551'
-const head = 'Campaign name,Campaign delivery,Campaign ID,Results,Impressions,Link clicks,Amount spent (USD),Reporting starts,Reporting ends'
-const history = [head,`Tables,active,${tables},4,5000,120,310.25,2032-02-01,2032-02-29`,`Showroom,active,${showroom},200,9000,200,89.75,2032-02-01,2032-02-29`,
-  `Tables,active,${tables},,6000,130,320.00,2032-03-01,2032-03-31`]
-const controls = ['Account name,Account ID,Amount spent (USD),Reporting starts,Reporting ends',`Tables,${account},400.00,2032-02-01,2032-02-29`,`Tables,${account},320.00,2032-03-01,2032-03-31`]
-const columns = ['Contact ID','Deal ID','Receipt ID','Click ID','Campaign ID','Account ID','Interaction date','Qualified date','Won date','Payment date','Booked','Amount','Currency']
-const sales = (...rows) => writeRows([columns,...rows])
-const pays = (receipt,date,amount) => ['C1','O1',receipt,'',tables,account,'2032-02-10','2032-02-12','2032-02-20',date,'1450',String(amount),'USD']
-const deposit = pays('O1-deposit','2032-02-21',580), balance = pays('O1-balance','2032-04-20',870)
-// Nobody ever ordered here, and the sheet gave it a job number all the same.
-const lost = ['C2','O2','','',showroom,account,'2032-02-11','','','','','','']
-const files = {account:'act_'+account,currency:'USD',timeZone:'America/Detroit',extracted:'2032-04-14',asOf:'2032-04-14',qualification:'v1',windowDays:90,
-  source:'Meta Ads Manager',accountCsv:controls.join('\n'),historyCsv:history.join('\n'),evidenceCsv:sales(deposit,balance,lost)}
-
-async function office(t) {
-  setDay('2032-04-14')
-  const worker = await campaignWorker(t,undefined,() => shift)
-  let key = 0
-  const write = (tool,args) => worker.call('decisions:write',tool,{...args,idempotency_key:'week-'+(++key)})
-  return {worker,write,
-    preview:change => worker.call('decisions:read','history.preview',{...files,...change}),
-    list:(from,to = from) => worker.call('decisions:read','decision.list',{from,to}),
-    page:async path => (await (await worker.owner(path)).text()).replace(/<[^>]+>/g,' ').replace(/\s+/g,' '),
-    async day(date) { setDay(date); await worker.restart(); await worker.policy(); await worker.signIn() }}
-}
+import { test } from 'node:test'
+import { account, balance, controls, deposit, files, head, history, lost, office, pays, RealDate, sales, showroom, tables, usd } from './office.mjs'
 
 test('the same files change a month when a payment falls due and when its time is over',async t => {
-  const {worker,write,preview,list,page,day} = await office(t)
+  const {write,preview,list,page,day,send} = await office(t)
   const first = await write('history.import',files), february = first.months[0].id
   assert.equal(first.months[0].received[0].micros,usd(580),JSON.stringify(first))
   // An inquiry that came to nothing is a zero for its ad and no row to repair, with a job number too.
@@ -60,10 +22,7 @@ test('the same files change a month when a payment falls due and when its time i
   assert.doesNotMatch(await page('/app?id='+over.months[0].id),/Not finished/)
   assert.equal((await write('history.import',{...weekly('2032-09-01'),update:true})).updated,0)
   // A row taken out by hand is somebody's work, and is not called a decision.
-  const form = new FormData()
-  form.set('row','4')
-  const typed = new globalThis.Response(form), removed = await worker.owner(`/app?id=${over.months[0].id}&action=remove`,{method:'POST',type:typed.headers.get('content-type'),body:await typed.text()})
-  assert.equal(removed.status,303)
+  assert.ok(await send(`/app?id=${over.months[0].id}&action=remove`,{row:'4'}))
   const kept = await preview({...weekly('2032-09-01'),evidenceCsv:sales(deposit,balance,lost,pays('O1-late','2032-08-01',10)),historyCsv:history.filter(line => !line.includes(showroom)).join('\n')})
   // The month is told to be somebody's also when the new report lacks an ad.
   assert.deepEqual([kept.months[0].decided,kept.months[0].was.campaignsMissing,kept.decidedMonths.months],['revised it by hand',[showroom],['2032-02']])

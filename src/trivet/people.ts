@@ -77,45 +77,55 @@ type Change = {table: 'trivet_campaign_decisions'|'trivet_budget_drafts'; id: st
 const stored = {trivet_campaign_decisions:'reasons',trivet_budget_drafts:'proposal'}
 type Cleaned = NonNullable<ReturnType<typeof cleaned>>
 
-type Theirs = {contacts: Set<string>; links: Set<string>; found: Set<string>; named: Set<string>}
-/** The contact IDs, deals and receipts of these people in every saved sales row. */
-async function identify(db: D1Database, target: Who): Promise<Theirs> {
+type Theirs = {contacts: Map<string,string>; links: Set<string>; others: Set<string>; found: Set<string>; named: Set<string>}
+type Columns = ReturnType<typeof personColumns>
+const idsOf = (columns: Columns, cells: string[]) => columns.contact.map(i => cells[i]?.trim()).filter(Boolean)
+const linksOf = (columns: Columns, cells: string[]) => columns.links.flatMap(({at,kind}) => cells[at]?.trim() ? [kind+'\0'+plain(cells[at])] : [])
+/** The columns of this row that name the person. Beside a contact ID a short number elsewhere is a count or a score. */
+const names = (target: Who, columns: Columns, cells: string[], ids: string[]) => [...columns.contact,...columns.other.filter(i => !ids.length || !/^\d{1,6}$/.test(cells[i]?.trim() ?? ''))]
+  .filter(i => cells[i] && is(target,cells[i]))
+/** A row without a contact is theirs by any of its numbers, unless one of them is another customer's. */
+const loose = ({links,others}: Pick<Theirs,'links'|'others'>, own: string[]) => own.some(link => links.has(link)) && !own.some(link => others.has(link))
+/** The contact IDs, deals and receipts of these people in every one of these sales files. */
+async function identify(files: () => AsyncIterable<{head: string[]; rows: Iterable<string[]>}>, target: Who): Promise<Theirs> {
   // Another month can know the same person by the contact ID alone, and a refund row by the deal or receipt alone.
-  const contacts = new Set<string>(), found = new Set<string>(), named = new Set<string>()
-  let links = new Set<string>(), size = -1
-  while (size !== contacts.size) {
-    size = contacts.size
-    const theirs = new Set<string>(), others = new Set<string>()
-    for await (const {sources} of comparisons(db)) {
-      const grid = parseCsv((JSON.parse(sources) as Submission).evidenceCsv), columns = personColumns(grid[0] ?? [])
-      for (const cells of grid.slice(1)) {
-        const ids = columns.contact.map(i => cells[i]?.trim()).filter(Boolean)
-        let match = ids.some(id => contacts.has(id))
-        for (const i of [...columns.contact,...columns.other]) if (cells[i] && is(target,cells[i])) { match = true; found.add(cells[i].trim()); named.add(grid[0][i].trim()) }
-        if (match) for (const id of ids) contacts.add(id)
-        for (const i of columns.links) if (cells[i]?.trim()) {
-          const link = grid[0][i].trim()+'\0'+cells[i].trim()
-          if (match || !ids.length && is(target,link)) theirs.add(link)
-          else if (ids.length) others.add(link)
-        }
+  const contacts = new Map<string,string>(), found = new Set<string>(), named = new Set<string>()
+  let links = new Set<string>(), others = new Set<string>(), size = -1
+  while (size !== contacts.size+links.size) {
+    size = contacts.size+links.size
+    const theirs = new Set<string>(), rest = new Set<string>()
+    for await (const {head,rows} of files()) {
+      const columns = personColumns(head)
+      for (const cells of rows) {
+        const ids = idsOf(columns,cells), own = linksOf(columns,cells), by = names(target,columns,cells,ids)
+        for (const i of by) { found.add(cells[i].trim()); named.add(head[i].trim()) }
+        const match = by.length > 0 || ids.some(id => contacts.has(plain(id)))
+        if (match) for (const id of ids) contacts.set(plain(id),contacts.get(plain(id)) ?? id)
+        for (const link of own) if (match || !ids.length && (is(target,link) || loose({links,others},own))) theirs.add(link)
+          else if (ids.length) rest.add(link)
       }
     }
     // A deal shared with another customer stays theirs.
+    others = rest
     links = new Set([...theirs].filter(link => !others.has(link)))
   }
-  return {contacts,links,found,named}
+  return {contacts,links,others,found,named}
+}
+const isTheirs = (target: Who, theirs: Theirs, columns: Columns, cells: string[]) => {
+  const ids = idsOf(columns,cells)
+  return ids.some(id => theirs.contacts.has(plain(id))) || !ids.length && loose(theirs,linksOf(columns,cells)) || names(target,columns,cells,ids).length > 0
+}
+const saved = (db: D1Database) => async function* () {
+  for await (const {sources} of comparisons(db)) { const [head = [],...rows] = parseCsv((JSON.parse(sources) as Submission).evidenceCsv); yield {head,rows} }
 }
 
 /** One saved comparison as it reads without these people, or null if it holds none of them. */
-function cleaned(target: Who, {contacts,links,found}: Theirs, row: Pick<Row,'snapshot'|'sources'>) {
+function cleaned(target: Who, theirs: Theirs, row: Pick<Row,'snapshot'|'sources'>) {
   const input = JSON.parse(row.sources) as Submission, report = JSON.parse(row.snapshot) as Report
   const grid = parseCsv(input.evidenceCsv), columns = personColumns(grid[0] ?? []), left = grid.slice(0,1)
-  const wrote: string[] = [], ordered: string[] = []
+  const {found} = theirs, wrote: string[] = [], ordered: string[] = []
   for (const cells of grid.slice(1)) {
-    const ids = columns.contact.map(i => cells[i]?.trim()).filter(Boolean)
-    let match = ids.some(id => contacts.has(id)) || !ids.length && columns.links.some(i => links.has(grid[0][i].trim()+'\0'+cells[i]?.trim()))
-    for (const i of columns.other) if (!match && cells[i]) match = is(target,cells[i])
-    if (!match) { left.push(cells); continue }
+    if (!isTheirs(target,theirs,columns,cells)) { left.push(cells); continue }
     for (const i of columns.wrote) wrote.push(cells[i] ?? '')
     for (const i of columns.ordered) ordered.push(cells[i] ?? '')
   }
@@ -138,7 +148,7 @@ function cleaned(target: Who, {contacts,links,found}: Theirs, row: Pick<Row,'sna
  * because all of them together do not fit in memory. */
 async function search(db: D1Database, target: Who, use?: (row: Row, next: Cleaned) => Promise<void>) {
   target.read = 0
-  const theirs = await identify(db,target), {contacts,links,found,named} = theirs
+  const theirs = await identify(saved(db),target), {links,found,named} = theirs, contacts = [...theirs.contacts.values()]
   const changes: Change[] = [], places: {id: string; month: string; account: string; rows: number; text: boolean; wrote: string[]; ordered: string[]}[] = []
   for await (const row of comparisons(db)) {
     const next = cleaned(target,theirs,row)
@@ -161,18 +171,20 @@ async function search(db: D1Database, target: Who, use?: (row: Row, next: Cleane
   const needles = JSON.stringify([...new Set([...target.known,...found,...contacts].flatMap(value => [value,quote(value).slice(1,-1)]))].filter(value => value.length > 2)
     .map(value => JSON.stringify(value).slice(1,-1).replace(/[A-Z]/g,letter => letter.toLowerCase())))
   const holds = (column: string) => `EXISTS(SELECT 1 FROM json_each(?1) needle WHERE instr(lower(${column}),needle.value)>0)`
-  const ids = async (sql: string) => (await db.prepare(sql).bind(needles).all<{id: string}>()).results.map(row => row.id)
+  const ids = async (sql: string, sought = needles) => (await db.prepare(sql).bind(sought).all<{id: string}>()).results.map(row => row.id)
   // Only these tools answer with sales rows or typed reasons. A number in a campaign answer is not a person.
   const about = `(SELECT id FROM agent_door_audit WHERE json_extract(row,'$.tool') IN ('trivet.decision.record','trivet.history.import','trivet.budget.save','trivet.campaign.decide'))`
   const answers = await ids(`SELECT decision_id AS id FROM agent_door_calls WHERE state NOT IN ('running','pending') AND decision_id IN ${about} AND ${holds('outcome')}
     UNION SELECT json_extract(saved,'$.decision_id') FROM agent_door_approvals WHERE state NOT IN ('pending','executing')
-      AND json_extract(saved,'$.decision_id') IN ${about} AND (${holds('result')} OR ${holds('saved')})`)
+      AND json_extract(saved,'$.decision_id') IN ${about} AND (${holds('result')} OR ${holds('saved')})`,
+    // A short number is not looked for in a text, but an answer that shows one of these comparisons shows its rows.
+    JSON.stringify([...JSON.parse(needles),...places.filter(place => place.rows).map(place => place.id)]))
   const waiting = await ids(`SELECT id FROM agent_door_approvals WHERE state='pending' AND json_extract(saved,'$.tool') NOT LIKE 'trivet.person.%' AND ${holds('saved')}`)
   // A finished restore leaves the whole backup it read in this table, cut into pieces. A name can lie across two of them.
   const pieces = await db.prepare(`SELECT 1 FROM rer_portability_segments piece JOIN rer_portability_jobs job ON job.id=piece.job
     LEFT JOIN rer_portability_segments after ON after.job=piece.job AND after.part=piece.part AND after.segment=piece.segment+1
     WHERE job.kind='import' AND job.phase='complete' AND ${holds("piece.data||substr(coalesce(after.data,''),1,1000)")} LIMIT 1`).bind(needles).first()
-  return {changes,places,contacts:[...contacts],links:[...links],columns:[...named],answers,waiting,restoreCopy:!!pieces,
+  return {changes,places,contacts,links:[...links],columns:[...named],answers,waiting,restoreCopy:!!pieces,
     campaignDecisions:changes.filter(row => row.table === 'trivet_campaign_decisions').map(row => row.id),
     budgets:changes.filter(row => row.table === 'trivet_budget_drafts').map(row => row.id)}
 }
@@ -195,7 +207,7 @@ async function deletions(db: D1Database) {
 export async function withoutDeleted(db: D1Database) {
   const known = await deletions(db), target = who([],known,'Ask for fewer months at once.')
   if (!known.length) return () => null
-  const theirs = await identify(db,target)
+  const theirs = await identify(saved(db),target)
   return (row: Pick<Row,'snapshot'|'sources'>) => cleaned(target,theirs,row)
 }
 
@@ -206,19 +218,12 @@ export const deletedNotice = (rows: number[]) => `Sales row${rows.length > 1 ? '
 /** The rows of a sales file, as it numbers them, that are about somebody deleted earlier: the ones that name the person, and
  * those without a contact that name only their deal, receipt or click. A deal shared with another customer stays theirs. */
 export async function deletedRows(db: D1Database, evidenceCsv: string) {
-  const known = await deletions(db), rows = new Set<number>()
+  const known = await deletions(db), rows: number[] = []
   if (!known.length) return []
   const target = who([],known), file = csvFile(asCommas(evidenceCsv,'evidenceCsv')), head = file.length ? file.row(0) : [], columns = personColumns(head)
-  const theirs = new Set<string>(), others = new Set<string>(), loose: [number,string[]][] = []
-  for (let row = 1; row < file.length; row++) {
-    const cells = file.row(row), links = columns.links.flatMap(i => cells[i]?.trim() ? [head[i].trim()+'\0'+cells[i].trim()] : [])
-    const match = [...columns.contact,...columns.other].some(i => cells[i] && is(target,cells[i])), contact = columns.contact.some(i => cells[i]?.trim())
-    if (match) rows.add(row+1)
-    else if (!contact) { if (links.length) loose.push([row+1,links]); continue }
-    for (const link of links) (match ? theirs : others).add(link)
-  }
-  for (const [row,links] of loose) if (links.some(link => !others.has(link) && (theirs.has(link) || is(target,link)))) rows.add(row)
-  return [...rows].sort((a,b) => a-b)
+  const theirs = await identify(async function* () { yield {head,rows:(function* () { for (let row = 1; row < file.length; row++) yield file.row(row) })()} },target)
+  for (let row = 1; row < file.length; row++) if (isTheirs(target,theirs,columns,file.row(row))) rows.push(row+1)
+  return rows
 }
 
 const unrelated = 'Holds no sales rows and no typed reasons.'

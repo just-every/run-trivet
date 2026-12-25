@@ -94,10 +94,10 @@ export function stagesOf(csv: string) {
 
 /** Where a person can stand in a sales export: the contact ID, IDs that link rows, and columns Trivet does not read, such as a name.
  * The days they first wrote and ordered let an owner recognise them on their own papers. */
-export function personColumns(head: string[]): { contact: number[]; links: number[]; other: number[]; wrote: number[]; ordered: number[] } {
+export function personColumns(head: string[]): { contact: number[]; links: {at: number; kind: string}[]; other: number[]; wrote: number[]; ordered: number[] } {
   const names = head.map(cell => cell.trim())
   const at = (known: readonly string[]) => names.flatMap((name, index) => known.includes(name) ? [index] : [])
-  return { contact: at(columns.contact), links: at([...columns.deal, ...columns.receipt, ...columns.click]),
+  return { contact: at(columns.contact), links: ([columns.deal, columns.receipt, columns.click] as const).flatMap(names => at(names).map(at => ({at,kind:names[0]}))),
     other: names.flatMap((name, index) => headers.has(name) ? [] : [index]), wrote: at(columns.interaction), ordered: at(columns.won) }
 }
 

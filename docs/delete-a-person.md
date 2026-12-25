@@ -18,7 +18,7 @@ Call `trivet.person.find` (`decisions:read`) with everything that identifies thi
 
 Call `trivet.person.delete` (`decisions:write`) with the same `person` and a new `idempotency_key`. It cannot be undone, and an ordinary backup from just before brings the person back too.
 
-- Their sales rows leave every version of every month. Rows that name only their deal, receipt or click go too. A deal shared with another customer stays.
+- Their sales rows leave every version of every month. Rows that name only their deal, receipt or click go too. A deal, receipt or click that also stands on another customer's row stays theirs. A number of up to six digits counts as the person only in the contact column, because elsewhere it can be a score or a number of staff.
 - The money and leads of those months go down by what they bought. Spend, decisions, dates and other customers stay.
 - Their name in typed reasons, and in the notes and source name of an import, becomes `[deleted]`.
 - A restore leaves a copy of the whole backup in the database. `restoreCopy: true` means the person can be in it. Any deletion removes that copy.
@@ -36,6 +36,17 @@ A backup made earlier still holds the person. After you restore one with the ste
 2. Call `trivet.person.find` with `{}`. It looks for everyone deleted so far. Require `found: false`. `found: null` means it knows of no deletion and looked for nobody, because step 1 is missing.
 
 Do the second step after importing an old export as well. Delete backups you no longer need.
+
+### People deleted before Trivet 0.1.41
+
+An earlier Trivet kept a check of what you sent and of the contact ID, and none of the job, receipt and click numbers. A payment line without a name that was forgotten in the sheet is then not recognised. Trivet cannot find these numbers out later, because the rows are gone. If you still have a backup from before that deletion:
+
+1. Restore it into a separate installation, not into the one you use.
+2. There, call `trivet.person.delete` with your deletions list. The answer holds a longer list, with the checks of those numbers.
+3. In the installation you use, call `trivet.person.delete` with that longer list. If a person must approve it, the page says that the new entries were never deleted here. That is right in this case.
+4. Save the longer list and delete the separate installation and the backup.
+
+Without such a backup, take the payment and refund lines of these people out of the sheet yourself.
 
 ## What the next import and the export do
 
