@@ -34,15 +34,21 @@ export function* inPages<T extends {size: number}>(rows: T[]): Generator<T[]> {
 
 export type Summary = Pick<Decision, 'id' | 'actor' | 'recorded'> & { month: string; account: string; imported?: string; replaced?: true }
 
+/** For the page: the months as they stand now, newest first, and below them the versions that were replaced. */
 export async function recent(db: D1Database): Promise<Summary[]> {
-  return (await decisionPage(db)).decisions
+  const {results} = await db.prepare(`SELECT ${summaryColumns} FROM trivet_decisions ORDER BY replaced,month DESC,recorded DESC,rowid DESC LIMIT 50`).all<Listed>()
+  return results.map(summary)
 }
 
+type Listed = Omit<Summary,'replaced'> & {imported: string|null; replaced: number}
+const summaryColumns = `id,account,month,actor,recorded,json_extract(snapshot,'$.imported.source') AS imported,NOT (${unreplaced}) AS replaced`
+const summary = ({imported,replaced,...row}: Listed): Summary => ({...row,...(imported ? {imported} : {}),...(replaced ? {replaced:true as const} : {})})
+
 export async function decisionPage(db: D1Database, cursor?: string) {
-  const rows = await db.prepare(`SELECT id,account,month,actor,recorded,json_extract(snapshot,'$.imported.source') AS imported,NOT (${unreplaced}) AS replaced FROM trivet_decisions
+  const rows = await db.prepare(`SELECT ${summaryColumns} FROM trivet_decisions
     WHERE ? IS NULL OR (recorded,rowid) < (SELECT recorded,rowid FROM trivet_decisions WHERE id=?)
-    ORDER BY recorded DESC, rowid DESC LIMIT 51`).bind(cursor ?? null,cursor ?? null).all<Omit<Summary,'replaced'> & {imported: string|null; replaced: number}>()
-  const decisions = rows.results.slice(0,50).map(({imported,replaced,...row}): Summary => ({...row,...(imported ? {imported} : {}),...(replaced ? {replaced:true as const} : {})}))
+    ORDER BY recorded DESC, rowid DESC LIMIT 51`).bind(cursor ?? null,cursor ?? null).all<Listed>()
+  const decisions = rows.results.slice(0,50).map(summary)
   return {decisions,nextCursor:rows.results.length > 50 ? decisions.at(-1)!.id : null}
 }
 
