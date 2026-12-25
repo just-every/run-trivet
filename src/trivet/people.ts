@@ -105,11 +105,14 @@ async function identify(db: D1Database, target: Who): Promise<Theirs> {
 function cleaned(target: Who, {contacts,links,found}: Theirs, row: Pick<Row,'snapshot'|'sources'>) {
   const input = JSON.parse(row.sources) as Submission, report = JSON.parse(row.snapshot) as Report
   const grid = parseCsv(input.evidenceCsv), columns = personColumns(grid[0] ?? []), left = grid.slice(0,1)
+  const wrote: string[] = [], ordered: string[] = []
   for (const cells of grid.slice(1)) {
     const ids = columns.contact.map(i => cells[i]?.trim()).filter(Boolean)
     let match = ids.some(id => contacts.has(id)) || !ids.length && columns.links.some(i => links.has(grid[0][i].trim()+'\0'+cells[i]?.trim()))
     for (const i of columns.other) if (!match && cells[i]) match = is(target,cells[i])
-    if (!match) left.push(cells)
+    if (!match) { left.push(cells); continue }
+    for (const i of columns.wrote) wrote.push(cells[i] ?? '')
+    for (const i of columns.ordered) ordered.push(cells[i] ?? '')
   }
   const rows = grid.length-left.length
   const reasons = without(target,report.review?.reasons,found), notes = without(target,report.imported?.notes,found)
@@ -122,7 +125,7 @@ function cleaned(target: Who, {contacts,links,found}: Theirs, row: Pick<Row,'sna
   const {revision,imported,review,recommendation,revisit} = report
   const base = rows ? {...compare(period,report.history,reconcileRows(period,report.history,left)),revisit,
     ...(imported ? {imported} : {}),...(revision ? {revision} : {}),...(review ? {review,recommendation} : {})} : report
-  return {rows,text,sources:JSON.stringify(next),snapshot:JSON.stringify({...base,
+  return {rows,text,wrote,ordered,sources:JSON.stringify(next),snapshot:JSON.stringify({...base,
     ...(base.review ? {review:{...base.review,reasons}} : {}),...(base.imported ? {imported:{...base.imported,source:source!,...(notes ? {notes} : {})}} : {})})}
 }
 
@@ -131,12 +134,12 @@ function cleaned(target: Who, {contacts,links,found}: Theirs, row: Pick<Row,'sna
 async function search(db: D1Database, target: Who, use?: (row: Row, next: Cleaned) => Promise<void>) {
   target.read = 0
   const theirs = await identify(db,target), {contacts,found,named} = theirs
-  const changes: Change[] = [], places: {id: string; month: string; account: string; rows: number; text: boolean}[] = []
+  const changes: Change[] = [], places: {id: string; month: string; account: string; rows: number; text: boolean; wrote: string[]; ordered: string[]}[] = []
   for await (const row of comparisons(db)) {
     const next = cleaned(target,theirs,row)
     if (!next) continue
     await use?.(row,next)
-    places.push({id:row.id,month:row.month,account:row.account,rows:next.rows,text:next.text})
+    places.push({id:row.id,month:row.month,account:row.account,rows:next.rows,text:next.text,wrote:next.wrote,ordered:next.ordered})
   }
   const decisions = await db.prepare('SELECT id,reasons FROM trivet_campaign_decisions').all<{id: string; reasons: string}>()
   for (const {id,reasons} of decisions.results) {
@@ -292,6 +295,11 @@ function hint(value: string) {
   const [first,...more] = local!.split(/\s+/), cut = (word: string, length: number) => [...word].slice(0,length).join('')+'…'
   return quote([cut(first,3),...more.slice(0,5).map(word => cut(word,1))].join(' ')+(domain ? '@'+domain : ''))+(more.length > 5 ? ` (${more.length+1} words)` : '')
 }
+/** Whoever says yes sees only the start of a number. The days let them compare it with their own papers. A cell that is no day stays out. */
+function days(what: string, cells: string[]) {
+  const found = [...new Set(cells.map(cell => cell.trim()).filter(cell => /^\d{4}-\d\d-\d\d$/.test(cell)))].sort()
+  return found.length ? [`${what}: ${found.slice(0,5).join(', ')}${found.length > 5 ? ` and ${found.length-5} more days` : ''}`] : []
+}
 const outside = ['Backups and archives made before this deletion','Exports, CRM and payment records the sales rows came from','Audience lists at an ad network',
   'Unused space in a local database file until it is written over, and Cloudflare’s own copies of a hosted database for up to 30 days']
 
@@ -331,7 +339,8 @@ export function personTools(secret: string) {
       return {target:{name:person.length ? 'Customer '+person.map(hint).join(', ')+(sent.length ? ' and a deletions list' : '') : unknown ? 'People on a deletions list' : 'People deleted earlier'},items:[
         ...sent.length ? [`Deletions list: ${sent.length} entries, ${unknown} of them never deleted here`] : [],
         ...unknown ? ['That is right only after restoring an older backup. Otherwise these are customers you still have.'] : [],
-        `${rows} sales rows in ${found.places.length} saved comparisons`,...found.places.length ? ['Months: '+[...new Set(found.places.map(place => place.month))].join(', ')] : [],
+        `${rows} sales rows in ${found.places.length} saved comparisons, older versions of a month included`,...found.places.length ? ['Months: '+[...new Set(found.places.map(place => place.month))].join(', ')] : [],
+        ...person.length ? [...days('First wrote',found.places.flatMap(place => place.wrote)),...days('Ordered',found.places.flatMap(place => place.ordered))] : [],
         ...rows ? ['Totals of those months change'] : [],...reasons ? [`Words cut from typed reasons, notes or source names in ${reasons} saved records`] : [],'Cannot be undone. No ads change.']}
     },
     async run(args,ctx) {

@@ -92,12 +92,13 @@ export function stagesOf(csv: string) {
   return { qualified: has('qualified'), won: has('won') }
 }
 
-/** Where a person can stand in a sales export: the contact ID, IDs that link rows, and columns Trivet does not read, such as a name. */
-export function personColumns(head: string[]): { contact: number[]; links: number[]; other: number[] } {
+/** Where a person can stand in a sales export: the contact ID, IDs that link rows, and columns Trivet does not read, such as a name.
+ * The days they first wrote and ordered let an owner recognise them on their own papers. */
+export function personColumns(head: string[]): { contact: number[]; links: number[]; other: number[]; wrote: number[]; ordered: number[] } {
   const names = head.map(cell => cell.trim())
   const at = (known: readonly string[]) => names.flatMap((name, index) => known.includes(name) ? [index] : [])
   return { contact: at(columns.contact), links: at([...columns.deal, ...columns.receipt, ...columns.click]),
-    other: names.flatMap((name, index) => headers.has(name) ? [] : [index]) }
+    other: names.flatMap((name, index) => headers.has(name) ? [] : [index]), wrote: at(columns.interaction), ordered: at(columns.won) }
 }
 
 export function removeRows(grid: string[][], target: ErasureTarget): string[][] {
