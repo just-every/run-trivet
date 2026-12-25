@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import spec from '../management/integration/deployment-spec.json' with {type:'json'}
 import { heldPolicy } from '../node_modules/@runeditrun/rer/modules/agent-door/conformance/crypto.mjs'
+import { writeRows } from '../src/trivet/csv.ts'
 import { account, files, office, sheet, tables, usd } from './office.mjs'
 
 const wrote = (contact,deal,campaign,booked) => ({'Contact ID':contact,'Deal ID':deal,'Campaign ID':campaign,'Account ID':account,'Interaction date':'2032-02-10','Qualified date':'2032-02-12','Won date':'2032-02-20',Booked:String(booked),Currency:'USD'})
@@ -12,6 +13,25 @@ const buyer = [wrote('C1','O1',tables,1000),paid('O1','R1',400)], friend = ad =>
 const early = [wrote('C4','O4',tables,70),paid('O4','R4',70)], late = [wrote('C5','O5',tables,50),paid('O5','R5',50)]
 /** Somebody who asked in two months. 0.1.40 counted no inquiry of theirs at all. */
 const twice = ['2032-02-05','2032-03-05'].map(day => ({'Contact ID':'C6','Campaign ID':tables,'Account ID':account,'Interaction date':day,'Qualified date':day}))
+
+test('a month that 0.1.40 saved with "none" is brought up to date, and one without payments never shows zero',async t => {
+  const {write,list,worker} = await office(t,{server:process.env.TRIVET_PARENT_40,migrations:spec.migrations})
+  const evidenceCsv = sheet([...buyer,...friend('none')]), february = async () => (await list('2032-02')).months[0]
+  assert.equal((await write('history.import',{...files,evidenceCsv})).saved,2)
+  await worker.restart()
+  assert.equal((await february()).noAdBrought,undefined)
+  assert.equal((await write('history.import',{...files,evidenceCsv,update:true})).updated,1)
+  assert.equal((await february()).noAdBrought.received[0].micros,usd(300))
+  assert.equal((await write('history.import',{...files,evidenceCsv,update:true})).updated,0)
+
+  const other = await office(t,{server:process.env.TRIVET_PARENT_40,migrations:spec.migrations})
+  const bare = writeRows([['Contact ID','Deal ID','Campaign ID','Account ID','Interaction date','Qualified date','Won date','Booked','Currency'],['C1','O1',tables,account,'2032-02-10','2032-02-12','2032-02-20','1000','USD']])
+  assert.equal((await other.write('history.import',{...files,evidenceCsv:bare})).saved,2)
+  await other.worker.restart()
+  const {byAd:[yard],months:[saved]} = await other.list('2032-02')
+  assert.deepEqual([saved.noPayments,...['won','receivedMicros','owedMicros','returnOnSpend'].map(key => yard.ads.find(ad => ad.name === 'Tables')[key])],[true,1,null,null,null])
+  assert.match(await other.page('/app?id='+saved.id),/Matched net receipts —/)
+})
 
 test('0.1.40 goes on with what this version saved, and this version with what 0.1.40 saved',async t => {
   const server = process.env.TRIVET_PARENT_40

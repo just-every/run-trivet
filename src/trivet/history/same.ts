@@ -1,5 +1,6 @@
 import { parseCsv } from '../csv.ts'
 import { cohortDates } from '../decision/reasons.ts'
+import { withoutAd } from '../evidence/reconcile.ts'
 import { scope } from '../evidence/scope.ts'
 import { knownColumn, micros, readSource, stagesOf } from '../evidence/source.ts'
 import type { Report, Submission } from '../model.ts'
@@ -12,7 +13,8 @@ const spent = ({history}: Report) => JSON.stringify([history.spend,history.incom
 
 /** What the sales came to, and every amount and lead that is held back. */
 const earned = ({evidence}: Report) => JSON.stringify([listed(evidence.attributed),listed(evidence.unresolved),!!evidence.noPayments,
-  listed(evidence.matches.flatMap(({names,currency,qualified,won,booked,net}) => names ? [{names,currency,qualified,won,booked,net}] : [])),
+  // Whether no ad brought a customer, or which one it was although the month cannot credit it, changes no total.
+  listed(evidence.matches.flatMap(({names,campaign,reason,currency,qualified,won,booked,net}) => names || withoutAd({campaign,reason}) ? [{names:names ?? 'none',currency,qualified,won,booked,net}] : [])),
   ...[evidence.exceptions ?? [],evidence.withheldQualified ?? []].map(held => listed(held.map(({rows:_rows,...item}) => item)))])
 
 /** The sales rows of customers who wrote in this month, as Trivet reads them: 580 is 580.00. Trivet keeps every column of the file,
