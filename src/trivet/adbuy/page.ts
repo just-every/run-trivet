@@ -111,12 +111,15 @@ export function campaignsView(campaigns: Campaign[], decisions: CampaignDecision
     ` After what was bought here, ${micros < 0 ? `the month is <strong>${money(-micros,elsewhere!.currency)} over the limit</strong>`
       : `${exact ? '' : 'at least '}<strong>${money(micros,elsewhere!.currency)}</strong> is left`}, going by spending outside Trivet through ${escape(elsewhere!.through)}.`
   // Saved records cannot split a campaign from an earlier month, so then at most a lowest figure is known.
+  const month = new Date(now).toISOString().slice(0,7)
   const atLeast = elsewhere && 'leftAtLeastMicros' in elsewhere ? elsewhere.leftAtLeastMicros : null
   const outside = elsewhere ? `<p>This month, as told to Trivet: ${outsideText(elsewhere,elsewhere.currency,rounded)}${
     typeof elsewhere.leftMicros === 'number' ? left(elsewhere.leftMicros,true) : typeof atLeast !== 'number' ? ''
       : (atLeast > 0 ? left(atLeast,false) : '')+` A campaign that began before this month makes what is left ${atLeast > 0 ? 'uncertain' : 'unknown'} on this page. Your agent can read it.`
     } <a href="/app?budget=${escape(elsewhere.budgetId)}">Open the draft it comes from</a>${
-    elsewhere.notCounted ? ` ${escape(elsewhere.notCounted.says)}` : ''}</p>` : ''
+    elsewhere.notCounted ? ` ${escape(elsewhere.notCounted.says)}` : ''}</p>`
+    // Someone who planned an earlier month looks here for the new one.
+    : proposal && proposal.month < month ? `<p>What is left of ${month} is not shown, because no budget draft says yet what is spent outside Trivet that month. The latest draft is for ${escape(proposal.month)}. Your agent can save one.</p>` : ''
   if (!campaigns.length) return '<h1 class="draft-title">Campaigns</h1><p>No campaigns bought through Trivet yet. Ads you run yourself at Meta, Google or another ad company are not listed here. See and stop them there.</p>'+outside
   return `<h1 class="draft-title">Campaigns</h1>
     ${note ? `<p role="status"><strong>${escape(note)}</strong></p>` : ''}

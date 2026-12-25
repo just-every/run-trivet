@@ -365,6 +365,9 @@ test('a Meta Ads Manager export goes in as downloaded, and a row that fits no mo
       outside:{source:'Meta Ads Manager',through:'2032-04-13',spentMicros:usd(spent),promisedMicros:usd(promised),limitMicros:usd(300)}}})
     return Promise.all(['/app?budget='+id,'/app?campaigns'].map(async path => (await (await worker.owner(path)).text()).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ')))
   }
+  // On the first day of a month nobody has planned yet, the page says why it no longer shows what is left.
+  await worker.call('budgets:write','budget.save',{idempotency_key:'march',proposal:{month:'2032-03',newSpendMicros:0,rationale:'Both ads stay on.'}})
+  assert.match(await (await worker.owner('/app?campaigns')).text(),/What is left of 2032-04 is not shown, because no budget draft says yet what is spent outside Trivet that month\. The latest draft is for 2032-03/)
   const [under,room] = await plan(140,100), [over,none] = await plan(140.5,184.5)
   assert.match(under,/Spend as told below, not measured by Trivet/)
   assert.match(under,/limit for the month is \$300\.00\. \$60\.00 of it is neither spent nor promised there/)
