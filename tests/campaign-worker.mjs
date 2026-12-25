@@ -43,8 +43,9 @@ export async function campaignWorker(t, edge, instant, broker = false, reporting
     globalThis.Date = class extends Date {
       constructor(...args) { super(...(args.length ? args : [${Date.parse(instant)}])) }
     }`
-  const currentModules = () => [...(instant ? [{type:'ESModule',path:resolve('dist/server/calendar.js'),
-    contents:calendar()+`\nexport {default} from './${config.main}'\n`}] : []),...workerModules('dist/server')]
+  // An earlier release shares a clock that moves.
+  const modules = server => [...(instant && (!server || typeof instant === 'function') ? [{type:'ESModule',path:resolve(server ?? 'dist/server','calendar.js'),
+    contents:calendar()+`\nexport {default} from './${config.main}'\n`}] : []),...workerModules(server ?? 'dist/server')]
   const path = await mkdtemp(resolve(tmpdir(),'trivet-worker-'))
   const SESSION_SECRET = crypto.randomUUID()
   let outbound = 0
@@ -53,7 +54,7 @@ export async function campaignWorker(t, edge, instant, broker = false, reporting
   const options = server => convertV4MiniflareOptions({
     resourcePersistencePath:path,
     upstream:origin, modulesRoot:resolve(server ?? 'dist/server'),
-    modules:server ? workerModules(server) : currentModules(),
+    modules:modules(server),
     compatibilityDate:config.compatibility_date,compatibilityFlags:config.compatibility_flags,
     d1Databases:['DB'], bindings:{...bindings,AUTH_ORIGIN:origin,SESSION_SECRET,
       INSTALLATION_KEY:installationKey,...(!edge ? {} : broker ? {

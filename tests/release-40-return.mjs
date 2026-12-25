@@ -1,0 +1,64 @@
+// Saved months, a deleted customer and a budget draft across the update from the published 0.1.40, the way back and the return, on one store.
+//   TRIVET_PARENT_40=/path/to/0.1.40/dist/server node --experimental-strip-types --test tests/release-40-return.mjs
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import spec from '../management/integration/deployment-spec.json' with {type:'json'}
+import { account, files, office, sheet, tables, usd } from './office.mjs'
+
+const wrote = (contact,deal,campaign,booked) => ({'Contact ID':contact,'Deal ID':deal,'Campaign ID':campaign,'Account ID':account,'Interaction date':'2032-02-10','Qualified date':'2032-02-12','Won date':'2032-02-20',Booked:String(booked),Currency:'USD'})
+const paid = (deal,receipt,amount) => ({'Deal ID':deal,'Receipt ID':receipt,'Account ID':account,'Payment date':'2032-03-20',Amount:String(amount),Currency:'USD'})
+const buyer = [wrote('C1','O1',tables,1000),paid('O1','R1',400)], friend = ad => [wrote('C3','O3',ad,300),paid('O3','R3',300)]
+const early = [wrote('C4','O4',tables,70),paid('O4','R4',70)], late = [wrote('C5','O5',tables,50),paid('O5','R5',50)]
+
+test('0.1.40 goes on with what this version saved, and this version with what 0.1.40 saved',async t => {
+  const server = process.env.TRIVET_PARENT_40
+  assert.ok(server,'Set TRIVET_PARENT_40 to the built dist/server of 0.1.40')
+  assert.deepEqual([spec.migrations.length,spec.migrations.at(-1).name],[36,'0036_staged_comparisons.sql'])
+  const {worker,write,preview,list,page} = await office(t,{server,migrations:spec.migrations})
+  const february = async () => (await list('2032-02')).months[0], budgets = async () => (await worker.call('budgets:read','budget.list',{}))
+  const named = async rows => (await preview({evidenceCsv:sheet(rows)})).deletedPeople?.rows
+  const update = async rows => { const answer = await write('history.import',{...files,evidenceCsv:sheet(rows),update:true}); assert.equal(answer.code,undefined,JSON.stringify(answer)); return answer }
+
+  // 0.1.40 brings the months in, deletes one customer and saves the limit for April.
+  assert.equal((await write('history.import',{...files,evidenceCsv:sheet([...buyer,...friend(''),...early,...late])})).saved,2)
+  assert.equal((await write('person.delete',{person:['C4']})).left?.none,true)
+  const outside = {source:'Meta, 13 April',through:'2032-04-13',spentMicros:usd(120),promisedMicros:usd(200),limitMicros:usd(400)}
+  assert.equal((await worker.call('budgets:write','budget.save',{idempotency_key:'april',proposal:{month:'2032-04',newSpendMicros:0,currency:'USD',rationale:'As in March.',outside}})).code,undefined)
+  const before = await february(), drafts = JSON.stringify(await budgets())
+  assert.equal(before.receivedMicros,usd(750))
+
+  // The update. Every figure stands as it did, and the new table reads the months that 0.1.40 saved.
+  await worker.restart()
+  const after = await february()
+  assert.deepEqual([after.id,after.receivedMicros,after.qualified,after.spendMicros],[before.id,before.receivedMicros,before.qualified,before.spendMicros])
+  assert.equal(JSON.stringify(await budgets()),drafts)
+  assert.match(await page('/app?ads'),/Tables 2 months\. At least\. 1 order and \$300\.00 in its months names? no ad/)
+  assert.deepEqual(await named([...buyer,...early]),[4,5])
+  await update([...buyer,...friend('none'),...late])
+  assert.match(await page('/app?ads'),/Came without an ad [^$]+ — 1 1 \$300\.00/)
+  const gone = await write('person.delete',{person:['C5']})
+  assert.equal(gone.left?.none,true)
+  assert.deepEqual(await named([...buyer,paid('O5','R5',50)]),[4])
+  const saved = await february()
+  assert.equal(saved.receivedMicros,usd(700))
+
+  // The way back. 0.1.40 reads the same months and knows both deleted customers. It calls the friend's money unmatched.
+  await worker.restart(server)
+  const back = await february()
+  assert.deepEqual([back.id,back.receivedMicros,back.qualified],[saved.id,saved.receivedMicros,saved.qualified])
+  assert.match(await page('/app?id='+back.id),/February 2032/)
+  assert.equal(JSON.stringify(await budgets()),drafts)
+  // As before the update, it does not see that a payment line with nothing but a job number is theirs.
+  assert.deepEqual(await named([...buyer,...early,...late]),[4,6])
+  // It does not know what "none" means, so the cell stays blank there.
+  await update([...buyer,paid('O1','R2',600),...friend('')])
+  assert.equal((await february()).receivedMicros,usd(1300))
+
+  // The return. The next weekly update says "none" again.
+  await worker.restart()
+  assert.equal((await february()).receivedMicros,usd(1300))
+  await update([...buyer,paid('O1','R2',600),...friend('none')])
+  const last = await february()
+  assert.deepEqual([last.receivedMicros,last.noAdBrought?.receivedMicros,last.uncredited.won],[usd(1300),usd(300),0])
+  assert.deepEqual(await named([...buyer,...early,...late]),[4,5,6,7])
+})

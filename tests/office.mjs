@@ -32,9 +32,10 @@ export const files = {account:'act_'+account,currency:'USD',timeZone:'America/De
 /** February alone. */
 export const february = {accountCsv:controls.slice(0,2).join('\n'),historyCsv:history.slice(0,3).join('\n')}
 
-export async function office(t) {
+/** parent starts it on an earlier release: {server,migrations}. */
+export async function office(t, parent) {
   setDay('2032-04-14')
-  const worker = await campaignWorker(t,undefined,() => shift)
+  const worker = await campaignWorker(t,undefined,() => shift,false,{},parent)
   let key = 0
   const write = (tool,args) => worker.call('decisions:write',tool,{...args,idempotency_key:'week-'+(++key)})
   return {worker,write,
