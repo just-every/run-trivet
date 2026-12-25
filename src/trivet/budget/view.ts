@@ -36,7 +36,7 @@ function detail(chain: Revision[], draft: Draft, bought: boolean) {
     <div class="terms"><strong>Private proposal</strong>${status(row,!i)}${revisit(row)}</div>
     <div class="decision">
       <div>Proposed new spend<strong>${amount(row)}</strong></div>
-      ${bought ? measured : '<span>Actual spend unmeasured</span><span>Results unmeasured</span>'}
+      ${bought ? measured : `<span>${draft.proposal.outside ? 'Spend as told below, not measured by Trivet' : 'Actual spend unmeasured'}</span><span>Results unmeasured</span>`}
     </div>
     ${draft.proposal.outside ? `<p>${outsideText(draft.proposal.outside,draft.proposal.currency!)}${againstLimit(draft.proposal.outside,draft.proposal.currency!)}</p>` : ''}
     ${assurance}

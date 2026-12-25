@@ -354,6 +354,7 @@ test('a Meta Ads Manager export goes in as downloaded, and a row that fits no mo
     return Promise.all(['/app?budget='+id,'/app?campaigns'].map(async path => (await (await worker.owner(path)).text()).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ')))
   }
   const [under,room] = await plan(140,100), [over,none] = await plan(140.5,184.5)
+  assert.match(under,/Spend as told below, not measured by Trivet/)
   assert.match(under,/limit for the month is \$300\.00\. \$60\.00 of it is neither spent nor promised there/)
   assert.match(room,/After what was bought here, \$60\.00 is left, going by/)
   assert.match(over,/Spent and promised together are \$25\.00 over the limit/)
