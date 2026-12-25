@@ -92,7 +92,7 @@ try {
   assert.notEqual(restored,first)
   await page.goto(origin+'/app')
   assert.ok((await page.locator('tbody').innerText()).includes('$800.00'))
-  assert.equal(await page.locator('aside a').first().getAttribute('href'),new URL(restored).pathname+new URL(restored).search)
+  assert.equal(await page.locator('aside a[href^="/app?id="]').first().getAttribute('href'),new URL(restored).pathname+new URL(restored).search)
   await page.goto(revision)
   assert.ok((await page.locator('tbody').innerText()).includes('$785.00'))
   await page.goto(first)

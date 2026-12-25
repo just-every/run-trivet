@@ -60,7 +60,7 @@ export function workspacePage(name: string, content: string, section: 'entry'|'d
     <main>${planning?'<div class="panel planning">'+content+'</div>':content}</main></body></html>`
 }
 
-const allMonths = '<a href="/app?ads">All months by ad <span>What each ad cost and brought over all saved months</span></a>'
+const allMonths = '<a href="/app?ads">All months by ad <span>What each ad cost and brought over the newest 24 months</span></a>'
 
 export const byAdPage = (name: string, recent: Summary[], content: string) => workspacePage(name,content+savedComparisons(recent),'report',true)
 
