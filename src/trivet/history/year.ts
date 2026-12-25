@@ -13,7 +13,7 @@ import { calendar, columnNames, googleDate, headings, rounded, span, summaryRow,
 // Files that cover many months become one ordinary comparison a month, with the rows of that month only.
 // Only its figures are kept. Two years of the files and comparisons themselves would fill the Worker's memory, so input makes them again.
 export type Month = {month: string; input: () => Submission; line: ReturnType<typeof lineOf>; campaigns: string[]; records: number; /** The rows of the sales file that are stored with it. */ sheet: Uint32Array} & ReturnType<typeof rowsOf>
-export type Left = {month: string; reason: 'month_not_over'|'no_campaign_rows'; controlMicros: number|null; historyRows: number; evidenceRows: number}
+export type Left = {month: string; reason: 'month_not_over'|'no_campaign_rows'; controlMicros: number|null; historyRows: number; evidenceRows: number; /** What customers paid who first wrote in a month without an ad. */ received?: Imported['undated']['received']}
 export const mostMonths = 24
 /** What one call can carry in all three files. Measured on the built Worker: 24 months in 3.9 million characters import inside a
  * 64 MB heap, half of the 128 MB a Worker has for everything. */
@@ -160,17 +160,27 @@ function evidenceMonths(csv: string, account: string, asOf: string) {
   const linked = new Uint32Array(count), sizes = new Map<string,number>(), without: number[] = []
   for (let i = 0; i < count; i++) if (undated[i]) without.push(i+2); else linked[parent[i]]++
   for (let i = 0; i < count; i++) if (linked[i]) for (const n of [month[i],...more.get(i) ?? []]) sizes.set(names[n],(sizes.get(names[n]) ?? 0)+linked[i])
-  // A receipt repeated for several contacts is one payment. If its amounts disagree, nobody knows which is right.
-  const received = new Map<string,Map<string,number|null>>(), named = new Set<string>()
+  const named = new Set<string>()
   for (const number of without) {
     const row = source(number-2)
     if (row.campaign && (row.qualified || row.won || money[number-2])) named.add(row.campaign)
-    if (!money[number-2]) continue
-    const receipts = received.get(row.currency) ?? new Map<string,number|null>(), amount = micros(row.amount)
-    // A row without a receipt ID is a payment of its own.
-    const key = row.receipt ? 'receipt '+row.receipt : 'rows', before = receipts.get(key)
-    received.set(row.currency,receipts.set(key,!receipts.has(key) ? amount : row.receipt ? before === amount ? amount : null
-      : before === null || amount === null ? null : before!+amount))
+  }
+  /** What these rows say was paid, for rows that no saved month counts. */
+  function received(rows: number[]) {
+    // A receipt repeated for several contacts is one payment. If its amounts disagree, nobody knows which is right.
+    const currencies = new Map<string,Map<string,number|null>>()
+    for (const number of rows) {
+      if (!money[number-2]) continue
+      const row = source(number-2), receipts = currencies.get(row.currency) ?? new Map<string,number|null>(), amount = micros(row.amount)
+      // A row without a receipt ID is a payment of its own.
+      const key = row.receipt ? 'receipt '+row.receipt : 'rows', before = receipts.get(key)
+      currencies.set(row.currency,receipts.set(key,!receipts.has(key) ? amount : row.receipt ? before === amount ? amount : null
+        : before === null || amount === null ? null : before!+amount))
+    }
+    return [...currencies].map(([currency,receipts]) => {
+      const amounts = [...receipts.values()]
+      return {currency:currency || null,micros:amounts.includes(null) ? null : amounts.reduce<number>((sum,amount) => sum+amount!,0)}
+    })
   }
   return {
     /** How many rows each month reads. */ sizes,
@@ -182,10 +192,9 @@ function evidenceMonths(csv: string, account: string, asOf: string) {
       return rows
     },
     csv:(rows: number[]) => writeRows([head,...rows.map(row => file.row(row-1))]),
-    undated:{rows:without,received:[...received].map(([currency,receipts]) => {
-      const amounts = [...receipts.values()]
-      return {currency:currency || null,micros:amounts.includes(null) ? null : amounts.reduce<number>((sum,amount) => sum+amount!,0)}
-    })}}
+    undated:{rows:without,received:received(without)},received,
+    /** Not of another ad account. A row can leave the account blank. */
+    own:(rows: number[]) => rows.filter(row => { const named = source(row-2).account; return !named || named === account })}
 }
 
 /** One line a month, to set beside the old tool's own totals. Money is in millionths. sales gives the row that each row
@@ -207,8 +216,8 @@ export function lineOf(report: Report, sales?: number[]) {
   }
 }
 
-/** What nobody is told by the totals alone: rows of another ad account, and rows whose stage date or campaign Trivet cannot use. */
-function look(months: Month[], account: string) {
+/** What nobody is told by the totals alone: rows of another ad account or of a month without ads, and rows whose stage date or campaign Trivet cannot use. */
+function look(months: Month[], account: string, idle: number[]) {
   const other = new Set<number>(), dates = new Set<number>(), campaign = new Set<number>()
   for (const {sheet,rows,uncounted,unnamed} of months) {
     const read = new Set(rows)
@@ -220,7 +229,8 @@ function look(months: Month[], account: string) {
   return [
     {rows:sorted(other),says:`These rows name another ad account than ${account}, so nothing in them counts here.`},
     {rows:sorted(dates),says:'A qualified or won date is unreadable, or the contact or deal ID is missing, so that stage or booked value is not counted. Dates are YYYY-MM-DD.'},
-    {rows:sorted(campaign),says:'The campaign ID has no row in the month in which the customer wrote. The money counts as received and is credited to no ad. That ad can have ended before, or a spreadsheet has shortened the number.'},
+    {rows:sorted(new Set(idle)),says:'These customers wrote in a month in which the campaign report has no ad, so the month is left out and nothing in it counts, also not for an ad that ended before. To count it, add a row for that month to the campaign report with the ad that ended and 0 spend, and a total of 0 to the account report.'},
+    {rows:sorted(campaign),says:'The campaign ID has no row in the month in which the customer wrote. The money counts as received and that month credits it to no ad. If the ad ran in another saved month, All months by ad credits it there. Otherwise a spreadsheet can have shortened the number.'},
   ].filter(({rows}) => rows.length)
 }
 
@@ -248,12 +258,14 @@ export function yearOf(args: Record<string,unknown>) {
   const file = (source: Source) => asCommas(String(args[source] ?? ''),source)
   const running = extracted.slice(0,7), totals = controls(file('accountCsv'),account,currency,running)
   const history = historyMonths(file('historyCsv'),running), evidence = evidenceMonths(file('evidenceCsv'),account,text('asOf',120)!)
-  const months: Month[] = [], left: Left[] = [], large: [string,string][] = []
+  const months: Month[] = [], left: Left[] = [], idle: number[] = [], large: [string,string][] = []
   for (const month of [...new Set([...totals.keys(),...history.months.keys(),...evidence.sizes.keys()])].sort()) {
     const rows = history.months.get(month) ?? [], control = totals.get(month)
     if (month >= extracted.slice(0,7) || !rows.length) {
-      left.push({month,reason:month >= extracted.slice(0,7) ? 'month_not_over' : 'no_campaign_rows',
-        controlMicros:control ?? null,historyRows:rows.length,evidenceRows:evidence.sizes.get(month) ?? 0})
+      const over = month < extracted.slice(0,7), lost = over ? evidence.own(evidence.rows(month)) : [], received = evidence.received(lost)
+      left.push({month,reason:over ? 'no_campaign_rows' : 'month_not_over',
+        controlMicros:control ?? null,historyRows:rows.length,evidenceRows:evidence.sizes.get(month) ?? 0,...(received.length ? {received} : {})})
+      idle.push(...lost)
       continue
     }
     const sales = evidence.rows(month)
@@ -279,5 +291,5 @@ export function yearOf(args: Record<string,unknown>) {
   if (!months.length) throw new PlainError('No closed month in these files has campaign rows.')
   const imported: Omit<Imported,'id'> = {source,...(notes ? {notes} : {}),
     undated:{rows:evidence.undated.rows.length,received:evidence.undated.received}}
-  return {account,currency,asOf:text('asOf',120)!,months,left,undated:evidence.undated,look:look(months,account),imported}
+  return {account,currency,asOf:text('asOf',120)!,months,left,undated:evidence.undated,look:look(months,account,idle),imported}
 }

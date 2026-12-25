@@ -262,15 +262,16 @@ export const historyImport = defineTool({
     const saved = months.filter(row => now.get(row.month)!.status === 'new' || updated.includes(row)), stay = months.filter(row => !saved.includes(row))
     const decided = args.update === true ? stay.filter(({month}) => now.get(month)!.decided) : []
     const kept = new Set(saved.flatMap(row => [...row.sheet])), back = deleted.filter(row => kept.has(row))
+    // The currency is the file's own text. Only a code can be written as money.
+    const paid = (sums: typeof received) => sums.map(({currency,micros}) => micros === null || !/^[A-Z]{3}$/.test(currency ?? '')
+      ? ', with an amount or currency nobody could read' : `, with ${amount(micros,currency!)}`).join('')
     const newer = updated.map(row => beside(`New version of ${row.month}. ${now.get(row.month)!.finished ? 'The figures are the same, and nobody who first wrote in it can still become a qualified lead. ' : ''}The older version stays readable.`,now.get(row.month)!.figures!,figures([row],year.currency,stages)))
     return {target:{name:'Ad account '+year.account},items:[
       ...(saved.length ? [`Save ${saved.length} past month${saved.length > 1 ? 's' : ''}: ${named(saved)}`,...figures(saved,year.currency,stages)] : ['Nothing to save. Trivet already has a comparison of every month in these files.']),
       ...(stay.length ? ['Not saved, because a comparison is already there: '+named(stay)] : []),
       ...decided.map(row => beside(`${row.month} has newer figures in these files. It is not updated, because somebody has ${now.get(row.month)!.decided}.`,now.get(row.month)!.figures!,figures([row],year.currency,stages))),
-      ...(rows ? [`Sales rows without an inquiry date, in no month: ${rows}`+received.map(({currency,micros}) =>
-        // The currency is the file's own text. Only a code can be written as money.
-        micros === null || !/^[A-Z]{3}$/.test(currency ?? '') ? ', with an amount or currency nobody could read' : `, with ${amount(micros,currency!)}`).join('')] : []),
-      ...(left.length ? ['Left out: '+left.map(row => row.month).join(', ')] : []),'From '+quote(imported.source),
+      ...(rows ? [`Sales rows without an inquiry date, in no month: ${rows}`+paid(received)] : []),
+      ...(left.length ? ['Left out: '+left.map(row => row.month+paid(row.received ?? [])).join(', ')] : []),'From '+quote(imported.source),
       ...(imported.notes ? ['Notes: '+quote(imported.notes)] : []),`Ads files of ${input.extracted}, sales records of ${input.asOf}, ${quote(input.timeZone)}`,
       `Qualified within ${input.windowDays} days: ${quote(input.qualification)}`,...newer,...(back.length ? [deletedNotice(back)+' and '+(back.length > 1 ? 'bring' : 'brings')+' them back'] : []),'Past figures only. No ads change.']}
   },
@@ -284,7 +285,8 @@ export const historyImport = defineTool({
     const fresh = year.months.filter(row => found.get(row.month)!.status === 'new' || replaced.has(row.month))
     const written = fresh.length ? await save(ctx,year,fresh,replaced) : new Map<string,Held>()
     for (const [month,id] of replaced) Object.assign(written.get(month)!,{supersedes:id,was:found.get(month)!.was,...(found.get(month)!.finished ? {finished:true} : {})})
-    return {result:{...(fresh.length ? {importId:[...written.values()][0].saved!.imported} : args.notes ? {notesNotSaved:'No month is new or changed, so the notes were not saved. Send them again with the next import that changes one.'} : {}),saved:fresh.length-replaced.size,...(args.update === true ? {updated:replaced.size} : {}),
+    return {result:{...(fresh.length ? {importId:[...written.values()][0].saved!.imported} : args.notes ? {notesNotSaved:[...found.values()].some(({canUpdate}) => canUpdate) ? 'Nothing was saved, and neither were the notes. A month has changed, see canUpdate. Send the files again with update true.'
+      : 'No month is new or changed, so the notes were not saved. Send them again with the next import that changes one.'} : {}),saved:fresh.length-replaced.size,...(args.update === true ? {updated:replaced.size} : {}),
       ...answer(year,new Map([...found,...written])),...deletedPeople(back),url:ctx.origin+'/app'},
       resources:[...written.values()].map(({saved}) => ({uri:'trivet://decision/'+saved!.id,name:'Imported month'}))}
   },
