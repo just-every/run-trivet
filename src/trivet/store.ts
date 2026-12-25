@@ -3,6 +3,7 @@ import type { Submission, Decision, Report } from './model.ts'
 import { history } from './history.ts'
 import { evidence } from './evidence.ts'
 import { compare } from './decision.ts'
+import { unreplaced } from './decision/revisit.ts'
 
 export function reconcile(input: Submission): Report {
   const { historyCsv, evidenceCsv, ...period } = input
@@ -31,17 +32,17 @@ export function* inPages<T extends {size: number}>(rows: T[]): Generator<T[]> {
   if (page.length) yield page
 }
 
-export type Summary = Pick<Decision, 'id' | 'actor' | 'recorded'> & { month: string; account: string; imported?: string }
+export type Summary = Pick<Decision, 'id' | 'actor' | 'recorded'> & { month: string; account: string; imported?: string; replaced?: true }
 
 export async function recent(db: D1Database): Promise<Summary[]> {
   return (await decisionPage(db)).decisions
 }
 
 export async function decisionPage(db: D1Database, cursor?: string) {
-  const rows = await db.prepare(`SELECT id,account,month,actor,recorded,json_extract(snapshot,'$.imported.source') AS imported FROM trivet_decisions
+  const rows = await db.prepare(`SELECT id,account,month,actor,recorded,json_extract(snapshot,'$.imported.source') AS imported,NOT (${unreplaced}) AS replaced FROM trivet_decisions
     WHERE ? IS NULL OR (recorded,rowid) < (SELECT recorded,rowid FROM trivet_decisions WHERE id=?)
-    ORDER BY recorded DESC, rowid DESC LIMIT 51`).bind(cursor ?? null,cursor ?? null).all<Summary & {imported: string|null}>()
-  const decisions = rows.results.slice(0,50).map(({imported,...row}) => ({...row,...(imported ? {imported} : {})}))
+    ORDER BY recorded DESC, rowid DESC LIMIT 51`).bind(cursor ?? null,cursor ?? null).all<Omit<Summary,'replaced'> & {imported: string|null; replaced: number}>()
+  const decisions = rows.results.slice(0,50).map(({imported,replaced,...row}): Summary => ({...row,...(imported ? {imported} : {}),...(replaced ? {replaced:true as const} : {})}))
   return {decisions,nextCursor:rows.results.length > 50 ? decisions.at(-1)!.id : null}
 }
 

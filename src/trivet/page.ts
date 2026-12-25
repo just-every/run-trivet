@@ -69,7 +69,7 @@ function savedComparisons(recent: Summary[], currentId?: string) {
     const time = item.recorded.replace('T',' ').replace(/Z$/, ' UTC')
     return `<a href="/app?id=${item.id}"${item.id === currentId ? ' aria-current="page"' : ''}>
       ${escape(item.month)} · ${escape(item.account)} · ID ${escape(item.id.slice(0,length))}
-      <span>${item.imported ? 'Imported · ' : ''}${escape(item.actor)} · <time datetime="${escape(item.recorded)}">${escape(time)}</time></span></a>`
+      <span>${item.replaced ? 'Replaced by a newer version · ' : ''}${item.imported ? 'Imported · ' : ''}${escape(item.actor)} · <time datetime="${escape(item.recorded)}">${escape(time)}</time></span></a>`
   })
   return `<aside><h2>Saved comparisons</h2>${links.join('')}</aside>`
 }
