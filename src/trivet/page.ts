@@ -62,7 +62,9 @@ export function workspacePage(name: string, content: string, section: 'entry'|'d
 
 function savedComparisons(recent: Summary[], currentId?: string) {
   if (!recent.length) return ''
-  const links = recent.map(item => {
+  // The months as they stand now, newest first, and below them the versions that were replaced.
+  const listed = [...recent].sort((a,b) => Number(!!a.replaced)-Number(!!b.replaced) || b.month.localeCompare(a.month))
+  const links = listed.map(item => {
     // Match the ID in the URL and CSV. Extend only prefixes shared by another save.
     let length = 8
     while (length < item.id.length && recent.some(other => other.id !== item.id && other.id.startsWith(item.id.slice(0,length)))) length++

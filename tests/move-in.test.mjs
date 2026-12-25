@@ -412,6 +412,9 @@ test('a Meta Ads Manager export goes in as downloaded, and a row that fits no mo
   assert.match(shown,/Not finished\. People who first wrote in February 2032 can still become qualified leads until 2032-05-29, and their orders and payments count after that too\./)
   assert.match(shown,new RegExp(`ID ${february.slice(0,8)} Replaced by a newer version · Imported`))
   assert.equal(shown.match(/Replaced by a newer version/g).length,1)
+  // The months as they stand now come first, newest first.
+  assert.deepEqual(shown.match(/2032-0\d · 1048837261940277 · ID/g).map(row => row.slice(0,7)),['2032-03','2032-02','2032-02'])
+  assert.ok(shown.lastIndexOf(' · ID ') < shown.indexOf('Replaced by a newer version'))
   assert.match(await (await worker.owner(`/app?id=${update.months[0].id}&edit`)).text(),/Once you save a decision, a later import leaves the month as it is/)
   const detail = await worker.call('decisions:read','decision.list',{cursor:'reviews',decisionId:update.months[0].id})
   assert.deepEqual([detail.before.id,detail.after.id],[february,update.months[0].id])
