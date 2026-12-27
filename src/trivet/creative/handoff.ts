@@ -1,6 +1,7 @@
 import { afterReceipt, assetKey, readBinding, readCreative, readEvidence, readRights } from './evidence.ts'
 import type { Checkpoint } from './evidence.ts'
 import { assess, readController } from './check.ts'
+import { textOnly } from './history.ts'
 import { choice, instant, invalid, record, string, through } from './read.ts'
 
 export function handoff(input: Record<string, unknown>, checkpoint: Checkpoint) {
@@ -68,7 +69,8 @@ export function handoff(input: Record<string, unknown>, checkpoint: Checkpoint) 
   if (!replacement) open.push('replacement_missing')
   else if (!matches) open.push('replacement_creative_mismatch')
   if (receipt && replacement) {
-    if (correction.kind === 'creative' && !afterReceipt(replacement.observed, receipt.evidence)) {
+    if (correction.kind === 'creative' && (!afterReceipt(replacement.observed, receipt.evidence) ||
+        (textOnly(replacement) && replacement.observed.at < checkpoint.since))) {
       open.push('creative_readback_missing')
     }
     if (!replacement.destination || !afterReceipt(replacement.destination.evidence, receipt.evidence) ||

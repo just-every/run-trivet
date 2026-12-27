@@ -60,4 +60,6 @@ The comparison has no ad-network credentials and sends no signals. A missing mat
 
 ## Check the next operation
 
+[Hand over text and page versions offline](docs/creative.md#hand-over-text-and-page-versions-offline) from a checkout. Match each offer to its dated capture, see what changed at the same address and find the checks the next editor needs to repeat.
+
 The [agent guide](docs/agents.md) explains how to prepare budget, creative, recovery, conversion and handover work and compare later observations. [Campaigns](docs/campaigns.md) explains how an agent buys and reads back paid campaigns at the network the owner connects, under company policy and each campaign's hard cap.
