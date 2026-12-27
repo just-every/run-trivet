@@ -1,5 +1,17 @@
 # Changes
 
+## 0.1.45 · 2026-12-27
+
+Two notes about the same page can disagree. One says "One bookplate inside the cover", the other "Two bookplates on the endpapers", and both were taken at 09:42. The guide for ads that are only text now shows an agent how to hand both to the next person, without choosing one.
+
+[Hand over text and page versions](docs/creative.md#hand-over-text-and-page-versions-offline) has a new worked example with invented records. For every pair the handover carries the exact address, the revision of the ad and of the page, the original note, and three separate times: when the ad was seen, when the page was captured and when the pair was filed.
+
+- **Two captures with the same time** stay in conflict. The order in which they are listed decides nothing. A later capture has no single predecessor then, so its empty list of changes does not mean that the page stayed the same.
+- **A capture filed late** keeps the time at which it was taken.
+- **A matching offer label** such as "keep proof" only says that the label was listed. It does not show that the page supports the words of the ad. A person reads the notes and decides. Without a note the claim stays unverified.
+
+Only the guide changes. The program checks and stores the same as 0.1.44, and there is no new migration, setting or scope. Trivet stores neither the evidence file nor the notes, so keep both yourself. The example was replayed with invented records, never with a real ad, page or company. [Updating from 0.1.44 and going back](OPERATIONS.md#trivet-0145) has the steps, also for a file saved with the 0.1.44 example.
+
 ## 0.1.44 · 2026-12-27
 
 A decision saved from an old browser tab can no longer undo a newer correction. Before, one person could correct a refund from $20 to $35 while another still had the month open with $50 kept. When the second person saved a decision, the $50 came back without a word, also after both had used the same sales cutoff.

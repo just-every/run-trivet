@@ -126,6 +126,22 @@ Trivet has one job of its own, at minute 23 of every hour. Since 0.1.40 it first
 
 Read the ones after the version you have, up to the one you take. A release that is not listed needs nothing but the steps above.
 
+### Trivet 0.1.45
+
+The guide to [handing over text and page versions](docs/creative.md#hand-over-text-and-page-versions-offline) now covers captures that disagree. The program is that of 0.1.44. No migration, setting, binding or scope, and rer stays at 0.2.282. From 0.1.44 follow [Update](#update). From earlier versions read the entries you crossed and apply every missing migration through `0038_refund_revision.sql`.
+
+For each handover:
+
+1. Pass on every saved pair with its exact target and address, the requested and the resolved one, the copy and page revisions, and the original notes word for word. Leave an unknown value null.
+2. Keep three times apart: `observed.at` for the ad, `destination.evidence.at` for the page capture and `at` for the filing. Never change one to settle an order.
+3. If captures with the same time disagree, pass on all of them as unresolved. Their IDs order the display only. Get a later capture. It answers for the page from then on, not for the time of the conflict.
+4. `previous: null` with `changed: []` means that there was nothing to compare. Even with a predecessor, `changed` does not compare the words of the notes.
+5. `offerListed: true` means that the label was on the dated list. Let a person compare the words of the ad with the notes. Without a note the claim is unverified.
+
+Trivet stores none of this. Keep the JSON and the notes where the company keeps its records. A file saved with the 0.1.44 example is a plain list of pairs. Keep it unchanged. For the new second command make a copy of the form `{"bindings": [that list], "notes": {"PAGE_REF": "original note"}}`, where `PAGE_REF` is the pair's `destination.evidence.ref`. Add only notes you really have.
+
+**Undo.** Follow [Go back](#go-back) to signed 0.1.44 on the same database. Hosted, `pnpm exec rer deploy --put-back VERSION_ID` can serve it, because both versions have the same migrations. Keep migration 0038, its column and trigger. Records, comparisons and checks stay as they are, and only this guide is lost. Keep the original records, the JSON files and the new handover notes. The second command of the 0.1.44 guide reads the plain list, so give it a copy of `bindings`.
+
 ### Trivet 0.1.44
 
 [An old form can no longer replace a newer comparison](docs/revisions.md#return-after-a-correction), and `destination.check` tells a page captured late from the current offer. No migration, setting, binding or scope, and rer stays at 0.2.282. From 0.1.43 follow [Update](#update). From earlier versions read the entries you crossed and apply every missing migration through `0038_refund_revision.sql`.

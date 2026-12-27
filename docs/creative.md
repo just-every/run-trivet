@@ -6,73 +6,79 @@ Use UTC timestamps with seconds and optional milliseconds. Record references sho
 
 ## Hand over text and page versions offline
 
-Which words went with which page? Use `creative.bind` for each pair and `destination.check` to compare the saved pairs. Both run from the checkout root with Node 22.20.0. No server is needed. Trivet compares the supplied offer labels exactly. It neither opens the address nor infers an offer from the prose.
+Which page supported the ad’s exact words? Run these two blocks from the checkout root with Node 22.20.0. They use fictional records and never open the address.
 
-**Save the evidence.** Use the same target for successive observations of one listing. Record when the copy was observed in `observed.at`, when the page was captured in `destination.evidence.at` and when you filed the pair in `at`. Use `destination: null` for a copy without a page note.
-
-In this invented example the notes for **a** and **c** include the recorded status and final address. For **b** and **d** those details are unknown. Leave them null. The shell saves the returned bindings in a new folder outside the checkout. Keep that JSON and the original notes together. Trivet stores neither between calls. The binding holds a reference and the observed facts, without a copy of the page itself.
+**Save the evidence.** Give each pair a fresh ID. Keep the original notes alongside the returned bindings, keyed here by the page reference. Trivet retains neither between calls. Use null for an unknown page revision, status or resolved address and `destination: null` for a missing capture.
 
 ```sh
 desk=$(mktemp -d "$HOME/trivet-desk.XXXXXX")
 node --experimental-strip-types --input-type=module > "$desk/pairs.json" <<'NODE'
 import { runCreative } from './src/trivet/creative.ts'
-const url = 'https://studio.invalid/class'
+const url = 'https://bindery.invalid/album'
 const at = clock => '2026-06-08T' + clock + ':00Z'
-const target = { provider: 'offline', account: 'studio', campaign: 'classes', ad: 'workshop' }
-function pair(id, copy, captured, offered, response, filed = captured) {
-  const [revision, observed, text, offer] = copy
+const target = { provider: 'offline', account: 'bindery', campaign: 'albums', ad: 'gift' }
+const notes = {}
+function pair(id, captured, page, note, filed = captured) {
+  notes[id] = note
   const result = runCreative({ operation: 'creative.bind', binding: {
-    id, at: at(filed), observed: { tool: 'copy-book', ref: revision, at: at(observed) },
-    creative: { target, revision, variation: offer, goal: 'Choose a class', audience: 'Beginners',
-      text, offer, finalUrl: url, dimensions: null, tracking: {}, claims: [], assets: [] },
+    id, at: at(filed), observed: { tool: 'copy-book', ref: 'ad-2', at: at('09:10') },
+    creative: { target, revision: 'ad-2', variation: 'gift', goal: 'Sell albums', audience: 'Collectors',
+      text: 'Two bookplates inside the cover', offer: 'keep proof', finalUrl: url,
+      dimensions: null, tracking: {}, claims: [], assets: [] },
     destination: { evidence: { tool: 'page-book', ref: id, at: at(captured) },
-      requestedUrl: url, resolvedUrl: response?.resolvedUrl ?? null, status: response?.status ?? null,
-      revision: null, offers: [offered] },
+      requestedUrl: url, resolvedUrl: url, status: 200, revision: page, offers: ['keep proof'] },
     rights: []
   } })
   if (!result.ok) throw Error(result.error)
   return result.binding
 }
-const early = ['lettering', '08:00', 'Try brush lettering', 'brush']
-const later = ['printing', '10:00', 'Try block printing', 'block']
-const recorded = { status: 200, resolvedUrl: url }
-console.log(JSON.stringify([
-  pair('a', early, '08:05', 'brush', recorded),
-  pair('b', later, '10:04', 'brush', null),
-  pair('c', later, '11:15', 'block', recorded),
-  pair('d', early, '09:00', 'brush', null, '12:00')
-]))
+const bindings = [
+  pair('a', '09:42', 'p7', 'One bookplate inside the cover. Keep proof.'),
+  pair('b', '09:42', 'p8', 'Two bookplates on the endpapers. Keep proof.'),
+  pair('c', '09:14', null, 'One bookplate inside the cover. Keep proof.', '09:46'),
+  pair('d', '09:49', 'p9', 'Two bookplates inside the cover. Keep proof.')
+]
+console.log(JSON.stringify({ bindings, notes }))
 NODE
 echo "$desk/pairs.json"
 ```
 
-**Reopen the file.** Run this in the same shell or set `desk` to the saved folder. This second process replays a noon review, using the dated captures as the observations supplied for that review.
+**Reopen the file.** In a fresh shell set `desk` to the printed folder. Replay the notes on file at each checkpoint. Supply each page read only for its own binding.
 
 ```sh
 node --experimental-strip-types --input-type=module - "$desk/pairs.json" <<'NODE'
 import { readFileSync } from 'node:fs'
 import { runCreative } from './src/trivet/creative.ts'
-const bindings = JSON.parse(readFileSync(process.argv[2], 'utf8'))
-const result = runCreative({
-  operation: 'destination.check', bindings, rights: [], placements: [],
-  checkpoint: { id: 'noon', since: '2026-06-08T08:00:00Z', asOf: '2026-06-08T12:00:00Z' },
-  destinations: bindings.filter(b => b.destination).map(b => ({ binding: b.id, observation: b.destination }))
-})
-if (!result.ok) throw Error(result.error)
-const codes = rows => rows.map(f => f.code).join(', ') || 'match'
-for (const row of result.textHistory) {
-  const pair = result.bindings.find(b => b.id === row.binding)
-  const check = result.checks.find(c => c.binding === row.binding)
-  console.log(row.binding, row.capturedAt, pair.creative.text, pair.destination?.offers,
-    row.changed, 'offer listed', row.offerListed, 'then', codes(row.findings), 'at noon', codes(check.findings))
+const saved = JSON.parse(readFileSync(process.argv[2], 'utf8'))
+for (const id of ['09:47', '09:50']) {
+  const asOf = '2026-06-08T' + id + ':00.000Z'
+  const bindings = saved.bindings.filter(b => b.at <= asOf)
+  const result = runCreative({
+    operation: 'destination.check', bindings, rights: [], placements: [],
+    checkpoint: { id, since: '2026-06-08T09:00:00Z', asOf },
+    destinations: bindings.filter(b => b.destination).map(b => ({ binding: b.id, observation: b.destination }))
+  })
+  if (!result.ok) throw Error(result.error)
+  console.log('Review', asOf)
+  for (const row of result.textHistory) {
+    const { creative, destination: page, at, observed } = result.bindings.find(b => b.id === row.binding)
+    const check = result.checks.find(c => c.binding === row.binding)
+    const { target, finalUrl, revision, text, offer } = creative
+    console.log(JSON.stringify({ ...row, filed: at, target, finalUrl, revision, text, offer, observed,
+      page, note: saved.notes[page?.evidence.ref] ?? null, current: check.findings.map(f => f.code) }, null, 2))
+  }
 }
 NODE
 ```
 
-Read **a, d, b, c**. Capture **d** belongs at 09:00 even though it was filed at noon. At 10:04 **b** promised block printing while the page still offered lettering (`offer_missing`). At 11:15 **c** showed the promised offer. Keep **b**. Nothing here establishes the exact time of the change or what the page shows later.
+**Read across the notes.** Group by target and `creative.finalUrl`. Check both the requested and resolved addresses. Compare the exact text and copy revision with each page note, revision and dated source. Keep `observedAt` (copy), `capturedAt` (page) and `at` (filing) separate.
 
-- **Offer evidence.** `offerListed` tells whether the dated list included the promised label. It is null if there is no usable comparison, including an empty list with incomplete page details. A list can answer the offer question while `destination_status_unknown` or `destination_resolution_missing` leaves the page check open. Neither finding establishes an outage.
-- **Then.** `textHistory` orders text-only pairs by capture time, using the copy observation time for a missing capture. `binding` points to the complete saved pair in `bindings`. `previous` and `changed` compare it with the preceding pair for the same target and final address. IDs only order ties for display. There is no single predecessor after a tie.
+- At 09:47 read **c, a, b**. Filing **c** at 09:46 leaves its capture at 09:14. Both 09:42 rows point back to **c**. Their IDs order the display only. Both checks report `destination_read_conflict`. Keep both notes. Neither wins.
+- At 09:50 **d** adds a 09:49 cover note. Both tied checks now say `destination_read_superseded`. For **d**, `previous: null` and `changed: []` mean there was no unique predecessor to compare. That leaves 09:42 unresolved and cannot prove the page stayed the same.
+- All four have `offerListed: true` for “keep proof”. Read “One bookplate” against “Two bookplates” and check placement separately. Which notes support both parts of the promise? Leave that judgment to the editor. If the note is missing, mark the claim unverified.
+
+- **Offer evidence.** `offerListed` tells whether the dated list included the promised label. It is null if there is no usable comparison, including an empty list with incomplete page details. A missing label on a complete, successful read at the same address gives `offer_missing`. A list can answer the offer question while `destination_status_unknown` or `destination_resolution_missing` leaves the page check open. Neither finding establishes an outage.
+- **Then.** `textHistory` orders text-only pairs by capture time, using the copy observation time for a missing capture. `binding` points to the complete saved pair in `bindings`. `previous` and `changed` compare it with the preceding pair for the same target and final address. Even with a predecessor, `changed` does not compare the original page prose.
 - **What changed.** Compare the copy revision, variation, goal, text, promised offer, page revision and set of observed offers. A missing or newly available capture changes `destination`. Only two known, different page revisions establish a revision change. If one is missing, use the dated reference. A matching label on an earlier page cannot confirm the later words.
 - **At the checkpoint.** Include all the saved pairs. Trivet cannot see a later version you omit. `checks` stays in input order. Join by binding ID. Supply at most one observation per ID in `destinations`. These observations do not add to history. A later capture for the same target and address can supersede an older check, but cannot fill a missing observation for another pair. A fresh page compared with superseded text can still reveal a missing offer. Distinct targets or addresses stay separate.
 - **Next shift.** Start a new checkpoint. With `destinations: []` the history remains and all current pages are unobserved. For `destination_not_rechecked` or `destination_before_creative`, supply a capture in the new window at or after the copy observation. For a superseded read, use the later evidence. For conflicting observations at the latest instant, obtain a later unambiguous observation. Never move a timestamp forward to make a check pass. Keep each new pair under a fresh ID.
