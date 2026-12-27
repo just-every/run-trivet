@@ -2713,7 +2713,7 @@
       "executable": false
     },
     "src/trivet/creative/check.ts": {
-      "sha256": "aa820d318b26b54121f1a2c8445d624f52ff7e97e5cc5d259effd91806194b15",
+      "sha256": "c726f7ed9d1eb9aa727b1563dd34d65cb866fa081fa06741ad542a0316c36162",
       "executable": false
     },
     "src/trivet/creative/evidence.ts": {
@@ -3081,7 +3081,7 @@
       "executable": false
     },
     "tests/creative.test.mjs": {
-      "sha256": "ca2cabea1949927a14f9e855e1ffab153c8359499f75311591e14ce82c63b105",
+      "sha256": "125e90c1fff661af4de6177fb8823ec01c0a48484dc2ad0b7da206685bc25f82",
       "executable": false
     },
     "tests/decision.test.mjs": {
