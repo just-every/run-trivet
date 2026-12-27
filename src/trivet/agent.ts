@@ -78,7 +78,7 @@ function monthly(record: boolean) {
   return defineTool({
     name:record?'trivet.decision.record':'trivet.decision.compare',
     title:record?'Record monthly decision':'Compare spend and sales',
-    description:'Reconcile closed-month spend and sales by interaction date. Use integer millionths for the account control, decimal amounts in both CSVs. Use the comparison fields from trivet.campaign.read or supply a campaign export and independent control. Add review to state your call per campaign. For a campaign bought with trivet.campaign.apply use trivet.campaign.decide, on any day. No provider changes. '+credited+' '+(record?'Save a dated decision. If the month already has a comparison, also one that was only imported, include its ID as review.supersedes with a complete review for the same account, month and campaigns. Without it the month is listed twice, with its spend twice.':'Preview only.'),
+    description:'Reconcile closed-month spend and sales by interaction date. Use integer millionths for the account control, decimal amounts in both CSVs. Use the comparison fields from trivet.campaign.read or supply a campaign export and independent control. Add review to state your call per campaign. For a campaign bought with trivet.campaign.apply use trivet.campaign.decide, on any day. No provider changes. '+credited+' '+(record?'To revise a saved or imported comparison, use the ID you reviewed as review.supersedes. Cover the same account, month and all prior campaigns. Check replaced in trivet.decision.list even when asOf is unchanged. Omit the ID only for an independent comparison, which can list the same spend twice.':'Preview only.'),
     scope:record?'decisions:write':'decisions:read', readOnly:!record, classes:['sensitive'], clauses,
     // A saved month keeps both files it came from, also when it replaces an earlier one.
     ...(record ? {imports:true as const} : {}),
@@ -115,7 +115,7 @@ function monthly(record: boolean) {
         return {result:{...saved,url:ctx.origin+'/app?id='+id},resources:[{uri:'trivet://decision/'+id,name:'Monthly comparison'}]}
       } catch (error) {
         if (error instanceof RevisionConflict) throw new ToolRefusal('revision_conflict','Replacement unavailable. Check Pause, current decision ID, account, month and campaign coverage before proceeding.',
-          {next:'Check the original recordKey with trivet.decision.list before proposing any new replacement.'})
+          {next:'Check the original recordKey with trivet.decision.list. Then reopen the current comparison and review its figures before proposing another replacement. Never drop review.supersedes to retry.'})
         if (error instanceof RecordPaused) throw new ToolRefusal('agents_paused','Agents are paused in Trivet.')
         if (error instanceof RecordConflict) throw new ToolRefusal('idempotency_conflict','This idempotency_key already recorded a decision with different arguments or review.')
         throw error

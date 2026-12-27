@@ -3,6 +3,7 @@ import { prepareBearerWrite, type ToolContext } from '../modules/agent-door/inde
 import type { EventActor } from '../modules/agent-door/types.ts'
 import { retire } from '../modules/agent-door/retired-refs.ts'
 import type { Report, Submission } from './model.ts'
+import { currentComparison, unreplaced } from './decision/revisit.ts'
 
 const hex = (bytes: Uint8Array) => Array.from(bytes, n => n.toString(16).padStart(2,'0')).join('')
 export const newId = () => hex(crypto.getRandomValues(new Uint8Array(32)))
@@ -30,24 +31,22 @@ export async function save(db: D1Database, input: Submission, report: Report,
   const uri = 'trivet://decision/' + id
   const eventId = 'trivet-record-' + id
   const event = await retire(db,{id:eventId,type:'decision.recorded',uri,actor,at:recorded,decision:id})
+  // Check the reviewed ID in the insert itself. A browser edit replaces the current comparison. An agent can
+  // explicitly revise an independent decision, but must still cover all its campaigns.
+  const canReplace = actor.kind === 'person' ? `? = (${currentComparison})` :
+    `EXISTS(SELECT 1 FROM trivet_decisions p WHERE p.id=? AND p.account=? AND p.month=? AND ${unreplaced}
+      AND NOT EXISTS(SELECT 1 FROM json_each(p.snapshot,'$.campaigns') old
+        WHERE json_extract(old.value,'$.campaign') NOT IN (SELECT value FROM json_each(?))))`
   // This batch commits one domain event with its decision. An interrupted Base
   // receipt cannot leave a decision without its event or emit another on retry.
   const sql = `INSERT INTO trivet_decisions(id,recorded,actor,account,month,snapshot,sources,actor_id)
       SELECT ?,?,?,?,?,?,?,? WHERE (?=0 OR NOT EXISTS(
         SELECT 1 FROM agent_door_state WHERE id=1 AND
           (local_paused=1 OR json_extract(envelope,'$.paused')=1)))
-      AND (? IS NULL OR (
-        EXISTS(SELECT 1 FROM trivet_decisions p WHERE p.id=? AND p.account=? AND p.month=?
-          AND (?=1 OR NOT EXISTS(SELECT 1 FROM json_each(p.snapshot,'$.campaigns') old
-            WHERE json_extract(old.value,'$.campaign') NOT IN
-              (SELECT value FROM json_each(?)))))
-        AND NOT EXISTS(SELECT 1 FROM trivet_decisions
-          WHERE json_extract(snapshot,'$.revision.id')=id AND json_extract(snapshot,'$.revision.supersedes')=?)
-      ))
+      AND (? IS NULL OR ${canReplace})
       AND NOT EXISTS(SELECT 1 FROM trivet_decisions WHERE id=?)`
   const values = [id,recorded,label(actor),input.account,input.month,snapshot,sources,actorId,Number(actor.kind === 'agent'),
-        // A person sees which version they bring back, also one that lacks a campaign.
-        parent,parent,input.account,input.month,Number(actor.kind === 'person'),parent ? JSON.stringify(report.campaigns.map(c=>c.campaign)) : null,parent,id]
+    parent,parent,input.account,input.month,...(actor.kind === 'agent' ? [parent ? JSON.stringify(report.campaigns.map(c=>c.campaign)) : null] : []),id]
   if (actor.kind === 'agent' && !ctx) throw new RecordPaused()
   const effect = ctx ? prepareBearerWrite(ctx, sql + ` AND EXISTS(
     SELECT 1 FROM oa_operators WHERE id=? AND status='active' AND role IN ('owner','admin'))

@@ -21,7 +21,14 @@ function edit({report:r,id}:Decision) {
   </form>`
 }
 
-export function decisionView(d:Decision,editing:boolean) {
+function followUp({report:r}:Decision,current:boolean) {
+  if (r.imported && !r.review) return current
+    ? '<p><strong>Not reviewed here yet</strong> · This month was imported, and nothing waits for you here. New files from your agent keep it up to date until somebody records a decision with Edit decision. Recording changes no ads.</p>'
+    : '<p>No decision was recorded on this import.</p>'
+  return `<p><strong>Revisit ${escape(r.revisit)}</strong> · No money spent · Recording changes no ads.</p>`
+}
+
+export function decisionView(d:Decision,editing:boolean,current=true) {
   const {report:r,id} = d
   const rows = openRows(r)
   const count = new Set(rows.map(m=>m.row)).size
@@ -33,11 +40,11 @@ export function decisionView(d:Decision,editing:boolean) {
   const cash = r.evidence.noPayments ? '' : coverage(r.period.currency,r.history,r.evidence).unresolved.map(v=>amount(v.currency)(v.totals.net)+' unresolved net').join(' · ')
   return `${count?`<div class="warning"><span>Step 3 has ${count} unmatched ${count===1?'row':'rows'}${cash?' · '+cash:''}.${editing&&!undecided?' You can save now and resolve later.':''}</span>
     <a href="/app?id=${id}&amp;step=3&amp;row=${rows[0].row}#source">Open row ${rows[0].row}</a></div>`:''}
-    <div class="between"><h2>Record decision</h2>${editing?'':`<a class="primary" href="/app?id=${id}&amp;edit#review">Edit decision</a>`}</div>
+    <div class="between"><h2>${current?'Record decision':'Decision at the time'}</h2>${editing||!current?'':`<a class="primary" href="/app?id=${id}&amp;edit#review">Edit decision</a>`}</div>
     ${comparison(d)}
-    <div id="review">${!editing && review ? `<dl class="calls">${review.calls.map((call,i)=>`<div><dt>${escape(campaignLabel(r.campaigns)(r.campaigns[i]))}</dt><dd>${escape(call.choice)}</dd></div>`).join('')}</dl>`:''}
+    <div${current?' id="review"':''}>${!editing && review ? `<dl class="calls">${review.calls.map((call,i)=>`<div><dt>${escape(campaignLabel(r.campaigns)(r.campaigns[i]))}</dt><dd>${escape(call.choice)}</dd></div>`).join('')}</dl>`:''}
     <h3>${undecided?'What the files show':'Why this decision'}</h3>
     ${review&&!editing?`<p class="reason">${escape(review.reasons)}</p>`:reasons.slice(0,2).map(reason=>`<p>${escape(reason)}</p>`).join('')}
     ${fold('Attribution and limits',reasons.slice(review&&!editing?0:2))}
-    ${editing?edit(d):undecided?'<p><strong>Not reviewed here yet</strong> · This month was imported, and nothing waits for you here. New files from your agent keep it up to date until somebody records a decision with Edit decision. Recording changes no ads.</p>':`<p><strong>Revisit ${escape(r.revisit)}</strong> · No money spent · Recording changes no ads.</p>`}</div>`
+    ${editing?edit(d):followUp(d,current)}</div>`
 }

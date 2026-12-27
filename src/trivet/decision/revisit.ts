@@ -14,6 +14,10 @@ export const unreplaced = `id NOT IN (SELECT json_extract(snapshot,'$.revision.s
       WHERE json_extract(snapshot,'$.imported.id') IS NOT NULL AND json_extract(snapshot,'$.revision.id') IS NOT id GROUP BY account,month) copy
       ON copy.account=before.account AND copy.month=before.month AND copy.position>before.rowid)`
 
+// Independent comparisons can stand alongside one another. The page opens the newest one for this account and month.
+export const currentComparison = `SELECT id FROM trivet_decisions WHERE account=? AND month=? AND ${unreplaced}
+  ORDER BY recorded DESC,rowid DESC LIMIT 1`
+
 // Filter across the archive before paging. A successor on a different page
 // still retires its parent. A restored copy cannot retire the parent again.
 export async function revisitPage(db:D1Database, asOf:string, status?:string, cursor?:string) {

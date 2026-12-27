@@ -78,7 +78,7 @@ function trace(rows:Match[], id:string, selected?:number) {
   }).join('')}</tbody></table></div>`
 }
 
-export function matchSales({id,report:r}:Decision,row:number) {
+export function matchSales({id,report:r}:Decision,row:number,current=true) {
   const {evidence:e,period:p} = r
   const money = amount(p.currency)
   const open = openRows(r)
@@ -93,7 +93,7 @@ export function matchSales({id,report:r}:Decision,row:number) {
     ${focus.length ? `<section class="source" id="source" tabindex="-1">${focus.map(m=>`<h3>Row ${m.row} · ${escape(m.receipt||m.deal||m.contact)} · ${money(m.net,m.currency)}</h3>
       <p>${escape(m.reason || (m.campaign?'Campaign '+m.campaign:'No credit on this row.'))}</p>`).join('')}
       ${focus.some(m=>m.campaign===null && m.reason && !nothingOpen(m.reason))?'<p>If somebody finds out which ad it was, correct the sales file. Until then the row stays open. A matching UTM label alone is not enough.</p>':''}
-      <a href="/app?id=${id}&amp;revise#evidenceCsv">Edit sales evidence</a></section>`:''}</div>
+      ${current?`<a href="/app?id=${id}&amp;revise#evidenceCsv">Edit sales evidence</a>`:''}</section>`:''}</div>
     ${fold('Unmatched source rows',open.map(m=>`Row ${m.row} · ${m.receipt||m.deal||m.contact} · ${money(m.net,m.currency)} · ${m.reason||'Campaign absent from spend'}`))}
     ${fold('Withheld qualified contacts',(e.withheldQualified??[]).map(x=>`Records ${x.rows.join(', ')} · ${x.reason}`))}
     ${fold('Withheld amounts',(e.exceptions??[]).map(x=>`Records ${x.rows.join(', ')} · ${x.reason} · ${x.amounts.map(a=>a.currency?money(a.micros,a.currency):a.micros/1e6+' (currency unknown)').join(' or ')||'Amount unavailable'}`))}

@@ -126,6 +126,26 @@ Trivet has one job of its own, at minute 23 of every hour. Since 0.1.40 it first
 
 Read the ones after the version you have, up to the one you take. A release that is not listed needs nothing but the steps above.
 
+### Trivet 0.1.44
+
+[An old form can no longer replace a newer comparison](docs/revisions.md#return-after-a-correction), and `destination.check` tells a page captured late from the current offer. No migration, setting, binding or scope, and rer stays at 0.2.282. From 0.1.43 follow [Update](#update). From earlier versions read the entries you crossed and apply every missing migration through `0038_refund_revision.sql`.
+
+After the update:
+
+1. Refresh `tools/list` and reopen any comparison that was open in a browser before you edit it.
+2. Look for months in which an old form already put wrong figures back. In each month that was corrected, open the revision switcher and compare the current version with the one before it and with the original receipts, also if both have the same sales cutoff. The update repairs none of them.
+3. If the corrected version was replaced, open it, choose **Restore this revision** and review the decision again. If people disagree about a receipt, leave every version as it is and let the person who keeps the books settle it before anyone restores or ranks ads.
+4. An agent that gets `revision_conflict` checks its original key with `recordKey`, reads the current comparison and decides again. It must not put old figures under the newer ID or leave out `review.supersedes`.
+5. For ads that are only text, include all saved pairs in `destination.check` and read `textHistory`. An unknown page status is now `destination_status_unknown` there instead of `destination_unreachable`. A pair that passed on 0.1.43 can now be superseded, or need a capture taken after the text was seen. [Hand over text and page versions](docs/creative.md#hand-over-text-and-page-versions-offline) has the commands. Keep the JSON yourself.
+
+**Undo.** Finish or close all open edits and let agents record nothing. Then follow [Go back](#go-back) to signed 0.1.43 on the same database. Hosted, `pnpm exec rer deploy --put-back VERSION_ID` can serve it, because both versions have the same migrations. Keep migration 0038, its column and trigger, and go on numbering refunds as [0.1.43](#trivet-0143) describes. Use 0.1.43 only to read comparisons:
+
+- It reads every comparison, decision and restore made on 0.1.44.
+- It accepts a save from an old form again, and corrected figures can be lost without a message.
+- It gives no `textHistory`, and an old page captured late can pass as current. Keep the JSON and repeat the check on 0.1.44.
+
+After you take 0.1.44 again, open the current version of each month, check its refunds and ID, and only then let people and agents save.
+
 ### Trivet 0.1.43
 
 [A refund total can be corrected](docs/results.md#correct-a-cumulative-refund), also to a lower one or to zero. No setting, binding or scope, and rer stays at 0.2.282.

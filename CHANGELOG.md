@@ -1,5 +1,17 @@
 # Changes
 
+## 0.1.44 · 2026-12-27
+
+A decision saved from an old browser tab can no longer undo a newer correction. Before, one person could correct a refund from $20 to $35 while another still had the month open with $50 kept. When the second person saved a decision, the $50 came back without a word, also after both had used the same sales cutoff.
+
+Trivet now checks which version you reviewed at the moment it saves. If somebody saved first, it says **Nothing was saved** and leads to the current comparison. Check the figures there and decide again. An agent that replaces a version which is no longer current gets `revision_conflict`, and nothing changes.
+
+A replaced comparison opens as **Earlier comparison**. You can read, trace and export it. To bring its figures back on purpose, use **Restore this revision**. To undo that, restore the version you just replaced. **Revise sources** now stays with the same account and month. Use **New comparison** for another one.
+
+For ads that are only text, an agent can now hand over which words went with which page. `destination.check` puts dated page captures in the order they were taken, also when one was filed late. A late capture of the old page no longer passes as a check of the current offer. You keep the evidence file, because Trivet does not store it.
+
+This version does not repair a month in which an old tab already put wrong figures back. Compare its versions with the original receipts and restore the right one. No new migration, setting or scope. Checked with invented records on a local database, including a return to 0.1.43, never with a real ad account or payment provider. [Updating from 0.1.43 and going back](OPERATIONS.md#trivet-0144) has the steps.
+
 ## 0.1.43 · 2026-12-27
 
 A refund that was reported too high can now be put right. Before, the order feed kept the highest refund total it had ever received. A $50 refund corrected to $20 stayed at $50, and **Results** showed that line $30 too low.

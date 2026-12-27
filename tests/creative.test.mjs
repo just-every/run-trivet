@@ -76,6 +76,63 @@ test('binds the ad and reports dated destination failures against its version', 
   }
 })
 
+test('hands over dated text and page pairs without reviving a late capture or losing a corrected mismatch', async () => {
+  const address = 'https://workshop.invalid/classes'
+  const copy = (offer, text, clock) => ({
+    observed: proof('copy-book', offer, clock),
+    creative: {
+      target: { provider: 'offline', account: 'studio', campaign: 'classes', ad: 'notice' },
+      revision: offer, variation: text, goal: 'Choose a class', audience: 'Beginners',
+      offer, text, finalUrl: address, dimensions: null, tracking: {}, claims: [], assets: [],
+    },
+  })
+  const original = copy('ink', 'Try linocut', '08:00')
+  const revised = copy('foil', 'Try gilding', '10:00')
+  async function review(input) {
+    const { output, providerWrites } = await plan('creative', JSON.stringify(input))
+    assert.equal(providerWrites, 0)
+    assert.ok(output.ok, output.error)
+    return output
+  }
+  async function save(id, version, captured, offered, filed, details = {}) {
+    const destination = page(id, captured, {
+      requestedUrl: address, resolvedUrl: address, offers: [offered], ...details,
+    })
+    const { binding } = await review({
+      operation: 'creative.bind', binding: { id, at: time(filed), ...version, destination, rights: [] },
+    })
+    return binding
+  }
+  const first = await save('first', original, '08:05', 'ink', '08:10')
+  const mismatch = await save('changed', revised, '10:03', 'ink', '10:04', { status: null, resolvedUrl: null })
+  const corrected = await save('corrected', revised, '10:12', 'foil', '10:13')
+  const late = await save('late', original, '09:00', 'ink', '10:20', { revision: null })
+  const bindings = [first, mismatch, corrected, late]
+  const destinations = bindings.map(b => ({ binding: b.id, observation: b.destination }))
+  const job = {
+    operation: 'destination.check', checkpoint: { ...checkpoint, since: time('08:00') },
+    bindings, destinations, rights: [], placements: [],
+  }
+  const result = await review(job)
+  const reversed = await review({ ...job, bindings: bindings.toReversed(), destinations: destinations.toReversed() })
+  for (const report of [result, reversed]) {
+    assert.deepEqual(report.checks.filter(c => !c.findings.length).map(c => c.binding), [corrected.id])
+    assert.deepEqual(report.bindings.find(b => b.id === mismatch.id), mismatch)
+  }
+  assert.deepEqual(result.textHistory, reversed.textHistory)
+  assert.deepEqual(result.textHistory.map(row => [row.binding, row.previous, row.offerListed, row.changed]), [
+    [first.id, null, true, []], [late.id, first.id, true, []],
+    [mismatch.id, late.id, false, ['revision', 'variation', 'text', 'offer']],
+    [corrected.id, mismatch.id, true, ['offers']],
+  ])
+  assert.deepEqual(result.textHistory.map(row => row.findings.map(f => f.code)), [
+    [], [], ['destination_status_unknown', 'destination_resolution_missing', 'offer_missing'], [],
+  ])
+  const restarted = await review({ ...job, bindings: result.bindings, destinations: [] })
+  assert.deepEqual(restarted.textHistory, result.textHistory)
+  assert.ok(restarted.checks.every(c => c.findings.some(f => f.code === 'destination_unobserved')))
+})
+
 test('a landing page must carry each required tracking label exactly once after decoding', async () => {
   const base = 'https://clearwater.example/demo?'
   const campaign = 'utm_campaign=april%20demo'
