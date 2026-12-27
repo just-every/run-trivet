@@ -1,5 +1,6 @@
 import { withoutAd } from '../evidence/reconcile.ts'
 import { orderKey } from '../evidence/owed.ts'
+import { canCountBooked, measured } from '../evidence/source.ts'
 import type { Evidence, History, Outcomes, Report } from '../model.ts'
 
 type Money = Pick<Outcomes, 'booked' | 'net'>
@@ -59,6 +60,7 @@ export function coverage(currency: string, history: History, evidence: Evidence)
   let matchedQualified = 0
   let unresolvedQualified = 0
   let noAdQualified = 0
+  let matchedWon = 0, unresolvedWon = 0, noAdWon = 0
 
   function addValue(code: string, totals: Money, bucket: Bucket) {
     const value = values.get(code) ?? emptyValue()
@@ -78,10 +80,12 @@ export function coverage(currency: string, history: History, evidence: Evidence)
 
     if (campaignIds.has(campaign)) {
       matchedQualified += totals.qualified
+      matchedWon += totals.won
       if (code !== null) addValue(code, totals, 'matched')
     } else {
       withoutSpend.push(campaign)
       unresolvedQualified += totals.qualified
+      unresolvedWon += totals.won
       if (code !== null) addValue(code, totals, 'unresolved')
     }
   }
@@ -95,20 +99,30 @@ export function coverage(currency: string, history: History, evidence: Evidence)
   })
   for (const { currency, totals } of unresolved) {
     unresolvedQualified += totals.qualified
+    unresolvedWon += totals.won
     addValue(currency, totals, 'unresolved')
   }
   for (const { currency, totals } of noAd) {
     noAdQualified += totals.qualified
+    noAdWon += totals.won
     addValue(currency, totals, 'noAd')
   }
 
   // Its customers paid, only not in the currency of the spend. Without a payment in that one too, nobody knows its return.
   const paidOtherwise = new Set(evidence.matches.flatMap(match => match.names && match.net && match.currency !== currency ? [match.names] : [])
     .filter(campaign => !attributed.get(campaign)?.totals.net))
-  const completeBooked = completeValueCoverage &&!evidence.exceptions?.some(item => item.kind==='booked')
+  const hasBooked = canCountBooked(evidence)
+  const completeBooked = hasBooked && completeValueCoverage && !evidence.exceptions?.some(item => item.kind==='booked')
   const {refundRisk, foreignRefunds} = refunds(evidence, currency, campaignIds)
   const completeCash = completeValueCoverage && !refundRisk && !evidence.exceptions?.some(item => item.kind==='net')
-  return { attributed, values, unresolved, noAd, withoutSpend, paidOtherwise, foreignRefunds, completeBooked, completeCash, refundRisk, matchedQualified, unresolvedQualified, noAdQualified }
+  const outcomes = (rows: Evidence['unresolved']) => rows.map(({currency,totals}) =>
+    ({currency,totals:{...measured(evidence,totals),net:totals.net}}))
+  const leads = (count: number) => evidence.stages?.qualified === false ? null : count
+  const wins = (count: number) => evidence.stages?.won === false ? null : count
+  return { attributed, values, unresolved:outcomes(unresolved), noAd:outcomes(noAd), withoutSpend, paidOtherwise, foreignRefunds,
+    hasBooked, completeBooked, completeCash, refundRisk, matchedQualified:leads(matchedQualified), unresolvedQualified:leads(unresolvedQualified),
+    noAdQualified:leads(noAdQualified), qualified:leads(matchedQualified+unresolvedQualified+noAdQualified),
+    matchedWon:wins(matchedWon), unresolvedWon:wins(unresolvedWon), won:wins(matchedWon+unresolvedWon+noAdWon) }
 }
 
 /** Campaigns that no sales record names, or only one in doubt. The report's zeros for them are defaults for its totals, not observations. */

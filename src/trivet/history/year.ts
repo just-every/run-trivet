@@ -3,7 +3,7 @@ import { csvFile, parseCsv, writeRows } from '../csv.ts'
 import { coverage } from '../decision/coverage.ts'
 import { scoping, undatedNote } from '../evidence/scope.ts'
 import { day, micros, sourceReader } from '../evidence/source.ts'
-import type { Imported, Report, Submission } from '../model.ts'
+import { completeSum, type Imported, type Report, type Submission } from '../model.ts'
 import { submission } from '../period.ts'
 import { fromSource, PlainError, quotesNothing, SourceError, TooLarge, type Source } from '../source-error.ts'
 import { asCommas } from '../semicolons.ts'
@@ -201,14 +201,14 @@ function evidenceMonths(csv: string, account: string, asOf: string) {
  * of this month has in the whole sales file. */
 export function lineOf(report: Report, sales?: number[]) {
   const {period,history,evidence,campaigns} = report, row = (evidenceRow: number) => sales ? sales[evidenceRow-2] : evidenceRow
-  const data = coverage(period.currency,history,evidence), sum = (values: (number|null)[]) =>
-    values.includes(null) ? null : values.reduce<number>((total,value) => total+value!,0)
+  const data = coverage(period.currency,history,evidence)
   return {
     month:period.month,campaigns:campaigns.length,spendMicros:history.spend,accountMicros:period.controlMicros,differenceMicros:history.variance,
     ...(history.incompleteSpend ? {incompleteSpend:true} : {}),
-    reportedConversions:sum(history.campaigns.map(campaign => campaign.conversions)),
-    qualified:data.matchedQualified+data.unresolvedQualified+data.noAdQualified,qualifiedWithCampaign:data.matchedQualified,
-    won:[...evidence.attributed,...evidence.unresolved].reduce((total,{totals}) => total+totals.won,0),
+    reportedConversions:completeSum(history.campaigns.map(campaign => campaign.conversions)),
+    qualified:data.qualified,qualifiedWithCampaign:data.matchedQualified,won:data.won,
+    // The zeros below are then defaults, as in the months of trivet.decision.list.
+    ...(evidence.noPayments ? {noPayments:true} : {}),
     received:[...data.values].map(([currency,{matched,unresolved,noAd}]) =>
       ({currency,micros:Number(matched.net+unresolved.net+noAd.net),withCampaignMicros:Number(matched.net)})),
     withheld:[...(evidence.exceptions ?? []).map(({kind,reason,rows}) => ({kind,reason,rows:rows.map(row)})),

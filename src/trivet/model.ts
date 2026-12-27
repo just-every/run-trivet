@@ -77,6 +77,10 @@ export interface Outcomes {
   net: number
 }
 
+/** A total cannot stand for all contributing rows if one of them lacks the measure. */
+export const completeSum = (values: (number | null)[]) =>
+  values.includes(null) ? null : values.reduce<number>((total,value) => total + value!,0)
+
 export interface ValueException {
   kind: 'booked' | 'net'
   rows: number[]
@@ -85,6 +89,8 @@ export interface ValueException {
 }
 
 export interface Evidence {
+  /** Columns in the sales file, independent of which rows received credit. Earlier snapshots omit this. */
+  stages?: { qualified: boolean; won: boolean; booked: boolean }
   exceptions?: ValueException[]
   withheldQualified?: { rows: number[]; reason: string }[]
   matches: Match[]
@@ -95,7 +101,11 @@ export interface Evidence {
   noPayments?: true
 }
 
-export interface Comparison extends Spend, Outcomes {
+export interface Comparison extends Spend {
+  qualified: number | null
+  won: number | null
+  booked: number | null
+  net: number
   costPerQualified: number | null
   returnOnSpend: number | null
 }
@@ -125,7 +135,7 @@ export interface Report {
   history: History
   evidence: Evidence
   campaigns: Comparison[]
-  unmatchedSpend: number // known spend in campaigns without any qualified match
+  unmatchedSpend: number | null // unavailable when the file does not track qualification
   recommendation: string
   reasons: string[]
   revisit: string

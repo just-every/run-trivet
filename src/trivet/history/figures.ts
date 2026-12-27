@@ -1,6 +1,6 @@
 import { money } from '../adbuy/review.ts'
 import { stagesOf } from '../evidence/source.ts'
-import type { Report } from '../model.ts'
+import { completeSum, type Report } from '../model.ts'
 import { lineOf, rowsOf } from './year.ts'
 
 type Shown = {line: ReturnType<typeof lineOf>} & ReturnType<typeof rowsOf>
@@ -9,7 +9,7 @@ export const amount = (micros: number, currency: string) => micros < 0 ? 'minus 
 /** The figures a person agrees to when an agent saves months: what the campaigns cost and what the sales records say.
  * A row of the sales file can count in several months and is still one row. */
 export function figures(months: Shown[], currency: string, stages: ReturnType<typeof stagesOf>): string[] {
-  const lines = months.map(({line}) => line), sum = (key: 'spendMicros'|'accountMicros'|'qualified'|'won') => lines.reduce((total,line) => total+line[key],0)
+  const lines = months.map(({line}) => line), sum = (key: 'spendMicros'|'accountMicros') => lines.reduce((total,line) => total+line[key],0)
   const received = new Map<string,number>(), read = new Set<number>(), undecided = new Set<number>(), withheld = new Set<string>()
   for (const {line,rows,uncounted} of months) {
     for (const row of rows) read.add(row)
@@ -18,7 +18,10 @@ export function figures(months: Shown[], currency: string, stages: ReturnType<ty
     for (const item of line.withheld) withheld.add(JSON.stringify(item))
   }
   const spend = sum('spendMicros'), missing = lines.some(line => line.incompleteSpend)
-  const reached = (stage: 'qualified'|'won') => stages[stage] ? sum(stage)+' '+stage : stage+' not known, because the sales file has no column for it'
+  const reached = (stage: 'qualified'|'won') => {
+    const count = stages[stage] ? completeSum(lines.map(line => line[stage])) : null
+    return count === null ? stage+' not known, because the sales file has no column for it' : count+' '+stage
+  }
   // A line holds 0 for a currency also when no record names an amount, so a 0 is not shown as a sum.
   const net = [...received].filter(([,micros]) => micros).map(([code,micros]) => amount(micros,code)).join(' and ')
   return ['Account spend: '+amount(sum('accountMicros'),currency),

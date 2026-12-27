@@ -3,6 +3,7 @@ import { cohortDates, decisionReasons } from './decision/reasons.ts'
 import { coverage } from './decision/coverage.ts'
 import { comparisonCsv } from './decision/export.ts'
 import { named } from './decision/review.ts'
+import { measured } from './evidence/source.ts'
 
 export function compare(period: Period, history: History, evidence: Evidence): Report {
   const data = coverage(period.currency, history, evidence)
@@ -14,15 +15,13 @@ export function compare(period: Period, history: History, evidence: Evidence): R
 
     return {
       ...spend,
-      qualified,
-      won: outcome?.totals.won ?? 0,
-      booked: native?.booked ?? 0,
+      ...measured(evidence, { qualified, won: outcome?.totals.won ?? 0, booked: native?.booked ?? 0 }),
       net,
       costPerQualified: qualified > 0 && spend.cost !== null && !history.incompleteSpend && !evidence.withheldQualified?.length ? Math.round(spend.cost / qualified) : null,
       returnOnSpend: !spend.cost || history.incompleteSpend || !data.completeCash || evidence.noPayments || data.paidOtherwise.has(spend.campaign) || !native ? null : net / spend.cost,
     }
   })
-  const unmatchedSpend = campaigns.reduce(
+  const unmatchedSpend = data.matchedQualified === null ? null : campaigns.reduce(
     (total, campaign) => total + (campaign.qualified === 0 ? (campaign.cost ?? 0) : 0), 0,
   )
   const dates = cohortDates(period)

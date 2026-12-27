@@ -6,7 +6,7 @@ import spec from '../management/integration/deployment-spec.json' with {type:'js
 import { heldPolicy } from '../node_modules/@runeditrun/rer/modules/agent-door/conformance/crypto.mjs'
 import { splitSqlStatements } from '../scripts/delivery/base/sql-statements.mjs'
 import { writeRows } from '../src/trivet/csv.ts'
-import { account, files, office, sheet, tables, usd } from './office.mjs'
+import { account, february, files, office, sheet, tables, usd } from './office.mjs'
 
 const wrote = (contact,deal,campaign,booked) => ({'Contact ID':contact,'Deal ID':deal,'Campaign ID':campaign,'Account ID':account,'Interaction date':'2032-02-10','Qualified date':'2032-02-12','Won date':'2032-02-20',Booked:String(booked),Currency:'USD'})
 const paid = (deal,receipt,amount) => ({'Deal ID':deal,'Receipt ID':receipt,'Account ID':account,'Payment date':'2032-03-20',Amount:String(amount),Currency:'USD'})
@@ -24,7 +24,23 @@ test('a month that 0.1.40 saved with "none" is brought up to date, and one witho
   await migrate(worker)
   await worker.restart()
   assert.equal((await february()).noAdBrought,undefined)
-  assert.equal((await write('history.import',{...files,evidenceCsv,update:true})).updated,1)
+  const db = await worker.database()
+  const stored = async id=>(await db.prepare('SELECT snapshot FROM trivet_decisions WHERE id=?').bind(id).first()).snapshot
+  const read = async month=>(await list(month)).months[0].id
+  const march = await read('2032-03')
+  const first = await stored(march)
+  const updated = await write('history.import',{...files,evidenceCsv,update:true})
+  const second = await stored(await read('2032-03'))
+  // The unmatched March campaign now reports an unknown return. Keep the original and its measured spend.
+  const campaign = raw => JSON.parse(raw).campaigns[0]
+  assert.equal(campaign(first).returnOnSpend,0)
+  assert.equal(campaign(second).returnOnSpend,null)
+  for (const field of ['cost','net','qualified','won','booked']) assert.equal(campaign(second)[field],campaign(first)[field])
+  assert.equal(updated.updated,2)
+  assert.equal(first,await stored(march))
+  assert.equal(updated.months.length,2)
+  assert.ok(updated.months.every(row=>row.status==='updated'&&row.id!==row.supersedes&&row.supersedes))
+  assert.notEqual(march,await read('2032-03'))
   assert.equal((await february()).noAdBrought.received[0].micros,usd(300))
   assert.equal((await write('history.import',{...files,evidenceCsv,update:true})).updated,0)
 
@@ -36,6 +52,34 @@ test('a month that 0.1.40 saved with "none" is brought up to date, and one witho
   const {byAd:[yard],months:[saved]} = await other.list('2032-02')
   assert.deepEqual([saved.noPayments,...['won','receivedMicros','owedMicros','returnOnSpend'].map(key => yard.ads.find(ad => ad.name === 'Tables')[key])],[true,1,null,null,null])
   assert.match(await other.page('/app?id='+saved.id),/Matched net receipts —/)
+})
+
+test('a withheld booking in a 0.1.40 upload cannot make the first known receipt a cash increase',async t => {
+  const server = process.env.TRIVET_PARENT_40
+  assert.ok(server,'Set TRIVET_PARENT_40 to the built dist/server of 0.1.40')
+  const {write,worker,list} = await office(t,{server,migrations})
+  const input = {...files,...february,windowDays:30}
+  const sale = {...wrote('C1','O1',tables,120),'Won date':''}
+  const evidenceCsv = writeRows([Object.keys(sale),Object.values(sale)])
+  const first = await write('history.import',{...input,evidenceCsv})
+  assert.equal(first.saved,1)
+  const uri = 'trivet://decision/'+first.months[0].id
+  const reopen = async () => JSON.parse((await worker.rpc('decisions:read','resources/read',{uri})).contents[0].text).report
+  const original = await reopen()
+  assert.equal(original.evidence.noPayments,undefined)
+  await migrate(worker)
+  await worker.restart()
+  const [saved] = (await list('2032-02')).months
+  const next = await write('history.import',{...input,update:true,evidenceCsv:sheet([sale,paid('O1','R1',120)])})
+  assert.equal(next.updated,1)
+  const {before,after,changes} = await worker.call('decisions:read','decision.list',{cursor:'reviews',decisionId:next.months[0].id})
+  const ad = result => result.campaigns.find(row => row.campaign === tables)
+  assert.deepEqual([before.id,after.supersedes,before.supersededBy],[first.months[0].id,saved.id,after.id])
+  assert.deepEqual([ad(before).matchedNetMicros,ad(after).matchedNetMicros,ad(changes).matchedNetMicros],[null,usd(120),null])
+  assert.deepEqual([saved.noPayments,before.noPayments,before.completeCash,after.completeCash],[true,true,false,true])
+  assert.deepEqual([before.exceptions,after.exceptions,ad(changes).qualified,ad(changes).spendMicros],[1,1,0,0])
+  await worker.restart(server)
+  assert.deepEqual(await reopen(),original)
 })
 
 test('0.1.40 goes on with what this version saved, and this version with what 0.1.40 saved',async t => {

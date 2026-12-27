@@ -1,6 +1,7 @@
 // Handle spreadsheet quoting without changing source identifiers or line endings.
 // Fields are cut out of the text whole, because years of ad history hold millions of characters.
 export const parseCsv = (text: string, separator?: ','|';'): string[][] => Array.from(records(text,undefined,separator),({cells}) => cells)
+export const csvHeader = (text: string): string[] => records(text).next().value?.cells ?? []
 
 /** A file read one row at a time. Hundreds of thousands of rows as cells take many times the memory of their text. */
 export function csvFile(text: string) {

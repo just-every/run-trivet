@@ -1,5 +1,20 @@
 # Changes
 
+## 0.1.48 · 2026-12-27
+
+Money that nobody measured no longer looks like a gain. A sales file without payment columns, saved with 0.1.40, could read as $0 received in 0.1.47. When a later file brought a $120 payment, the comparison of the two said +$120. Now the start is unknown and there is no change to report. The $120 still counts as received.
+
+- **Unknown start, no change.** This also holds for a receipt that has an ID but neither a date nor an amount. Only the campaign it belongs to loses its change. If nobody knows the campaign, no campaign of that month shows a change in cash. A recorded $0 and every measured payment still give one.
+- **A missing column is not a zero.** If a sales file has no column for qualified dates, won dates or booked value, the page shows —, the CSV leaves the cell empty and an agent gets `null`. Before, all three said 0. A 0 now means that the file has the column and nobody reached that stage.
+- **Past months from another tool.** `trivet.history.preview` now marks a month whose file has no payments with `noPayments`, also in `was`, the figures saved before. The CSV no longer exports a 0 as the received total of such a month.
+- **The same files again.** A month that 0.1.40 saved with sales rows but no payments keeps its ID when the unchanged files are sent again. 0.1.47 made a new version of it.
+
+Saved comparisons are not rewritten. They only read differently, so look again at any gain you reported from such a month.
+
+One limit stays. In a single month, a receipt with neither a date nor an amount still counts as nothing received: on the page, in the CSV line of its campaign and in **All months by ad**. Complete it or take it out before you compare ads there. Nothing here ranks ads or shows that an ad caused a sale.
+
+No new migration, setting or scope. Checked with invented records on one local database that went from 0.1.40 through 0.1.47 to this version, back to 0.1.47 and forward again, never with a real ad account or payment provider. [Updating from 0.1.47 and going back](OPERATIONS.md#trivet-0148) has the steps.
+
 ## 0.1.47 · 2026-12-27
 
 An editor who comes back to a handover can now see which page note belongs to the first capture and which to a later check. In 0.1.46 the replay showed only the original note, so two later pages with different words printed the same result.

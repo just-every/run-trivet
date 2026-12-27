@@ -1,4 +1,5 @@
 import { idText, type Comparison, type Evidence, type History, type Period } from '../model.ts'
+import { noQualification } from '../evidence/source.ts'
 import { share } from './coverage.ts'
 import type { coverage } from './coverage.ts'
 
@@ -26,21 +27,21 @@ export function decisionReasons(
   campaigns: Comparison[],
   data: ReturnType<typeof coverage>,
   dates: ReturnType<typeof cohortDates>,
-  unmatchedSpend: number,
+  unmatchedSpend: number | null,
 ): string[] {
   const { matchedQualified, unresolvedQualified } = data
   const reasons = [
-    `Qualified-lead coverage by count: ${describeShare(BigInt(matchedQualified), BigInt(unresolvedQualified), !evidence.withheldQualified?.length)}.`,
-    `Spend without a matched qualified lead: ${unmatchedSpend} of ${history.spend} ${period.currency} micros imported.`,
+    ...matchedQualified === null || unresolvedQualified === null ? [noQualification] : [
+      `Qualified-lead coverage by count: ${describeShare(BigInt(matchedQualified), BigInt(unresolvedQualified), !evidence.withheldQualified?.length)}.`,
+      `Spend without a matched qualified lead: ${unmatchedSpend} of ${history.spend} ${period.currency} micros imported.`,
+    ],
     `Provider spend control: ${period.controlMicros} ${period.currency} micros, with a control-minus-imported variance of ${history.variance}.`,
     `Cohort basis: ${period.month} spend in ${period.timeZone}, a ${period.windowDays}-day window, and evidence as of ${period.asOf}.`,
     'Matched receipts show observed outcomes. Incremental return remains uncertain, so review the evidence and company policy before adding spend.',
   ]
   for (const [currency, { matched, unresolved }] of data.values) {
-    reasons.push(
-      `Booked value coverage in ${currency} micros: ${describeShare(matched.booked, unresolved.booked, data.completeBooked)}.`,
-      `Net receipt coverage in ${currency} micros: ${describeShare(matched.net, unresolved.net, data.completeCash)}.`,
-    )
+    if (data.hasBooked) reasons.push(`Booked value coverage in ${currency} micros: ${describeShare(matched.booked, unresolved.booked, data.completeBooked)}.`)
+    reasons.push(`Net receipt coverage in ${currency} micros: ${describeShare(matched.net, unresolved.net, data.completeCash)}.`)
   }
 
   if (data.refundRisk) reasons.unshift('A refund has no confirmed campaign. Find its order before relying on return or net coverage.')
@@ -55,7 +56,7 @@ export function decisionReasons(
     ? `Immature cohort until ${dates.completeOn}. Later qualifications, receipts or refunds may change the comparison.`
     : `The cohort reached the end of its window on ${dates.completeOn}. Late receipts and refunds may still change the observed return.`)
   if (history.variance !== 0) reasons.push('Reconcile the provider spend variance before relying on campaign cost or return.')
-  if (unresolvedQualified > 0 || data.unresolved.length > 0) {
+  if (unresolvedQualified || data.unresolved.length > 0) {
     reasons.push('Resolving campaign links for known leads and amounts may change campaign costs per lead and matched returns.')
   }
   for (const campaign of data.withoutSpend) reasons.push(`Campaign ${idText(campaign)} has outcomes but no comparable spend row.`)

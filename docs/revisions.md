@@ -12,7 +12,7 @@ When Trivet says **Nothing was saved**, choose **Open current comparison**. In *
 
 ## Revise sources
 
-Choose **Revise sources** and update the affected rows and cutoff as needed. Keep the same account and interaction month. Use **Reconcile and save** to create another snapshot. For a late refund, compare the receipt trace and the change in net receipts with the original. Use **New comparison** for another account or month. It creates an independent record, even if you enter the same month again.
+Choose **Revise sources** and update the affected rows and cutoff as needed. Keep the same account and interaction month. Use **Reconcile and save** to create another snapshot. For a late refund, compare the receipt trace and the change in net receipts with the original. If the original file had no payment columns, there is no change to compare: the money is now on record, and what had come in before is unknown. Use **New comparison** for another account or month. It creates an independent record, even if you enter the same month again.
 
 **More** includes **View source exports** and **Change attribution window**. **Remove evidence from a new revision only** removes a source row from the next version. Earlier snapshots retain the evidence. To delete a customer everywhere, follow [See or delete a customer's data](delete-a-person.md).
 

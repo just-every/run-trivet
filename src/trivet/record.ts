@@ -3,6 +3,7 @@ import { prepareBearerWrite, type ToolContext } from '../modules/agent-door/inde
 import type { EventActor } from '../modules/agent-door/types.ts'
 import { retire } from '../modules/agent-door/retired-refs.ts'
 import type { Report, Submission } from './model.ts'
+import { readSaved } from './evidence/source.ts'
 import { currentComparison, unreplaced } from './decision/revisit.ts'
 
 const hex = (bytes: Uint8Array) => Array.from(bytes, n => n.toString(16).padStart(2,'0')).join('')
@@ -63,7 +64,7 @@ export async function save(db: D1Database, input: Submission, report: Report,
   if (!saved && actor.kind === 'agent') throw new RecordPaused()
   if (!saved || saved.actor_id !== actorId || saved.sources !== sources) throw new RecordConflict()
   // The files, the review and what it replaces are the whole request. The rest is derived, and a later version can word it differently.
-  const kept: Report = JSON.parse(saved.snapshot)
+  const kept = readSaved(saved.snapshot, () => input)
   const asked = ({review,revisit}: Report, replaces?: string|null) => JSON.stringify([review,revisit,replaces ?? null])
   if (asked(kept,kept.revision?.supersedes) !== asked(report,parent)) throw new RecordConflict()
   return {id,report:kept}

@@ -126,6 +126,29 @@ Trivet has one job of its own, at minute 23 of every hour. Since 0.1.40 it first
 
 Read the ones after the version you have, up to the one you take. A release that is not listed needs nothing but the steps above.
 
+### Trivet 0.1.48
+
+Money and sales stages that a file never measured now read as unknown instead of 0. No migration, setting, binding or scope, and rer stays at 0.2.282. From 0.1.47 follow [Update](#update). From earlier versions read the entries you crossed and apply every missing migration through `0038_refund_revision.sql`.
+
+After the update:
+
+1. Refresh `tools/list` and reopen any comparison before you use its figures.
+2. Look again at every gain in cash that was reported from a month whose first sales file had no **Payment date** and **Amount** columns, or a receipt ID without a date and an amount. Read the pair with `trivet.decision.list`, `cursor: "reviews"` and the later `decisionId`, and `compareTo` for another baseline. If the campaign's change in `matchedNetMicros` is `null`, withdraw the gain. Say what is on record now and that the amount before is unknown. The update rewrites no saved record and corrects no report you already sent.
+3. Read `null`, an empty CSV cell and — as unknown, and 0 as counted. `qualified`, `won` and `booked` are `null` if the file has no such column, or if no sales row names the campaign. A sum with an unknown part is `null` too. Never put 0 in its place before adding up or comparing.
+4. Beside `noPayments: true` every 0 received is only a default. That goes for `received` and `was.received` in `trivet.history.preview` and for `receivedMicros` in `trivet.decision.list`. `totals.receivedMicros` has no mark of its own, so check its months. A month without any sales row has no mark either.
+5. Before you compare ads within a month, look for receipts that have an ID but neither a date nor an amount. The comparison of two saved IDs treats them as unknown. The page, the CSV line of the campaign and `byAd` still count them as nothing received, with `returnAtMost` as if nothing could come. Complete the receipt or take it out with **Revise sources**, then compare.
+6. When you send old files again with `update`, a month can get one new version because it now reads differently, also if its spend and activity are the same. The original keeps its ID and stays readable. The same files a second time change nothing.
+
+These readings say what the evidence supports. They rank no ads and prove no lift.
+
+**Undo.** Follow [Go back](#go-back) to signed 0.1.47 on the same database. Hosted, `pnpm exec rer deploy --put-back VERSION_ID` can serve it, because both versions have the same migrations. Keep migration 0038, its column and trigger, and go on numbering refunds as [0.1.43](#trivet-0143) describes. Every record made on 0.1.48 stays and opens. Report no gain or stage count from 0.1.47:
+
+- It shows the old $0 start and the false gain again.
+- For a month that 0.1.48 saved from a file without stage columns, it prints `null` beside the campaign and 0 in the totals. Both mean unknown.
+- `trivet.history.preview` has no `noPayments` there, and sending unchanged files with `update` can save another version of a month.
+
+After you take 0.1.48 again, reopen the same IDs. The unknown starts are back, and nothing has to be repaired.
+
 ### Trivet 0.1.47
 
 The guide to [handing over text and page versions](docs/creative.md#hand-over-text-and-page-versions-offline) now keeps a later page check apart from the original capture. The program is that of 0.1.46. No migration, setting, binding or scope, and rer stays at 0.2.282. From 0.1.46 follow [Update](#update). From earlier versions read the entries you crossed and apply every missing migration through `0038_refund_revision.sql`.

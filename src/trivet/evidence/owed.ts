@@ -1,5 +1,6 @@
 import type { Match, Report } from '../model.ts'
 import { withoutAd } from './reconcile.ts'
+import { canCountBooked } from './source.ts'
 
 type Account = Pick<Report, 'period' | 'evidence'>
 type Ad = string | null
@@ -16,7 +17,7 @@ export const orderKey = ({ deal, linkedDeal, row }: Pick<Match, 'deal' | 'linked
  */
 export function balances({ period, evidence }: Account) {
   const uncertain = new Set<Ad>()
-  if (evidence.noPayments) return { owed: null, uncertain }
+  if (evidence.noPayments || !canCountBooked(evidence)) return { owed: null, uncertain }
   const deals = new Map<string, Deal>(), loose = new Map<string, Set<Ad>>()
   const matches = evidence.matches.map(match => ({ ...match, deal: match.deal || match.linkedDeal,
     campaign: withoutAd(match) ? 'none' : match.campaign ?? match.names ?? null }))
@@ -71,7 +72,7 @@ export function balances({ period, evidence }: Account) {
   return { owed, uncertain }
 }
 
-/** null without a payments column. Unknown ads use the null key and known referrals use "none". */
+/** null without booked sales or payment columns. Unknown ads use the null key and known referrals use "none". */
 export function stillOwed(report: Account) {
   return balances(report).owed
 }

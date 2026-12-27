@@ -152,6 +152,60 @@ test('a current call beyond fifty newer records stays reachable across filtered 
   assert.deepEqual((await list({cursor:page.nextCursor})).decisions,[])
 })
 
+test('a receipt with no date or amount is unknown until a revision fills it in',async t=>{
+  const {call,restart} = await campaignWorker(t)
+  const [head] = month.evidenceCsv.split('\n')
+  const sale = 'A1,D1,P1,G1,321,7123456789,2025-04-02,2025-04-06,2025-04-10,,120,,USD'
+  const payment = (id,date,amount) => ',D1,'+id+',,,7123456789,,,,'+date+',,'+amount+',USD'
+  const record = async (rows,supersedes)=>{
+    const saved = await call('decisions:write','decision.record',{...month,evidenceCsv:[head,...rows].join('\n'),
+      review:{...review,supersedes},idempotency_key:crypto.randomUUID()})
+    assert.ok(saved.id,saved.code)
+    return saved.id
+  }
+  const read = (decisionId,compareTo)=>call('decisions:read','decision.list',{cursor:'reviews',decisionId,compareTo})
+  if (process.env.TRIVET_PARENT_47) await restart(process.env.TRIVET_PARENT_47)
+  const pending = await record([sale])
+  await restart()
+  const confirmed = await record([sale,payment('P1','2025-04-11',120)],pending)
+  const {before,after,changes} = await read(confirmed)
+  const net = result=>result.campaigns[0].matchedNetMicros
+  assert.deepEqual([net(before),net(after),net(changes)],[null,120000000,null])
+  assert.deepEqual([before.noPayments,before.completeCash,after.completeCash],[undefined,false,true])
+  assert.deepEqual([changes.campaigns[0].spendMicros,changes.campaigns[0].qualified],[0,0])
+  const earlier = await read(pending,confirmed)
+  assert.deepEqual([earlier.after.supersededBy,net(earlier.changes)],[confirmed,null])
+  const corrected = await read(await record([sale,payment('P1','2025-04-11',100)],confirmed))
+  assert.deepEqual([corrected.before.id,net(corrected.changes)],[confirmed,-20000000])
+
+  // A different payment cannot fill in P1. A dated zero or a payment after the cutoff can establish zero.
+  const separate = amount=>'A3,D3,P3,G3,455,7123456789,2025-04-02,2025-04-06,2025-04-10,2025-04-11,30,'+amount+',USD'
+  const part = [sale,payment('P2','2025-04-11',20)]
+  const earlierPart = await record([...part,separate(0)])
+  const other = await read(await record([...part,payment('P1','2025-04-11',120),separate(30)],earlierPart))
+  assert.deepEqual([net(other.before),net(other.after),net(other.changes)],[20000000,140000000,null])
+  assert.equal(other.changes.campaigns[1].matchedNetMicros,30000000)
+  for (const row of [payment('P1','2025-04-11',0),payment('P1','2025-08-02',120)]) {
+    const known = await read(confirmed,await record([sale,row]))
+    assert.deepEqual([net(known.before),net(known.changes)],[0,120000000])
+  }
+  const zero = await read(confirmed,await record(['A1,D1,,G1,321,7123456789,2025-04-02,2025-04-06,,,120,0.00,USD']))
+  assert.deepEqual([zero.before.exceptions,net(zero.before),net(zero.changes)],[1,0,120000000])
+  const empty = await read(confirmed,await record([]))
+  assert.deepEqual([empty.before.noPayments,net(empty.before),net(empty.changes)],[undefined,null,null])
+
+  // An unknown ad and a known referral remain separate. Neither has a measured zero.
+  const unlinked = sale.replace('G1,321',',')
+  const referral = 'A2,D2,P2,,none,7123456789,2025-04-02,2025-04-06,2025-04-10,,50,,USD'
+  const open = await read(other.after.id,await record([unlinked,referral,separate(0)]))
+  assert.deepEqual([open.before.unresolved[0].netMicros,open.before.cameWithoutAd[0].netMicros,open.changes.unresolved[0].netMicros],
+    [null,null,null])
+  assert.equal(open.changes.unresolved[0].qualified,-1)
+  assert.equal(open.changes.campaigns[1].matchedNetMicros,null)
+  const knownAd = await read(other.after.id,await record([referral,separate(0)]))
+  assert.equal(knownAd.changes.campaigns[1].matchedNetMicros,30000000)
+})
+
 test('saved comparisons keep exact signed differences, scope and absent campaigns',async t=>{
   const {call} = await campaignWorker(t)
   const record = async input=>{

@@ -11,10 +11,11 @@ import { unsettled } from './unsettled.ts'
 export type SavedMonth = Awaited<ReturnType<typeof lookBack>>['months'][number]
 
 /** What some rows came to. Money stays in its own currency, null if the file names none. */
-function came(matches: Match[], owedMicros: number|null) {
+function came(matches: Match[], owedMicros: number|null, data: ReturnType<typeof coverage>) {
   const received = new Map<string|null,number>()
   for (const {currency,net} of matches) if (net) received.set(currency || null,(received.get(currency || null) ?? 0)+net)
-  return {qualified:matches.filter(match => match.qualified).length,won:matches.filter(match => match.won).length,owedMicros,
+  return {qualified:data.qualified === null ? null : matches.filter(match => match.qualified).length,
+    won:data.won === null ? null : matches.filter(match => match.won).length,owedMicros,
     received:[...received].map(([currency,micros]) => ({currency,micros})).filter(({micros}) => micros)}
 }
 
@@ -39,19 +40,18 @@ export async function lookBack(db: D1Database, from: string, to: string, most = 
     return {
       month:period.month,account:period.account,currency:period.currency,id,recorded,asOf:period.asOf,...(immature ? {notFinished:{until:completeOn}} : {}),...(imported ? {imported:imported.source} : {}),
       spendMicros:history.spend,accountMicros:period.controlMicros,...(history.incompleteSpend ? {incompleteSpend:true} : {}),
-      qualified:data.matchedQualified+data.unresolvedQualified+data.noAdQualified,receivedMicros:Number(money.matched.net+money.unresolved.net+money.noAd.net),
+      qualified:data.qualified,receivedMicros:Number(money.matched.net+money.unresolved.net+money.noAd.net),
       ...(other.length ? {otherReceived:other} : {}),
       // Without a column for money received, nobody knows what came in or is still to come.
       ...(evidence.noPayments ? {noPayments:true} : {}),
       // Counted in the month and credited to no campaign below: nobody knows the ad, it had no spend in this month, or the money is in another currency than the spend.
-      uncredited:{qualified:data.unresolvedQualified,
-        won:[...data.unresolved,...evidence.attributed.filter(({campaign}) => data.withoutSpend.includes(campaign))].reduce((sum,{totals}) => sum+totals.won,0),
+      uncredited:{qualified:data.unresolvedQualified,won:data.unresolvedWon,
         owedMicros:owed && [...owed].reduce((sum,[campaign,micros]) => campaign === 'none' || ran.has(campaign!) ? sum : sum+micros,0),
         received:[...data.values].map(([currency,{unresolved}]) => ({currency:currency || null,micros:Number(unresolved.net)})).filter(({micros}) => micros)},
       // The part of it whose rows name a campaign all the same.
       ...(named.length ? {uncreditedByCampaign:[...new Set(named.map(match => match.names!))].map(campaign =>
-        ({campaign,...came(named.filter(match => match.names === campaign),ran.has(campaign) ? 0 : owes(campaign))}))} : {}),
-      ...(without.length ? {noAdBrought:came(without,owes('none'))} : {}),
+        ({campaign,...came(named.filter(match => match.names === campaign),ran.has(campaign) && owed ? 0 : owes(campaign),data)}))} : {}),
+      ...(without.length ? {noAdBrought:came(without,owes('none'),data)} : {}),
       withheld:(evidence.exceptions?.length ?? 0)+(evidence.withheldQualified?.length ?? 0),
       // How far the withheld figures and the money without an ad can still move the sum of one ad.
       ...(open.length ? {unsettled:open} : {}),

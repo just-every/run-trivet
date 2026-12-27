@@ -1,7 +1,8 @@
-import type { Evidence, History, Match, Outcomes, Period } from '../model.ts'
+import type { Evidence, History, Match, Outcomes, Period, Report, Submission } from '../model.ts'
+import { parseCsv } from '../csv.ts'
 import { attribution, disputed, lateInquiry, noAdBrought, scope } from './scope.ts'
 import type { ScopedRow } from './scope.ts'
-import { day, hasPayments, micros, readSource } from './source.ts'
+import { day, hasPayments, micros, readSource, stagesOf } from './source.ts'
 import type { Source } from './source.ts'
 import { accountId } from '../account.ts'
 import { mostStored, tooLarge } from '../source-error.ts'
@@ -41,6 +42,25 @@ function groups(rows: ScopedRow[], field: 'contact' | 'deal' | 'receipt', ...dat
     indexed.set(id, bucket)
   }
   return [...indexed.values()]
+}
+
+const paymentDetails = ({ source }: ScopedRow) => source.amount || source.paid
+
+/** A saved receipt ID can have neither an amount nor a date. Check every row of that ID in this
+ * version, since a link on one row can have its payment on another. A null campaign is unknown. */
+export function campaignsWithPendingReceipts({ period, history, evidence }: Report, input: () => Submission) {
+  const pending = new Set<string | null>()
+  if (evidence.noPayments) return pending
+  const counted = new Set(evidence.matches.filter(match => match.net).map(match => match.receipt))
+  if (!evidence.matches.some(match => match.receipt && !counted.has(match.receipt))) return pending
+  const { rows } = readSource(parseCsv(input().evidenceCsv))
+  const campaigns = new Set(history.campaigns.map(item => item.campaign))
+  for (const group of groups(scope(rows, period), 'receipt')) {
+    if (group.every(row => row.cohort === 'outside') || group.some(paymentDetails)) continue
+    const { campaign, reason } = attribution(group, period.account, campaigns)
+    pending.add(reason === noAdBrought ? 'none' : campaign)
+  }
+  return pending
 }
 
 function dates(rows: ScopedRow[], field: 'qualified' | 'won' | 'paid', label: string) {
@@ -96,7 +116,7 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
   const { rows, finding } = readSource(grid)
   const exceptions: NonNullable<Evidence['exceptions']> = []
   const withheldQualified: NonNullable<Evidence['withheldQualified']> = []
-  const result: Evidence = { exceptions, withheldQualified, matches: [], attributed: [], unresolved: [], findings: finding ? [finding] : [],
+  const result: Evidence = { stages: stagesOf(grid[0] ?? []), exceptions, withheldQualified, matches: [], attributed: [], unresolved: [], findings: finding ? [finding] : [],
     ...(rows.length && !hasPayments(grid[0]) ? { noPayments: true as const } : {}) }
   const currency = period.currency.toUpperCase()
   const asOf = day(period.asOf)
@@ -193,7 +213,7 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
       withhold(exceptions, rows, 'booked', 'Booked value requires an eligible won date')
   }
   for (const rows of groupsInPeriod('receipt', 'amount', 'paid')) {
-    if (!rows.some(row => row.source.amount || row.source.paid)) continue
+    if (!rows.some(paymentDetails)) continue
     const dated = dates(rows, 'paid', 'payment')
     if (dated.length && dated.every(entry => entry.date > asOf)) {
       for (const { row } of dated) row.notes.add('Payment date after the as-of date')
@@ -238,7 +258,8 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
 
   // Campaigns that inquiries name and that got nothing from them. That is a count of zero, if the file says at all who qualified.
   // A row in doubt that names the campaign could still be its first result, so then it stays unknown.
-  const named = new Set<string>(), inDoubt = new Set<string>(period.sheet?.undated), stages = !!period.sheet?.qualified || rows.some(row => row.qualified)
+  const named = new Set<string>(), inDoubt = new Set<string>(period.sheet?.undated)
+  const hasQualificationEntry = !!period.sheet?.qualified || rows.some(row => row.qualified)
   for (const row of scoped) {
     const { source, notes } = row
     if (row.foreign) {
@@ -249,7 +270,7 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
     if (!entries && row.cohort !== 'outside' && (source.contact || source.deal || source.receipt || source.click)) {
       const { campaign, reason } = attribution([row], normalized.account, campaigns)
       if (reason) notes.add(reason)
-      else if (campaign && stages && source.contact && row.cohort === 'selected') named.add(campaign)
+      else if (campaign && hasQualificationEntry && source.contact && row.cohort === 'selected') named.add(campaign)
     }
     if (row.cohort !== 'outside' && [...notes].some(note => !nothingOpen(note))) for (const pair of row.pairs) inDoubt.add(pair.campaign)
     const reason = [...notes].join('. ') || null

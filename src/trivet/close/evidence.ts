@@ -6,17 +6,17 @@ import { idText, type Decision, type Match, type Report } from '../model.ts'
 import { balances } from '../evidence/owed.ts'
 import { amount, campaignLabel, escape, fold, monthLabel, ranges } from './format.ts'
 
-export function measures({period:p,history,evidence,campaigns,unmatchedSpend}:Report) {
+export function measures({period:p,history,evidence,unmatchedSpend}:Report) {
   const data = coverage(p.currency,history,evidence)
   const money = amount(p.currency)
   const {matched,unresolved,noAd} = data.values.get(p.currency)!
   const ratio = data.completeCash ? share(matched.net,unresolved.net) : null
   const stat = (label:string,figure:string,note:string) => `<div><dt>${label}</dt><dd>${escape(figure)}<small>${escape(note)}</small></dd></div>`
-  const won = campaigns.reduce((sum,c)=>sum+c.won,0)
+  const won = data.matchedWon
   const withheld = evidence.withheldQualified?.length ?? 0
   return `<dl class="metrics">
-    ${stat(history.incompleteSpend?'Known campaign spend':'Campaign spend',money(history.spend),money(unmatchedSpend)+' without qualified matches')}
-    ${stat('Qualified leads',String(data.matchedQualified),won+' won '+(won===1?'deal':'deals')+(withheld?' · '+withheld+' qualified withheld':''))}
+    ${stat(history.incompleteSpend?'Known campaign spend':'Campaign spend',money(history.spend),unmatchedSpend===null?'No Qualified date column':money(unmatchedSpend)+' without qualified matches')}
+    ${stat('Qualified leads',String(data.matchedQualified??'—'),(won===null?'Won deals unavailable':won+' won '+(won===1?'deal':'deals'))+(withheld?' · '+withheld+' qualified withheld':''))}
     ${stat('Matched net receipts',evidence.noPayments?'—':money(matched.net),(ratio===null?'Net coverage unavailable':(ratio*100).toFixed(1)+(noAd.net?'% of the net cash an ad could have brought':'% of known net cash'))+(noAd.net?` · ${money(noAd.net)} came without an ad`:''))}
   </dl>`
 }
@@ -47,8 +47,8 @@ export function comparison({report,id}:Decision) {
       const bucket = data.attributed.get(c.campaign)
       // No sales record names this campaign, or only one in doubt. That is not a count of zero.
       const native = bucket?.currency===p.currency
-      const cells = [c.cost===null?'—':money(c.cost),c.conversions??'—',bucket?c.qualified:'—',
-        c.costPerQualified==null?'—':unitCost.format(c.costPerQualified/1e6),bucket?c.won:'—',native?money(c.booked):'—',
+      const cells = [c.cost===null?'—':money(c.cost),c.conversions??'—',bucket?c.qualified??'—':'—',
+        c.costPerQualified==null?'—':unitCost.format(c.costPerQualified/1e6),bucket?c.won??'—':'—',native&&c.booked!==null?money(c.booked):'—',
         native&&!evidence.noPayments&&!data.paidOtherwise.has(c.campaign)?money(c.net):'—',(!bucket||c.returnOnSpend==null?'—':c.returnOnSpend.toFixed(2)+'×')+(native&&owed?.get(c.campaign)?` <small>${money(owed.get(c.campaign)!)}<br>still owed</small>`:'')+(uncertain.has(c.campaign)?' <small>Some balances are unconfirmed</small>':'')]
       return `<tr><th scope="row"><a href="/app?id=${id}&amp;step=4#c${i}">${escape(label(c))}</a></th>${cells.map((v,n)=>
         `<td data-label="${labels[n]}">${v}</td>`).join('')}</tr>`
@@ -69,10 +69,11 @@ export function openRows(report:Report) {
   return report.evidence.matches.filter(m=>(m.campaign===null && m.reason && !nothingOpen(m.reason)) || (m.campaign!==null && !ids.has(m.campaign)))
 }
 
-function trace(rows:Match[], id:string, selected?:number) {
+function trace(rows:Match[], id:string, selected?:number, hasQualification=true) {
   const labels = ['Click','Contact','Deal','Receipt','Amount','Status']
+  const uncounted = hasQualification ? 'Not qualified' : 'Qualification unknown'
   return `<div class="scroll" tabindex="0"><table class="trace"><thead><tr><th>Row</th>${labels.map(label=>`<th>${label}</th>`).join('')}</tr></thead><tbody>${rows.map(m=>{
-    const status = m.campaign===null ? m.reason?.includes(countedElsewhere)?'Counted in another month':withoutAd(m)&&nothingOpen(m.reason)?'No ad':nothingOpen(m.reason)?'Not qualified':m.reason?'Unresolved':'No credit' : m.net<0?'Matched (refund)':'Matched'
+    const status = m.campaign===null ? m.reason?.includes(countedElsewhere)?'Counted in another month':withoutAd(m)&&nothingOpen(m.reason)?'No ad':nothingOpen(m.reason)?uncounted:m.reason?'Unresolved':'No credit' : m.net<0?'Matched (refund)':'Matched'
     return `<tr${selected===m.row?' aria-current="true"':''}><th scope="row"><a href="/app?id=${id}&amp;step=3&amp;row=${m.row}#source">Row ${m.row}</a></th>${[m.click,m.contact,m.deal,m.receipt,amount(m.currency)(m.net),status].map((v,i)=>
       `<td data-label="${labels[i]}">${escape(v||'—')}</td>`).join('')}</tr>`
   }).join('')}</tbody></table></div>`
@@ -84,12 +85,12 @@ export function matchSales({id,report:r}:Decision,row:number,current=true) {
   const open = openRows(r)
   const focus = e.matches.filter(m=>m.row===(row || open[0]?.row))
   const data = coverage(p.currency,r.history,e)
-  const line = (note:string) => ({currency,totals:t}:typeof data.unresolved[number])=>`<p>${escape(currency)} ${e.noPayments?'—':money(t.net,currency)} net · ${t.qualified} qualified · ${t.won} won · ${money(t.booked,currency)} booked${note}</p>`
+  const line = (note:string) => ({currency,totals:t}:typeof data.unresolved[number])=>`<p>${escape(currency)} ${e.noPayments?'—':money(t.net,currency)} net · ${t.qualified??'—'} qualified · ${t.won??'—'} won · ${t.booked===null?'—':money(t.booked,currency)} booked${note}</p>`
   const summary = data.unresolved.map(line(''))
   const lead = r.reasons.find(reason=>reason.startsWith('Qualified-lead coverage'))
   return `<h3>Unmatched business</h3>${summary.join('')||'<p>No unresolved totals in the supplied records.</p>'}${data.noAd.map(line('. These customers came without an ad, so nothing is open.')).join('')}
     ${lead?`<p>${escape(lead)}</p>`:''}
-    <div class="grid"><div><h3>Source rows</h3>${trace(e.matches,id,focus[0]?.row)}</div>
+    <div class="grid"><div><h3>Source rows</h3>${trace(e.matches,id,focus[0]?.row,e.stages?.qualified)}</div>
     ${focus.length ? `<section class="source" id="source" tabindex="-1">${focus.map(m=>`<h3>Row ${m.row} · ${escape(m.receipt||m.deal||m.contact)} · ${money(m.net,m.currency)}</h3>
       <p>${escape(m.reason || (m.campaign?'Campaign '+m.campaign:'No credit on this row.'))}</p>`).join('')}
       ${focus.some(m=>m.campaign===null && m.reason && !nothingOpen(m.reason))?'<p>If somebody finds out which ad it was, correct the sales file. Until then the row stays open. A matching UTM label alone is not enough.</p>':''}

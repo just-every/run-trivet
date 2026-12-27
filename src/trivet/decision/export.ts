@@ -31,6 +31,7 @@ export function comparisonCsv({ id, actor, recorded, report }: Decision): string
   const { period, history, evidence } = report
   const data = coverage(period.currency, history, evidence)
   const dates = cohortDates(period)
+  const received = (net: number | bigint) => evidence.noPayments ? null : net
   const metadata = {
     decision_id: id, actor, recorded, account: period.account, month: period.month,
     currency: period.currency, time_zone: period.timeZone, extracted: period.extracted,
@@ -50,22 +51,23 @@ export function comparisonCsv({ id, actor, recorded, report }: Decision): string
   rows.push({
     record_type: 'qualified_coverage', matched_qualified: data.matchedQualified,
     unresolved_qualified: data.unresolvedQualified,
-    withheld_qualified: evidence.withheldQualified?.length ?? 0,
-    qualified_coverage: evidence.withheldQualified?.length ? null : share(BigInt(data.matchedQualified), BigInt(data.unresolvedQualified)),
+    withheld_qualified: data.matchedQualified === null ? null : evidence.withheldQualified?.length ?? 0,
+    qualified_coverage: data.matchedQualified === null || data.unresolvedQualified === null || evidence.withheldQualified?.length
+      ? null : share(BigInt(data.matchedQualified), BigInt(data.unresolvedQualified)),
   })
   for (const [currency, { matched, unresolved }] of data.values) {
     rows.push({
       record_type: 'value_coverage', currency,
-      matched_booked_micros: matched.booked, unresolved_booked_micros: unresolved.booked,
+      matched_booked_micros: data.hasBooked ? matched.booked : null, unresolved_booked_micros: data.hasBooked ? unresolved.booked : null,
       booked_coverage: data.completeBooked ? share(matched.booked, unresolved.booked) : null,
-      matched_net_micros: matched.net, unresolved_net_micros: unresolved.net,
+      matched_net_micros: received(matched.net), unresolved_net_micros: received(unresolved.net),
       net_coverage: data.completeCash ? share(matched.net, unresolved.net) : null,
     })
   }
   // Customers known to have come without an ad. They belong to no campaign, and nothing about them is unresolved.
   for (const { currency, totals } of data.noAd) rows.push({
     record_type: 'no_ad_outcomes', currency, matched_qualified: totals.qualified, matched_won: totals.won,
-    matched_booked_micros: totals.booked, matched_net_micros: totals.net,
+    matched_booked_micros: totals.booked, matched_net_micros: received(totals.net),
   })
 
   if (report.review) {
@@ -101,7 +103,7 @@ export function comparisonCsv({ id, actor, recorded, report }: Decision): string
     if (outcome?.currency && !native) {
       rows.push({
         record_type: 'foreign_outcomes', campaign_id: campaign.campaign, currency: outcome.currency,
-        matched_booked_micros: outcome.totals.booked, matched_net_micros: outcome.totals.net,
+        matched_booked_micros: data.hasBooked ? outcome.totals.booked : null, matched_net_micros: received(outcome.totals.net),
         evidence_rows: sourceRows,
       })
     }

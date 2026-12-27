@@ -4,9 +4,9 @@ import { retire } from '../../modules/agent-door/retired-refs.ts'
 import { quote } from '../adbuy/review.ts'
 import { facts, invalid, permit } from '../authority.ts'
 import { credited } from '../credited.ts'
-import { stagesOf } from '../evidence/source.ts'
+import { readSaved, stagesOf } from '../evidence/source.ts'
 import { deletedNotice, deletedRows } from '../people.ts'
-import type { Imported, Report, Submission } from '../model.ts'
+import { completeSum, type Imported, type Submission } from '../model.ts'
 import { staging } from '../staged.ts'
 import { inPages, reconcile } from '../store.ts'
 import { amount, beside, figures, reportFigures } from './figures.ts'
@@ -47,10 +47,13 @@ const hex = async (value: unknown) => Array.from(new Uint8Array(await crypto.sub
 
 type Status = 'new'|'saved'|'already_saved'|'differs'|'updated'
 type Saved = {id: string; month: string; imported: string|null; untouched: number; size: number}
-type Was = {spendMicros: number; qualified: number; won: number; received: Month['line']['received']; campaignsMissing?: string[]}
+type Was = Pick<Month['line'],'spendMicros'|'qualified'|'won'|'noPayments'|'received'> & {campaignsMissing?: string[]}
 type Held = {status: Status; saved?: {id: string; imported: string|null}; canUpdate?: boolean; /** What somebody did with it here. */ decided?: 'decided on it'|'revised it by hand'; /** The day of the saved sales, if these files are older. */ savedAsOf?: string; /** Only its time to become a qualified lead has ended. */ finished?: true; was?: Was; supersedes?: string; figures?: string[]}
 type Kept = {snapshot: string; sources: string}
-const shown = ({snapshot,sources}: Kept) => reportFigures(JSON.parse(snapshot) as Report,(JSON.parse(sources) as Submission).evidenceCsv)
+function savedReport({snapshot,sources}: Kept) {
+  const input = JSON.parse(sources) as Submission
+  return {report:readSaved(snapshot,() => input),evidenceCsv:input.evidenceCsv}
+}
 
 /** Nobody has worked on this imported month: its other versions are earlier imports, each brought up to date by the next. */
 const untouched = `json_extract(snapshot,'$.imported.id') IS NOT NULL AND NOT EXISTS(SELECT 1 FROM trivet_decisions other
@@ -76,7 +79,7 @@ async function held(db: D1Database, year: Year) {
     const versions = results.filter(saved => saved.month === month), sent = versions.length ? input() : null
     await pages(versions,(saved,{snapshot,sources}) => {
       const kept = JSON.parse(sources) as Submission
-      if (!same(kept,sent!) || saved.untouched && sent!.asOf >= kept.asOf && readOtherwise(kept,JSON.parse(snapshot) as Report)) return
+      if (!same(kept,sent!) || saved.untouched && sent!.asOf >= kept.asOf && readOtherwise(kept,readSaved(snapshot,() => kept))) return
       const now = later(kept,sent!)
       // A month that is over gets one last version that says so. One that somebody decided on keeps theirs until a figure changes.
       if (!now.figures && now.finished && saved.untouched) finished.add(saved.id)
@@ -92,10 +95,10 @@ async function held(db: D1Database, year: Year) {
     return [row.month,{status:match ? 'already_saved' : last ? 'differs' : 'new',saved:match ?? last} as Held]
   }))
   await pages(results.filter(saved => found.get(saved.month)!.status === 'differs' && found.get(saved.month)!.saved!.id === saved.id),(saved,kept) => {
-    const report = JSON.parse(kept.snapshot) as Report, {spendMicros,qualified,won,received} = lineOf(report), now = new Set(year.months.find(row => row.month === saved.month)!.campaigns)
+    const {report,evidenceCsv} = savedReport(kept), {spendMicros,qualified,won,noPayments,received} = lineOf(report), now = new Set(year.months.find(row => row.month === saved.month)!.campaigns)
     const campaignsMissing = report.campaigns.map(c => c.campaign).filter(id => !now.has(id)), {asOf} = report.period, older = year.asOf < asOf
-    Object.assign(found.get(saved.month)!,{canUpdate:Boolean(saved.untouched) && !campaignsMissing.length && !older,...(older ? {savedAsOf:asOf} : {}),...(saved.untouched ? {} : {decided:report.review ? 'decided on it' : 'revised it by hand'}),...(finished.has(saved.id) ? {finished:true} : {}),figures:shown(kept),
-      was:{spendMicros,qualified,won,received,...(campaignsMissing.length ? {campaignsMissing} : {})}})
+    Object.assign(found.get(saved.month)!,{canUpdate:Boolean(saved.untouched) && !campaignsMissing.length && !older,...(older ? {savedAsOf:asOf} : {}),...(saved.untouched ? {} : {decided:report.review ? 'decided on it' : 'revised it by hand'}),...(finished.has(saved.id) ? {finished:true} : {}),figures:reportFigures(report,evidenceCsv),
+      was:{spendMicros,qualified,won,...(noPayments ? {noPayments} : {}),received,...(campaignsMissing.length ? {campaignsMissing} : {})}})
   })
   return found
 }
@@ -123,7 +126,7 @@ function answer(year: Year, held: Map<string,Held>) {
     return {...row.line,...named(row.line.withheld),status,...(saved ? {id:saved.id,importId:saved.imported} : {}),...more}
   })
   const decided = months.flatMap(row => row.decided ? [row.month] : []), newer = months.flatMap(row => row.savedAsOf ? [row.month] : [])
-  const total = (key: 'spendMicros'|'accountMicros'|'differenceMicros'|'qualified'|'won') => months.reduce((sum,row) => sum+row[key],0)
+  const total = (key: 'spendMicros'|'accountMicros'|'differenceMicros'|'qualified'|'won') => completeSum(months.map(row => row[key]))
   return {
     account:year.account,currency:year.currency,months,
     totals:{months:months.length,spendMicros:total('spendMicros'),accountMicros:total('accountMicros'),differenceMicros:total('differenceMicros'),
@@ -208,7 +211,9 @@ async function goes(db: D1Database, id: string) {
     .bind(id).all<{id: string; month: string; supersedes: string|null}>()
   const read = async (decision: string) => {
     const row = await db.prepare('SELECT snapshot,sources FROM trivet_decisions WHERE id=?').bind(decision).first<Kept>()
-    return row && shown(row)
+    if (!row) return null
+    const {report,evidenceCsv} = savedReport(row)
+    return reportFigures(report,evidenceCsv)
   }
   const pages: string[] = []
   for (const {id:gone,month,supersedes} of results) {

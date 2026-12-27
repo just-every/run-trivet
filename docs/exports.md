@@ -60,4 +60,4 @@ Use the standard dashed Google account ID or its numeric form consistently. Incl
 
 ## The comparison CSV
 
-**Export comparison** saves the month, the decision and the open amounts as one file. Columns that end in `_micros` count millionths of the currency: 725000000 is $725.00. `google_conversions` holds the conversions the ad platform reported, also for a Meta month.
+**Export comparison** saves the month, the decision and the open amounts as one file. Columns that end in `_micros` count millionths of the currency: 725000000 is $725.00. `google_conversions` holds the conversions the ad platform reported, also for a Meta month. An empty figure is unknown, for example because the sales file has no column for it. A 0 was counted. Never fill in an empty cell with 0.

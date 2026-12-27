@@ -1,6 +1,6 @@
 import { accountId } from '../account.ts'
-import { parseCsv } from '../csv.ts'
-import type { Report, Submission } from '../model.ts'
+import { csvHeader } from '../csv.ts'
+import type { Comparison, Evidence, Report, Submission } from '../model.ts'
 export { writeRows } from '../csv.ts'
 
 // Canonical CSV headers (case-sensitive, in any order). Cells may be blank.
@@ -90,22 +90,53 @@ export function sourceReader(head: string[]): { finding?: string; read(cells: st
 /** Whether a sales file has a column for money received. Without it nobody can say what a customer still owes. */
 export const hasPayments = (head: string[]) => head.some(cell => cell.trim() === columns.amount[0])
 
-/** A comparison as it was saved. One from before Trivet 0.1.41 does not say itself that its sales file had no payments. */
+/** A blank cell under a recognised heading is different from a column the file never supplied. */
+export function stagesOf(source: string | string[]) {
+  const names = (typeof source === 'string' ? csvHeader(source) : source).map(cell => cell.trim())
+  const has = (stage: 'qualified' | 'won' | 'booked') => columns[stage].some(name => names.includes(name))
+  return { qualified: has('qualified'), won: has('won'), booked: has('booked') }
+}
+
+/** Only dated wins can carry a booked amount. */
+export const canCountBooked = ({ stages }: Evidence) => stages?.booked !== false && stages?.won !== false
+export const noQualification = 'Qualified-lead coverage is unavailable because the sales file has no Qualified date column.'
+
+/** Keep the numeric credit totals separate from what the file can show. */
+export function measured(evidence: Evidence, totals: Pick<Comparison, 'qualified' | 'won' | 'booked'>) {
+  return {
+    qualified: evidence.stages?.qualified === false ? null : totals.qualified,
+    won: evidence.stages?.won === false ? null : totals.won,
+    booked: canCountBooked(evidence) ? totals.booked : null,
+  }
+}
+
+/** Recover missing column information from this revision's own headings, without reconciling the saved rows again. */
 export function readSaved(snapshot: string, input: () => Submission): Report {
   const report = JSON.parse(snapshot) as Report, { evidence } = report
-  if (!evidence.noPayments && evidence.matches.length && !evidence.exceptions?.length && evidence.matches.every(match => !match.net) &&
-    !hasPayments(parseCsv(input().evidenceCsv)[0] ?? [])) {
+  const head = evidence.stages ? undefined : csvHeader(input().evidenceCsv)
+  if (head) {
+    evidence.stages = stagesOf(head)
+    const { qualified } = evidence.stages
+    for (const campaign of report.campaigns) {
+      Object.assign(campaign, measured(evidence, campaign))
+      if (!qualified) campaign.costPerQualified = null
+    }
+    // Remove the generated claims about missing columns. Keep the recorded review as written.
+    if (!qualified) {
+      report.unmatchedSpend = null
+      report.reasons = report.reasons.filter(line => !line.startsWith('Qualified-lead coverage') &&
+        !line.startsWith('Spend without a matched qualified lead:') && !line.includes('reports conversions at the ad network and has no matched qualified leads.'))
+      report.reasons.unshift(noQualification)
+    }
+    if (!canCountBooked(evidence)) report.reasons = report.reasons.filter(line => !line.startsWith('Booked value coverage in '))
+  }
+  // Before 0.1.41 a comparison did not say that its sales file had no payments.
+  if (!evidence.noPayments && evidence.matches.length && !evidence.exceptions?.some(item => item.kind === 'net') && evidence.matches.every(match => !match.net) &&
+    !hasPayments(head ?? csvHeader(input().evidenceCsv))) {
     evidence.noPayments = true
     for (const campaign of report.campaigns) campaign.returnOnSpend = null
   }
   return report
-}
-
-/** The stages a sales file has a column for.Without the column, nobody has counted who reached the stage. */
-export function stagesOf(csv: string) {
-  const names = parseCsv(csv)[0]?.map(cell => cell.trim()) ?? []
-  const has = (stage: 'qualified' | 'won') => columns[stage].some(name => names.includes(name))
-  return { qualified: has('qualified'), won: has('won') }
 }
 
 /** Where a person can stand in a sales export: the contact ID, IDs that link rows, and columns Trivet does not read, such as a name.
