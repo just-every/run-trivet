@@ -40,10 +40,10 @@ const bindings = [
 ]
 console.log(JSON.stringify({ bindings, notes }))
 NODE
-echo "$desk/pairs.json"
+printf '%s\n' "$desk"
 ```
 
-**Reopen the file.** In a fresh shell set `desk` to the printed folder. Replay the notes on file at each checkpoint. Supply each page read only for its own binding.
+**Reopen the file.** Keep the folder path printed above. In a fresh shell return to the checkout root and set `desk` to that path in quotes. It contains `pairs.json`. Replay the notes on file at each checkpoint. Supply each page read only for its own binding.
 
 ```sh
 node --experimental-strip-types --input-type=module - "$desk/pairs.json" <<'NODE'

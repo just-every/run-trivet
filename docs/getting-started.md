@@ -8,6 +8,7 @@ Keep the link private. Open it on the same computer. If **Finish setup** appears
 
 ## Pick your starting point
 
+- Comparing ad text with two different notes about the same page? Open `docs/creative.md` in the checkout and follow **Hand over text and page versions offline**. The exercise uses invented records.
 - Have a closed month of Google Ads or Meta Ads history? [Prepare the two exports](exports.md), then open **New comparison**. You need no ad login in Trivet and no agent.
 - Have an AI agent of your own on this computer? Make it a key at `/agents/keys` and [connect it](connect-agent.md).
 - No history? Open **Budget drafts** and [ask that agent for a first budget](first-budget.md). Trivet does not write one itself.

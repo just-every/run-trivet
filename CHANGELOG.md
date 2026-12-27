@@ -1,5 +1,18 @@
 # Changes
 
+## 0.1.46 · 2026-12-27
+
+The next editor can now open a handover with the path that the guide prints. In 0.1.45 the first command of [Hand over text and page versions](docs/creative.md#hand-over-text-and-page-versions-offline) printed the path of the file `pairs.json`, while the second command needs the folder it is in. Anyone who used the printed path got `ENOTDIR` and saw none of the notes.
+
+- **The guide prints the folder.** In a fresh shell return to the checkout root and set `desk` to that path in quotes. A path with spaces works too.
+- **Getting started** now leads to the exercise. Open `docs/creative.md` in your checkout. The exercise uses invented records.
+
+If you made a file with 0.1.45, keep its folder and the original JSON, and set `desk` to the folder without `/pairs.json`. Nothing has to be written again.
+
+What the handover says is unchanged. It keeps the original notes, both revisions, the exact addresses and the separate times for the ad, the page capture and the filing. Two captures with the same time stay in conflict, and a person decides.
+
+Only the guide changes. The program is the same as 0.1.45, and there is no new migration, setting or scope. The two commands were replayed with invented records in Bash and Dash, also with a space in the path, never with a real ad, page or company. [Updating from 0.1.45 and going back](OPERATIONS.md#trivet-0146) has the steps.
+
 ## 0.1.45 · 2026-12-27
 
 Two notes about the same page can disagree. One says "One bookplate inside the cover", the other "Two bookplates on the endpapers", and both were taken at 09:42. The guide for ads that are only text now shows an agent how to hand both to the next person, without choosing one.

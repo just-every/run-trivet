@@ -105,7 +105,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "a1c815612027a2850b1877f59ec7d70cdf262205bd5d75b99529101cfec71538",
+      "sha256": "c77c74b308c0bf4d8b371129ec8d7b6954456a490dcf96e73bd150194492e55f",
       "executable": false
     },
     "CONTRACT.md": {
@@ -149,7 +149,7 @@
       "executable": false
     },
     "docs/creative.md": {
-      "sha256": "dfbafa536ba01c3e5d1d1e7b73e547c77b152ab909d8cf6c654c5d68f974949f",
+      "sha256": "0fac0231b01dbf7d032142fbcf8fc983513c300c68ec9b2adaa6ff96d88966d5",
       "executable": false
     },
     "docs/decisions.md": {
@@ -177,7 +177,7 @@
       "executable": false
     },
     "docs/getting-started.md": {
-      "sha256": "da586ed845df57be0fe2b9f9605f149cfeb0c6bf7b0afbcd880b16646f288b09",
+      "sha256": "62e64fde25e1a3de22df2c1c678d4f0078ba430b80f7f032237914c2fc35a09c",
       "executable": false
     },
     "docs/google-connection.md": {
@@ -405,11 +405,11 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "2f1cda9ccead6458f6712081d5ad71c4437ad8c8490b1acff4ac9464e95f2b38",
+      "sha256": "063cdc00ca58d7b2d1eeed6760f56bb35b6f50e1f7719d7c1724a03a3ba1e0a0",
       "executable": false
     },
     "package.json": {
-      "sha256": "070c5b0f2e32cb53f43815b9b0a46f9c4efb3ae03c772e4295bc8245d60f4a3b",
+      "sha256": "52456a830136eb88ebc6a17c3c9ce004a6b7a8b87c4ee872edb9b0628a61dab9",
       "executable": false
     },
     "packaging.json": {
@@ -553,7 +553,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "d647cfa6e017ce756b75c11958eab17073d225b2f667b0e3b312dab460321339",
+      "sha256": "41eeb84eecd352bc58e5c2c82912c94564cf2a386dbb59dbf61910fe5c2eecfd",
       "executable": false
     },
     "rer-project.json": {
@@ -745,7 +745,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "962cba6966b7a5f475cd39cf69655d16e66fed2825495e84459a2618c64e8efa",
+      "sha256": "c32640bd6e301b1c0feba30c36a21af501e8d700af67a04b8d8eabf1086d9148",
       "executable": false
     },
     "src/auth.server.ts": {

@@ -126,6 +126,16 @@ Trivet has one job of its own, at minute 23 of every hour. Since 0.1.40 it first
 
 Read the ones after the version you have, up to the one you take. A release that is not listed needs nothing but the steps above.
 
+### Trivet 0.1.46
+
+The guide to [handing over text and page versions](docs/creative.md#hand-over-text-and-page-versions-offline) now prints the folder that its second command needs. The program is that of 0.1.45. No migration, setting, binding or scope, and rer stays at 0.2.282. From 0.1.45 follow [Update](#update). From earlier versions read the entries you crossed and apply every missing migration through `0038_refund_revision.sql`.
+
+To reopen a handover, open a fresh shell in the checkout root, set `desk="/path/to/the printed folder"` with the quotes and run the second command. The folder contains `pairs.json`.
+
+A handover made with 0.1.45 has the same form. Keep its folder and the original JSON unchanged. The path that 0.1.45 printed ends in `/pairs.json`: set `desk` to its parent folder, without that ending. `ENOTDIR` means that `desk` still names the file. The records are not damaged, so do not make them again. The handover rules under [0.1.45](#trivet-0145) still apply, also for a file from 0.1.44.
+
+**Undo.** Follow [Go back](#go-back) to signed 0.1.45 on the same database. Hosted, `pnpm exec rer deploy --put-back VERSION_ID` can serve it, because both versions have the same migrations. Keep migration 0038, its column and trigger. Records, comparisons and checks stay as they are, and only this guide is lost. Keep the exercise folder and the original JSON. The 0.1.45 guide prints the file again, so go on using its parent folder for `desk`, not `pairs.json`.
+
 ### Trivet 0.1.45
 
 The guide to [handing over text and page versions](docs/creative.md#hand-over-text-and-page-versions-offline) now covers captures that disagree. The program is that of 0.1.44. No migration, setting, binding or scope, and rer stays at 0.2.282. From 0.1.44 follow [Update](#update). From earlier versions read the entries you crossed and apply every missing migration through `0038_refund_revision.sql`.
