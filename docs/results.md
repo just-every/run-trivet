@@ -30,6 +30,10 @@ Each entry in `lines` is one advert or letter, by the `utm_source` and `utm_camp
 | `money` | `received`, `refunded` and `kept`, one row per currency. Nothing is converted. A refund counts on the order it belongs to, whenever the money went back. |
 | `oneBuyerCost` | `spent` divided by `buyers`, when the spend is in one currency and orders have arrived since before the window began. |
 
+Visits and requests are checked separately. If a breakdown is cut short or a page fails, Trivet keeps the labels it read and leaves missing figures unknown. A missing label counts as zero only when the corresponding breakdown is complete. Requests stay unknown if the goal was never seen in the window.
+
+Trivet checks up to ten sources, starting with those named by campaigns and orders. Each measure has ten reads for campaign breakdowns, including at most one extra page per source. If the analytics tool leaves out the row total, Trivet treats a short first page as complete. A full page alone cannot establish that a label is absent.
+
 If the first order message arrived inside the window or after it, earlier orders can be missing. Then `oneBuyerCost` is `null`, and a line without an order says unknown, not 0. Right after you connect orders, set `from` to the next day.
 
 `null` is unknown, never zero. Before you compare lines, read these two:

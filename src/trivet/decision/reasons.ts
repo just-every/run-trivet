@@ -43,6 +43,10 @@ export function decisionReasons(
     )
   }
 
+  if (data.refundRisk) reasons.unshift('A refund has no confirmed campaign. Find its order before relying on return or net coverage.')
+  for (const id of data.foreignRefunds) reasons.push(id
+    ? `Campaign ${idText(id)} has a net refund in another currency. Check the exchange rate before comparing returns.`
+    : 'A refund in another currency has no confirmed ad. Check the order and exchange rate before comparing returns.')
   if (evidence.withheldQualified?.length)
     reasons.push(`${evidence.withheldQualified.length} qualified contacts have competing attribution. Cost per qualified lead is unavailable until resolved.`)
   if (history.incompleteSpend) reasons.push('Some campaign costs are unavailable. Spend totals include the amounts that could be read.')

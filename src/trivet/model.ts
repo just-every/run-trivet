@@ -54,6 +54,8 @@ export interface History {
 export interface Match {
   contact: string
   deal: string
+  /** A unique order identified by this receipt or inquiry when the source row omits the deal ID. */
+  linkedDeal?: string
   receipt: string
   click: string
   campaign: string | null

@@ -1,5 +1,5 @@
 import type { Evidence, History, Match, Outcomes, Period } from '../model.ts'
-import { attribution, disputed, noAdBrought, scope } from './scope.ts'
+import { attribution, disputed, lateInquiry, noAdBrought, scope } from './scope.ts'
 import type { ScopedRow } from './scope.ts'
 import { day, hasPayments, micros, readSource } from './source.ts'
 import type { Source } from './source.ts'
@@ -31,7 +31,7 @@ const says = ({ source }: ScopedRow, key: keyof Source) => (key === 'booked' || 
 function groups(rows: ScopedRow[], field: 'contact' | 'deal' | 'receipt', ...data: (keyof Source)[]): ScopedRow[][] {
   const indexed = new Map<string, ScopedRow[]>()
   for (const row of rows) {
-    const id = row.source[field]
+    const id = field === 'deal' ? row.deal : row.source[field]
     if (!id) {
       if (data.some(key => says(row, key))) row.notes.add('Withheld or missing ' + field + ' ID')
       continue
@@ -83,7 +83,7 @@ function stage(rows: ScopedRow[], field: 'qualified' | 'won', period: Period) {
   for (const { row } of eligible) if (row !== owner.row) row.notes.add('Repeated ' + field + ' outcome')
   let reason = owner.ambiguous ? 'Interaction dates disagree on the ' + field + ' interval' : ''
   if (new Set(dated.map(entry => entry.date)).size > 1) reason = 'Conflicting ' + label + ' dates'
-  return { row: owner.row, reason }
+  return { row: owner.row, eligible: eligible.map(entry => entry.row), reason }
 }
 
 function safeTotal(value: bigint): number {
@@ -129,7 +129,7 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
     const paid = day(row.source.paid)
     if (!row.source.receipt && (says(row, 'amount') || row.source.paid) && !(paid > asOf))
       withhold(exceptions,[row],'amount','Withheld or missing receipt ID')
-    if (!row.source.deal && says(row, 'booked'))
+    if (!row.deal && says(row, 'booked'))
       withhold(exceptions,[row],'booked','Withheld or missing deal ID')
   }
   type Credit = Outcomes & { campaign: string | null; currency: string; names?: string }
@@ -143,6 +143,7 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
       for (const row of rows) row.notes.add(basis.reason)
       return
     }
+    if (field !== 'qualified' && rows.some(row => row.notes.has(lateInquiry))) issue ||= lateInquiry
     if (issue) for (const row of rows) row.notes.add(issue)
     if (basis.reason) for (const row of rows) row.notes.add(basis.reason)
     const unknown = owner.cohort === 'unknown'
@@ -162,7 +163,7 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
     const inquiry = accountConflict(rows) || !conflict(rows) ? undefined : firstQualifying(rows, period)
     if (inquiry) {
       const here = rows.filter(row => row.cohort === 'selected'), first = here.find(row => day(row.source.interaction) === inquiry)
-      if (first) credit(here, first, 'qualified', 1)
+      if (first) credit(here.filter(row => row.interactions.includes(inquiry)), first, 'qualified', 1)
       else for (const row of here) row.notes.add(countedElsewhere)
       continue
     }
@@ -174,7 +175,8 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
       withheldQualified.push({rows:rows.map(row => row.source.row), reason})
       continue
     }
-    if (qualified) credit(rows, qualified.row, 'qualified', 1, currency, qualified.reason)
+    // A contact can come back after qualifying. Only eligible inquiries can explain that qualification.
+    if (qualified) credit(qualified.eligible, qualified.row, 'qualified', 1, currency, qualified.reason)
   }
   for (const rows of groupsInPeriod('deal', 'won', 'booked')) {
     const issue = scopeIssue(rows)
@@ -255,6 +257,7 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
     for (const item of entries ?? [{ campaign: null, currency: source.currency.toUpperCase(), ...empty() } as Credit]) {
       const match: Match = {
         contact: source.contact, deal: source.deal, receipt: source.receipt, click: source.click,
+        ...(!source.deal && row.paymentDeal && (source.receipt || source.booked || source.amount) ? { linkedDeal: row.paymentDeal } : {}),
         row: source.row, reason, campaign: item.campaign, qualified: !!item.qualified, won: !!item.won,
         booked: item.booked, net: item.net, currency: item.currency, ...(item.names ? { names: item.names } : {}),
       }

@@ -1,5 +1,15 @@
 # Changes
 
+## 0.1.42 · 2026-12-27
+
+A returning customer can ask about a different job before paying for the first. Trivet now checks the receipt, deal and original inquiry before giving an ad credit. The first job keeps its late payment or refund. An earlier qualification stays with the inquiry that earned it. When several jobs on the same day all name the same ad, a payment or refund for that customer and day can count for the ad even if it names no job.
+
+**All months by ad** shows what was counted and how far a disputed amount can change it. On $500 of spend, a $900 payment and a refund recorded as both $800 and $900 leave a return between 0.00× and 0.20×. An open refund can also leave the monthly return and coverage unavailable. Check which order was paid before following up on a balance.
+
+**Results** keeps the visits and requests it can read from a partial analytics breakdown. Missing counts stay unknown until the corresponding breakdown is complete.
+
+Checked with invented files on a local database, including an update and a return to the previous program, and with simulated analytics replies. No new migration, setting or scope. [Updating from 0.1.41 and going back](OPERATIONS.md#trivet-0142) explains how to compare the same files again without replacing a decision.
+
 ## 0.1.41 · 2026-12-25
 
 **All months by ad**, the first link under **Saved comparisons**, adds up what each ad cost and brought over the saved months: spend, qualified inquiries, orders, money received, what customers still owe, and the return with and without it. Beside each ad stands what in its months and the month after names no ad and can be its own, so that an ad is not read as worth nothing. An agent gets the same table from `trivet.decision.list` with `from` and `to`.

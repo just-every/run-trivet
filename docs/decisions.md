@@ -6,7 +6,11 @@ Open **Record decision** to compare spend, reported conversions, qualified leads
 
 Read **Why this decision** and **Attribution and limits**. If a row is open, follow its link to **Match sales evidence**. A $100 receipt and a $20 refund contribute $80 net. Matched return measures observed receipts against campaign cost, so an order paid in parts counts only with what was paid. **Still owed** beside it is what is booked and not paid yet. An order that was refunded is left out of it. Margin and incremental lift are separate questions. Reported conversions are [what the ad platform credits to its ads](close.md#what-the-ad-platform-counts-for-itself), not what the ads caused.
 
-One month says little about an ad. **All months by ad** under **Saved comparisons** adds up the newest 24 months as they stand now. For older ones set **From** and **To** and choose **Show these months**. Orders and money that name no ad stand in a line of their own, and each ad says how much of them can be its own. Find out where those customers came from before you stop, keep or raise an ad. If one is known to have come without an ad, the sales file can [say so](exports.md#sales-and-payments).
+Choose **All months by ad** under **Saved comparisons** for the newest 24 months. For older ones set **From** and **To** and choose **Show these months**. Each ad shows how much unassigned money could belong to it. You can [mark a known referral](exports.md#sales-and-payments) so that no ad claims it.
+
+A disputed receipt stays out of the counted total. For example, after a $900 payment on $500 of spend, two rows for the same refund say $800 and $900. **Counted so far** shows $900. The customer paid between $0 and $100 after the refund, so the ad returned between 0.00× and 0.20×. An unreadable amount can leave either end unknown. One ad paid back more only if its lowest possible return is above the other’s highest.
+
+Before acting on the comparison, match open refunds to their orders. An unrelated payment can hide a refund in the unresolved total. If a payment could settle more than one order, Trivet leaves the affected balances out of **Still owed**. Check the receipt before following up with the customer.
 
 ## Save a recommendation
 

@@ -1,4 +1,5 @@
 import { withoutAd } from '../evidence/reconcile.ts'
+import { orderKey } from '../evidence/owed.ts'
 import type { Evidence, History, Outcomes, Report } from '../model.ts'
 
 type Money = Pick<Outcomes, 'booked' | 'net'>
@@ -14,6 +15,31 @@ function broughtByNoAd({ matches }: Evidence) {
     found.set(match.currency, { qualified: qualified + Number(match.qualified), won: won + Number(match.won), booked: booked + match.booked, net: net + match.net })
   }
   return found
+}
+
+function refunds(evidence: Evidence, currency: string, campaignIds: ReadonlySet<string>) {
+  // A known refund with an unknown ad can lower the matched return even if an
+  // unrelated unassigned payment makes total unresolved cash positive.
+  const unassigned = new Map<string, bigint>(), other = new Map<string | null, Map<string, bigint>>()
+  for (const match of evidence.matches) {
+    if (!match.net || match.campaign || withoutAd(match)) continue
+    if (match.currency === currency) {
+      const key = orderKey(match)
+      unassigned.set(key, (unassigned.get(key) ?? 0n) + BigInt(match.net))
+    } else {
+      // Keep the matched native ratio, but never promote an ad on the strength
+      // of it when a refund in another currency could change the decision.
+      const campaign = match.names && campaignIds.has(match.names) ? match.names : null
+      const totals = other.get(campaign) ?? new Map<string, bigint>()
+      const key = JSON.stringify([match.currency, campaign ? '' : orderKey(match)])
+      totals.set(key, (totals.get(key) ?? 0n) + BigInt(match.net))
+      other.set(campaign, totals)
+    }
+  }
+  const negative = (amounts: Map<string, bigint>) => [...amounts.values()].some(amount => amount < 0n)
+  const foreignRefunds = new Set([...other].flatMap(([campaign, totals]) => negative(totals) ? [campaign] : []))
+  const refundRisk = negative(unassigned)
+  return { refundRisk, foreignRefunds }
 }
 
 export function coverage(currency: string, history: History, evidence: Evidence) {
@@ -80,8 +106,9 @@ export function coverage(currency: string, history: History, evidence: Evidence)
   const paidOtherwise = new Set(evidence.matches.flatMap(match => match.names && match.net && match.currency !== currency ? [match.names] : [])
     .filter(campaign => !attributed.get(campaign)?.totals.net))
   const completeBooked = completeValueCoverage &&!evidence.exceptions?.some(item => item.kind==='booked')
-  const completeCash = completeValueCoverage && !evidence.exceptions?.some(item => item.kind==='net')
-  return { attributed, values, unresolved, noAd, withoutSpend, paidOtherwise, completeBooked, completeCash, matchedQualified, unresolvedQualified, noAdQualified }
+  const {refundRisk, foreignRefunds} = refunds(evidence, currency, campaignIds)
+  const completeCash = completeValueCoverage && !refundRisk && !evidence.exceptions?.some(item => item.kind==='net')
+  return { attributed, values, unresolved, noAd, withoutSpend, paidOtherwise, foreignRefunds, completeBooked, completeCash, refundRisk, matchedQualified, unresolvedQualified, noAdQualified }
 }
 
 /** Campaigns that no sales record names, or only one in doubt. The report's zeros for them are defaults for its totals, not observations. */

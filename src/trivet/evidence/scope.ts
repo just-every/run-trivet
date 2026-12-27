@@ -1,5 +1,6 @@
 import type { Period } from '../model.ts'
 import { day } from './source.ts'
+import { index, links, type Keep } from './links.ts'
 import type { Source } from './source.ts'
 
 type Pair = { account: string; campaign: string }
@@ -7,6 +8,9 @@ type Basis = { campaign: string | null; reason: string; outside?: true; /** The 
 
 export interface ScopedRow {
   source: Source
+  /** A deal named here or on another row of the same receipt. */
+  deal: string
+  paymentDeal?: string
   interactions: number[]
   cohort: 'selected' | 'unknown' | 'outside'
   foreign: boolean
@@ -15,8 +19,9 @@ export interface ScopedRow {
   notes: Set<string>
 }
 
-/** On a row that carries an inquiry, a sale or money when neither it nor a row with the same contact, deal or receipt has a date. */
+/** On a row that carries an inquiry, a sale or money when neither it nor a linked row has a date. */
 export const undatedNote = 'Missing interaction date'
+export const lateInquiry = 'Interaction after the deal was won'
 const pairKey = (pair: Pair) => JSON.stringify([pair.account, pair.campaign])
 const ids = ['contact', 'deal', 'receipt'] as const
 
@@ -33,39 +38,6 @@ function suppliedPairs(row: Source): Pair[] {
   return pairs
 }
 
-/** `keep` says whether one more value still matters. Every row reads its whole bucket, so a bucket has to stay small. */
-type Keep<T> = (bucket: Set<T>, value: T) => boolean
-function index<T>(rows: Source[], keys: (row: Source) => string[], values: (row: Source) => T[], keep: Keep<T>) {
-  const result = new Map<string, Set<T>>()
-  for (const row of rows) {
-    const entries = values(row)
-    if (!entries.length) continue
-    for (const key of keys(row)) {
-      const bucket = result.get(key) ?? new Set<T>()
-      for (const value of entries) if (keep(bucket, value)) bucket.add(value)
-      result.set(key, bucket)
-    }
-  }
-  return result
-}
-
-const associations = (row: Source) => ids.filter(id => row[id]).map(id => id + ':' + row[id])
-
-function associated<T>(lookup: Map<string, Set<T>>, row: Source): T[] {
-  return [...new Set(associations(row).flatMap(key => [...(lookup.get(key) ?? [])]))]
-}
-
-// Sparse CRM and billing rows can inherit evidence through an exact ID join.
-// A deal can link to contacts and a receipt can link to deals or contacts.
-function related<T>(rows: Source[], values: (row: Source) => T[], keep: Keep<T>) {
-  const direct = index(rows, associations, values, keep)
-  const deals = index(rows.filter(row => row.contact && row.deal && !row.receipt),
-    row => ['deal:' + row.deal], row => associated(direct, row), keep)
-  const receipts = index(rows.filter(row => row.receipt && (row.deal || row.contact)),
-    row => ['receipt:' + row.receipt], row => [...associated(direct, row), ...associated(deals, row)], keep)
-  return (row: Source) => [...new Set([...associated(direct, row), ...associated(deals, row), ...associated(receipts, row)])]
-}
-
 export function scope(rows: Source[], period: Pick<Period,'account'|'month'|'asOf'>): ScopedRow[] {
   return rows.map(scoping(rows,period))
 }
@@ -79,10 +51,10 @@ export function scoping(rows: Source[], period: Pick<Period,'account'|'month'|'a
   const pairMatters: Keep<Pair> = (bucket, pair) => bucket.size < 2 || ![...bucket].some(kept => own(kept.account) === own(pair.account))
   // All dates outside the month say the same thing, so the first one stands for them.
   let outside: string | undefined
-  const clickAccounts = index(rows, row => row.click ? [row.click] : [],
+  const clickAccounts = index(rows, row => row.click,
     row => suppliedPairs(row).map(pair => pair.account), (bucket, account) => ![...bucket].some(kept => own(kept) === own(account)))
   const accountsFor = (row: Source) => [...new Set(
-    [row.account,row.mappedAccount,...(clickAccounts.get(row.click) ?? [])].filter(Boolean),
+    [row.account,row.mappedAccount,...clickAccounts(row.click)].filter(Boolean),
   )]
   const foreign = (row: Source) => {
     const accounts = accountsFor(row)
@@ -97,24 +69,23 @@ export function scoping(rows: Source[], period: Pick<Period,'account'|'month'|'a
     pairs.set(key, pair)
     return pair
   })]))
-  const clicks = index(local, row => row.click ? [row.click] : [], row => explicit.get(row) ?? [], pairMatters)
-  const direct = (row: Source) => row.click ? [...(clicks.get(row.click) ?? [])] : explicit.get(row) ?? []
-  const dated = related(local, row => !Number.isFinite(day(row.interaction)) ? []
-    : [inMonth(row.interaction) ? row.interaction : outside ??= row.interaction], () => true)
-  const campaignEvidence = related(local.filter(row => !row.interaction || inMonth(row.interaction)), direct, pairMatters)
+  const clicks = index(local, row => row.click, row => explicit.get(row) ?? [], pairMatters)
+  const direct = (row: Source) => row.click ? clicks(row.click) : explicit.get(row) ?? []
+  const linked = links(local, row => !Number.isFinite(day(row.interaction)) ? []
+    : [inMonth(row.interaction) ? row.interaction : outside ??= row.interaction], inMonth, direct, pairMatters)
 
   return source => {
     const notes = new Set<string>()
     if (foreign(source)) return {
-      source, interactions: [], cohort: 'outside', foreign: true, accounts: accountsFor(source), notes: new Set(['Evidence belongs to another account']), pairs: [],
+      source, deal: source.deal, interactions: [], cohort: 'outside', foreign: true, accounts: accountsFor(source), notes: new Set(['Evidence belongs to another account']), pairs: [],
     }
-    const dates = source.interaction ? [source.interaction] : dated(source)
+    const dates = linked.dates(source)
     const selected = dates.filter(inMonth)
     let cohort: ScopedRow['cohort'] = 'selected'
     if (!dates.length || dates.some(date => !Number.isFinite(day(date)))) {
       cohort = 'unknown'
       if (source.interaction) notes.add('Invalid interaction date')
-      else if (associations(source).length || source.qualified || source.won || source.amount || source.booked) {
+      else if (ids.some(id => source[id]) || source.qualified || source.won || source.amount || source.booked) {
         notes.add(undatedNote)
       }
     } else if (!selected.length) {
@@ -124,18 +95,19 @@ export function scoping(rows: Source[], period: Pick<Period,'account'|'month'|'a
       cohort = 'unknown'
       notes.add('Conflicting interaction cohorts')
     }
+    if (linked.impossible(source)) notes.add(lateInquiry)
     const exact = direct(source)
     if (source.click && !exact.length) notes.add('Missing click mapping')
-    const needsAssociation = exact.length ? !source.interaction : !source.click
-    const nearby = needsAssociation ? campaignEvidence(source) : []
-    return { source, interactions: selected.map(day), cohort, foreign: false, accounts: accountsFor(source), notes, pairs: [...new Set([...exact, ...nearby])] }
+    const nearby = source.click && !exact.length ? [] : linked.pairs(source)
+    return { source, deal: linked.deal(source), paymentDeal: linked.paymentDeal(source),
+      interactions: selected.map(day), cohort, foreign: false, accounts: accountsFor(source), notes, pairs: [...new Set([...exact, ...nearby])] }
   }
 }
 
 /** Said of customers whose Campaign ID is "none": somebody asked, and no ad brought them. A blank one means that nobody knows. */
 export const noAdBrought = 'No ad brought this customer'
 /** Said when another row or the click speaks for an ad all the same. */
-export const disputed = ['Conflicting candidate campaigns', 'Missing click mapping']
+export const disputed = ['Conflicting candidate campaigns', 'Missing click mapping', lateInquiry]
 
 export function attribution(rows: ScopedRow[], account: string, campaigns: ReadonlySet<string>): Basis {
   const pairs = uniquePairs(rows.flatMap(row => row.pairs))
@@ -145,7 +117,7 @@ export function attribution(rows: ScopedRow[], account: string, campaigns: Reado
   }
   if (pairs.length > 1 || accounts.size > 1) return { campaign: null, reason: 'Conflicting candidate campaigns' }
   const pair = pairs[0]
-  if (!pair) return { campaign: null, reason: 'No row of this customer names the ad account and the campaign' }
+  if (!pair) return { campaign: null, reason: 'No linked row names the ad account and the campaign' }
   if (rows.some(({ source }) => (source.campaign && source.campaign !== pair.campaign) ||
     (source.click && source.mappedCampaign && source.mappedCampaign !== pair.campaign) ||
     (source.click && source.mappedAccount && source.mappedAccount !== pair.account))) {
