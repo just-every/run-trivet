@@ -111,7 +111,7 @@ export function measured(evidence: Evidence, totals: Pick<Comparison, 'qualified
 }
 
 /** Recover missing column information from this revision's own headings, without reconciling the saved rows again. */
-export function readSaved(snapshot: string, input: () => Submission): Report {
+export function readSnapshot(snapshot: string, input: () => Submission): Report {
   const report = JSON.parse(snapshot) as Report, { evidence } = report
   const head = evidence.stages ? undefined : csvHeader(input().evidenceCsv)
   if (head) {

@@ -9,6 +9,7 @@ export function headline(report: Report): string {
   const doubtful = (evidence.exceptions ?? []).filter(({ kind }) => kind === 'net'), { immature, completeOn } = cohortDates(period)
   if (history.incompleteSpend) return `Some campaign costs are missing. The rows that have one add up to ${money(history.spend)} of ${money(period.controlMicros)}.`
   if (history.variance) return `The campaigns cost ${money(history.spend)}, ${money(Math.abs(history.variance))} ${history.variance > 0 ? 'less' : 'more'} than the account total.`
+  if (doubtful.some(item => item.pendingCampaign !== undefined)) return 'A receipt ID has no payment date or amount. Check the sales file before comparing returns.'
   if (doubtful.length) {
     // One row can name the same payment with two amounts. Only the larger one can be missing.
     const micros = doubtful.reduce((sum, { amounts }) => sum + Math.max(0, ...amounts.filter(item => item.currency === period.currency).map(item => item.micros)), 0)

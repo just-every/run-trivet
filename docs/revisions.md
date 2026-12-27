@@ -22,8 +22,10 @@ To bring back earlier figures on purpose, open that version and choose **More â†
 
 No migration is needed. If an old save already put the wrong figures back, check the original receipt and restore the corrected comparison, then review the decision again. An older Worker such as v0.1.43 can read the same records but still accepts stale edits. If rolling back, drain writes, keep the same store and use it only for reading comparisons. After returning to the updated Worker, reopen the current ID and check the refund before resuming edits.
 
+For an incomplete receipt, reopen the original ID and any correction on the same store. No migration or reimport is needed. If you return to 0.1.48, its page, campaign CSV and **All months by ad** can show a false zero or a false limit on earlier saves. Avoid using those returns for decisions. Once back on the corrected reader, reopen both IDs and export fresh copies. Report the amount now on record. The earlier missing amount cannot establish a gain.
+
 ## Export comparison
 
 Select **Export comparison** on the revision you want. The CSV includes its ID, source dates, cohort status, campaign values, coverage and unresolved amounts. Monetary columns ending in `_micros` use millionths of the currency. The signed difference is account total minus imported spend. A positive value means imported spend is below the total.
 
-The export includes your campaign choices and the reasons you enter. Treat it as private. The original uploads remain in the installation.
+See [the comparison CSV](exports.md#the-comparison-csv) for how to read incomplete receipts. The export includes your campaign choices and the reasons you enter. Treat it as private. The original uploads remain in the installation.

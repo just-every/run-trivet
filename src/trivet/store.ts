@@ -2,8 +2,7 @@ import { SourceError, fromSource, mostStored, tooLarge } from './source-error.ts
 import type { Submission, Decision, Report } from './model.ts'
 import { history } from './history.ts'
 import { evidence } from './evidence.ts'
-import { readSaved } from './evidence/source.ts'
-import { compare } from './decision.ts'
+import { compare, readSaved } from './decision.ts'
 import { unreplaced } from './decision/revisit.ts'
 
 export function reconcile(input: Submission): Report {

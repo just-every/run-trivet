@@ -209,8 +209,11 @@ export function lineOf(report: Report, sales?: number[]) {
     qualified:data.qualified,qualifiedWithCampaign:data.matchedQualified,won:data.won,
     // The zeros below are then defaults, as in the months of trivet.decision.list.
     ...(evidence.noPayments ? {noPayments:true} : {}),
-    received:[...data.values].map(([currency,{matched,unresolved,noAd}]) =>
-      ({currency,micros:Number(matched.net+unresolved.net+noAd.net),withCampaignMicros:Number(matched.net)})),
+    ...(data.pending.size ? {pendingReceipts:true} : {}),
+    received:[...data.values.keys()].map(currency => {
+      const {total,matched} = data.received(currency)
+      return {currency,micros:total,withCampaignMicros:matched === null ? null : Number(matched)}
+    }),
     withheld:[...(evidence.exceptions ?? []).map(({kind,reason,rows}) => ({kind,reason,rows:rows.map(row)})),
       ...(evidence.withheldQualified ?? []).map(({reason,rows}) => ({kind:'qualified',reason,rows:rows.map(row)}))],
   }
@@ -239,7 +242,9 @@ const unusable = /Invalid historical (?:qualification|won) date|Withheld or miss
 export function rowsOf(report: Report, sales?: number[]) {
   const rows = (matches: Report['evidence']['matches']) => Uint32Array.from(new Set(matches.map(({row}) => sales ? sales[row-2] : row)))
   const because = (pattern: RegExp) => rows(report.evidence.matches.filter(({reason}) => reason && pattern.test(reason)))
-  return {rows:rows(report.evidence.matches),uncounted:because(unusable),unnamed:because(/Campaign ID absent from account history/)}
+  // A zero in a monthly total can be just a default. Keep the currencies that actually had cash entries.
+  const paidIn = new Set(report.evidence.matches.flatMap(m => m.net || m.measuredZero ? [m.currency] : []))
+  return {rows:rows(report.evidence.matches),uncounted:because(unusable),unnamed:because(/Campaign ID absent from account history/),paidIn}
 }
 
 export function yearOf(args: Record<string,unknown>) {
