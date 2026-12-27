@@ -6,9 +6,9 @@ Use UTC timestamps with seconds and optional milliseconds. Record references sho
 
 ## Hand over text and page versions offline
 
-Which page supported the ad’s exact words? Run these two blocks from the checkout root with Node 22.20.0. They use fictional records and never open the address.
+Which page supported the ad’s exact words? From the checkout root with Node 22.20.0, run the first two blocks to save and replay four pairs. The third gives you later captures to check against the same ad. All records are fictional. The commands never open the address.
 
-**Save the evidence.** Give each pair a fresh ID. Keep the original notes alongside the returned bindings, keyed here by the page reference. Trivet retains neither between calls. Use null for an unknown page revision, status or resolved address and `destination: null` for a missing capture.
+**Save the evidence.** Give each pair a fresh ID. Keep the original notes alongside the returned bindings. Here each saved capture has a unique page reference, so we can look up its note by that reference. Trivet retains neither between calls. Use null for an unknown page revision, status or resolved address and `destination: null` for a missing capture.
 
 ```sh
 desk=$(mktemp -d "$HOME/trivet-desk.XXXXXX")
@@ -43,39 +43,92 @@ NODE
 printf '%s\n' "$desk"
 ```
 
-**Reopen the file.** Keep the folder path printed above. In a fresh shell return to the checkout root and set `desk` to that path in quotes. It contains `pairs.json`. Replay the notes on file at each checkpoint. Supply each page read only for its own binding.
+**Reopen the file.** In a fresh shell return to the checkout root and set `desk` to the printed folder in quotes, for example `desk="/home/editor/June notes/trivet-desk.ABC123"`. It contains `pairs.json`. Leave `visit` unset for the original replay.
 
 ```sh
-node --experimental-strip-types --input-type=module - "$desk/pairs.json" <<'NODE'
+node --experimental-strip-types --input-type=module - "$desk/pairs.json" "${visit:-}" <<'NODE'
 import { readFileSync } from 'node:fs'
 import { runCreative } from './src/trivet/creative.ts'
-const saved = JSON.parse(readFileSync(process.argv[2], 'utf8'))
-for (const id of ['09:47', '09:50']) {
-  const asOf = '2026-06-08T' + id + ':00.000Z'
-  const bindings = saved.bindings.filter(b => b.at <= asOf)
+const load = path => JSON.parse(readFileSync(path, 'utf8'))
+const saved = load(process.argv[2])
+const notes = new Map(Object.entries(saved.notes ?? {}))
+const originalNote = page => notes.get(page?.evidence.ref) ?? null
+const visit = process.argv[3] && load(process.argv[3])
+const checkpoints = visit ? [visit.checkpoint] : ['09:47', '09:50'].map(id => ({
+  id, since: '2026-06-08T09:00:00Z', asOf: '2026-06-08T' + id + ':00.000Z'
+}))
+for (const checkpoint of checkpoints) {
+  const bindings = saved.bindings.filter(b => Date.parse(b.at) <= Date.parse(checkpoint.asOf))
+  const reads = visit ? visit.reads ?? [] : bindings.filter(b => b.destination).map(b => ({
+    binding: b.id, observation: b.destination, note: originalNote(b.destination)
+  }))
   const result = runCreative({
-    operation: 'destination.check', bindings, rights: [], placements: [],
-    checkpoint: { id, since: '2026-06-08T09:00:00Z', asOf },
-    destinations: bindings.filter(b => b.destination).map(b => ({ binding: b.id, observation: b.destination }))
+    operation: 'destination.check', checkpoint, bindings, rights: [], placements: [],
+    destinations: reads.map(({ binding, observation }) => ({ binding, observation }))
   })
   if (!result.ok) throw Error(result.error)
-  console.log('Review', asOf)
+  console.log('Review', result.checkpoint.asOf)
   for (const row of result.textHistory) {
     const { creative, destination: page, at, observed } = result.bindings.find(b => b.id === row.binding)
     const check = result.checks.find(c => c.binding === row.binding)
+    const checkedPage = check?.destination ?? null
+    const checkedNote = checkedPage ? reads.find(r => r.binding === row.binding)?.note ?? null : null
     const { target, finalUrl, revision, text, offer } = creative
     console.log(JSON.stringify({ ...row, filed: at, target, finalUrl, revision, text, offer, observed,
-      page, note: saved.notes[page?.evidence.ref] ?? null, current: check.findings.map(f => f.code) }, null, 2))
+      page, note: originalNote(page),
+      checkpoint: result.checkpoint, checkedPage, checkedNote,
+      current: check?.findings.map(f => f.code) ?? null }, null, 2))
   }
 }
 NODE
 ```
 
-**Read across the notes.** Group by target and `creative.finalUrl`. Check both the requested and resolved addresses. Compare the exact text and copy revision with each page note, revision and dated source. Keep `observedAt` (copy), `capturedAt` (page) and `at` (filing) separate.
+**Read across the notes.** The saved pair supplies `page`, `note`, `offerListed` and `findings`. Keep `observedAt` (copy), `capturedAt` (page) and `filed` (filing) separate. A missing original capture leaves `page` and `note` null even if you check the page later.
+
+For the named `checkpoint`, read `checkedPage` and `checkedNote` with the codes in `current`. In this replay each row repeats its own saved capture. Its `checkedPage.evidence.at` still gives the time of that capture.
 
 - At 09:47 read **c, a, b**. Filing **c** at 09:46 leaves its capture at 09:14. Both 09:42 rows point back to **c**. Their IDs order the display only. Both checks report `destination_read_conflict`. Keep both notes. Neither wins.
 - At 09:50 **d** adds a 09:49 cover note. Both tied checks now say `destination_read_superseded`. For **d**, `previous: null` and `changed: []` mean there was no unique predecessor to compare. That leaves 09:42 unresolved and cannot prove the page stayed the same.
 - All four have `offerListed: true` for “keep proof”. Read “One bookplate” against “Two bookplates” and check placement separately. Which notes support both parts of the promise? Leave that judgment to the editor. If the note is missing, mark the claim unverified.
+
+**Check a later page.** With `desk` still set, save each visit in a new file. Leave `pairs.json` intact. Put the exact transcription beside its own observation in `reads`. The example passes only each read’s `binding` and `observation` in `destinations`. Use `note: null` if you have the capture without the words. Omit the row if you have no capture. Use `"reads": []` for a visit with none.
+
+```sh
+visit=$(mktemp "$desk/visit.XXXXXX")
+cat > "$visit" <<'JSON'
+{
+  "checkpoint": {"id":"next-shift","since":"2026-06-08T10:00:00Z","asOf":"2026-06-08T10:15:00Z"},
+  "reads": [
+    {"binding":"d","note":"Two bookplates on the endpapers. Keep proof.","observation":{
+      "evidence":{"tool":"page-book","ref":"album-11","at":"2026-06-08T10:08:00Z"},
+      "requestedUrl":"https://bindery.invalid/album","resolvedUrl":"https://bindery.invalid/album",
+      "status":200,"revision":"p11","offers":["keep proof"]
+    }},
+    {"binding":"a","note":null,"observation":{
+      "evidence":{"tool":"page-book","ref":"album-10","at":"2026-06-08T10:04:00Z"},
+      "requestedUrl":"https://bindery.invalid/album","resolvedUrl":"https://bindery.invalid/album",
+      "status":200,"revision":"p10","offers":["keep proof"]
+    }}
+  ]
+}
+JSON
+printf '%s\n' "$visit"
+```
+
+Run **Reopen the file** again. In a fresh shell set `desk` to the original folder and `visit` to the new **file** path, both in quotes. To return to the seven original rows, run `unset visit` and repeat **Reopen the file**.
+
+| Pair | Saved `page` and `note` (excerpt) | `checkedPage` and `checkedNote` at 10:15 | `current` codes |
+| --- | --- | --- | --- |
+| **c** | 09:14, revision unknown, “One bookplate inside the cover” | Both null | `destination_unobserved` |
+| **a** | 09:42, p7, “One bookplate inside the cover” | 10:04, p10, note null | `destination_read_superseded` |
+| **b** | 09:42, p8, “Two bookplates on the endpapers” | Both null | `destination_unobserved` |
+| **d** | 09:49, p9, “Two bookplates inside the cover” | 10:08, p11, “Two bookplates on the endpapers” | `[]` |
+
+Both checks of **d** returned `[]` (no findings), yet the later note puts the bookplates on the endpapers. Its words match **b** exactly. Follow `checkedPage.evidence` to `page-book`, ref `album-11`, for this particular read.
+
+Leave the words on **p10** unverified. Never fill a gap from the original or a neighbouring row. Even an unobserved page gets a check. The printer reserves `current: null` for a missing check row.
+
+**For each handover.** Group by target and `creative.finalUrl`. Compare the exact copy and its revision with each transcription. On both pages check the requested and resolved addresses, status, offers, revision and dated source, even when the words repeat.
 
 - **Offer evidence.** `offerListed` tells whether the dated list included the promised label. It is null if there is no usable comparison, including an empty list with incomplete page details. A missing label on a complete, successful read at the same address gives `offer_missing`. A list can answer the offer question while `destination_status_unknown` or `destination_resolution_missing` leaves the page check open. Neither finding establishes an outage.
 - **Then.** `textHistory` orders text-only pairs by capture time, using the copy observation time for a missing capture. `binding` points to the complete saved pair in `bindings`. `previous` and `changed` compare it with the preceding pair for the same target and final address. Even with a predecessor, `changed` does not compare the original page prose.
