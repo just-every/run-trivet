@@ -64,6 +64,8 @@ export interface Match {
   won: boolean
   booked: number
   net: number
+  /** A dated receipt of zero, as distinct from a row that contributed no cash figure. */
+  measuredZero?: true
   currency: string
   row: number
   /** The campaign the row names although this month cannot credit it: it has no spend here, or the money is in another currency. */
@@ -86,6 +88,8 @@ export interface ValueException {
   rows: number[]
   reason: string
   amounts: { currency: string | null; micros: number }[]
+  /** A receipt ID with neither date nor amount. null if its campaign is unknown, "none" for a known referral. */
+  pendingCampaign?: string | null
 }
 
 export interface Evidence {
@@ -105,7 +109,7 @@ export interface Comparison extends Spend {
   qualified: number | null
   won: number | null
   booked: number | null
-  net: number
+  net: number | null
   costPerQualified: number | null
   returnOnSpend: number | null
 }

@@ -3,7 +3,7 @@ import { prepareBearerWrite, type ToolContext } from '../modules/agent-door/inde
 import type { EventActor } from '../modules/agent-door/types.ts'
 import { retire } from '../modules/agent-door/retired-refs.ts'
 import type { Report, Submission } from './model.ts'
-import { readSaved } from './evidence/source.ts'
+import { readSaved } from './decision.ts'
 import { currentComparison, unreplaced } from './decision/revisit.ts'
 
 const hex = (bytes: Uint8Array) => Array.from(bytes, n => n.toString(16).padStart(2,'0')).join('')

@@ -41,7 +41,10 @@ export function decisionReasons(
   ]
   for (const [currency, { matched, unresolved }] of data.values) {
     if (data.hasBooked) reasons.push(`Booked value coverage in ${currency} micros: ${describeShare(matched.booked, unresolved.booked, data.completeBooked)}.`)
-    reasons.push(`Net receipt coverage in ${currency} micros: ${describeShare(matched.net, unresolved.net, data.completeCash)}.`)
+    const counted = data.received(currency)
+    const net = data.pending.size ? `${counted.matched ?? '—'} matched, ${counted.unresolved ?? '—'} unresolved so far (coverage unavailable)`
+      : describeShare(matched.net, unresolved.net, data.completeCash)
+    reasons.push(`Net receipt coverage in ${currency} micros: ${net}.`)
   }
 
   if (data.refundRisk) reasons.unshift('A refund has no confirmed campaign. Find its order before relying on return or net coverage.')
@@ -51,6 +54,7 @@ export function decisionReasons(
   if (evidence.withheldQualified?.length)
     reasons.push(`${evidence.withheldQualified.length} qualified contacts have competing attribution. Cost per qualified lead is unavailable until resolved.`)
   if (history.incompleteSpend) reasons.push('Some campaign costs are unavailable. Spend totals include the amounts that could be read.')
+  if (data.pending.size) reasons.unshift('A receipt ID has neither a payment date nor an amount. The missing figure could be a payment or a refund.')
   if (evidence.exceptions?.length) reasons.push('Resolve withheld amounts before relying on coverage or return.')
   reasons.push(dates.immature
     ? `Immature cohort until ${dates.completeOn}. Later qualifications, receipts or refunds may change the comparison.`

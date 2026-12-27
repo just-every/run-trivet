@@ -45,13 +45,13 @@ const add = (values: number[]) => values.reduce((total, value) => total + value,
 const sum = (values: (number | null)[]) => values.every(value => value === null) ? null : add(values.map(value => value ?? 0))
 const cash = (currency: string | null, micros: number) => currency && /^[A-Z]{3}$/.test(currency) ? amount(currency)(micros) : 'an amount without a currency'
 
-type Part = Pick<SavedMonth['uncredited'], 'qualified' | 'won' | 'owedMicros' | 'received'> & { noPayments?: boolean }
+type Part = Pick<SavedMonth['uncredited'], 'qualified' | 'won' | 'owedMicros' | 'received'> & { noPayments?: boolean; pendingReceipts?: boolean }
 function together(parts: Part[], currency: string): Came {
   const received = new Map<string | null, number>()
   for (const { currency, micros } of parts.flatMap(part => part.received)) received.set(currency, (received.get(currency) ?? 0) + micros)
   const otherReceived = [...received].flatMap(([code, micros]) => code !== currency && micros ? [{ currency: code, micros }] : [])
   return {
-    qualified: completeSum(parts.map(part => part.qualified)), won: completeSum(parts.map(part => part.won)), receivedMicros: received.get(currency) || (parts.some(part => part.noPayments) ? null : 0),
+    qualified: completeSum(parts.map(part => part.qualified)), won: completeSum(parts.map(part => part.won)), receivedMicros: received.get(currency) ?? (parts.some(part => part.noPayments || part.pendingReceipts) ? null : 0),
     owedMicros: completeSum(parts.map(part => part.owedMicros)), ...(otherReceived.length ? { otherReceived } : {}),
   }
 }
@@ -131,16 +131,20 @@ function adOver(campaign: string, all: SavedMonth[], ran: ReadonlySet<string>, c
   // An order can come after its ad has ended. It is this ad's all the same.
   const parts = named(all, new Set([campaign])), later = together(parts, currency), { otherReceived } = later
   // Months with no link contribute no rows. A linked payment without CRM columns leaves that stage's total unknown.
-  const linked = rows.filter(row => row.qualified !== null || row.won !== null || row.receivedMicros !== null)
+  const linked = rows.filter(row => row.qualified !== null || row.won !== null || row.receivedMicros !== null || row.pendingReceipts)
   const counted = parts.length ? [...linked, later] : linked
   const count = (key: 'qualified' | 'won' | 'owedMicros') => counted.length ? completeSum(counted.map(row => row[key])) : null
   const spendMicros = sum(rows.map(row => row.spendMicros)) ?? 0, incomplete = months.some(month => month.incompleteSpend)
   const noPayments = [...months, ...parts].some(part => part.noPayments), openPayments = noPayments || reach.some(month => month.noPayments && month.uncredited.won)
   const { range, inDoubt, doubted, owedInDoubt } = movable(campaign, all, reach, ran, currency)
   const qualified = count('qualified'), won = count('won'), nameNoAd = noAd(reach, ran, currency, inDoubt), received = sum(counted.map(row => row.receivedMicros))
-  // Nothing in this currency is no zero as long as the customers paid in another one, or the file does not say what they paid.
-  const receivedMicros = !received && (otherReceived || noPayments) ? null : received
-  const owedMicros = receivedMicros === null || noPayments ? null : count('owedMicros')
+  // Another month's empty subtotal cannot fill a gap. A dated zero or offsetting
+  // receipts in the spend currency can still establish what was counted.
+  const pending = [...linked, ...parts].some(row => row.pendingReceipts) || reach.some(month => month.uncredited.pendingReceipts)
+  const measured = linked.some(row => row.receivedMicros || row.measuredZero) || parts.some(row => row.received.some(item => item.currency === currency))
+  const receivedMicros = !received && !measured && (pending || otherReceived || noPayments) ? null : received
+  const owing = pending && owedInDoubt ? sum(counted.map(row => row.owedMicros)) : count('owedMicros')
+  const owedMicros = noPayments || (receivedMicros === null && !owing) ? null : owing
   const back = (micros: number | null) => micros === null || !spendMicros || incomplete ? null : micros / spendMicros
   // An unassigned payment and a different order's refund can cancel in the account total.
   const open = unnamed(nameNoAd, currency, where) || (range.leastMicros !== 0 || range.mostMicros !== 0 ? 'Some payments and refunds have no confirmed ad.' : '')
@@ -149,10 +153,12 @@ function adOver(campaign: string, all: SavedMonth[], ran: ReadonlySet<string>, c
   // Where a file has no payments, whole orders are missing. An order gives back no more than it brought, so they can only add.
   const bounds = { receivedAtLeastMicros: total.leastMicros, receivedAtMostMicros: openPayments ? null : total.mostMicros }
   const falls = canFall({ receivedMicros, ...bounds })
+  // A counted zero beside money in another currency is no return of zero.
+  const elsewhere = !receivedMicros && !!otherReceived
   return {
     campaign, name, ...(formerNames.length ? { formerNames } : {}), months: months.map(({ month }) => month),
     spendMicros, ...(incomplete ? { spendIncomplete: true } : {}), qualified, won, receivedMicros, ...bounds, owedMicros, ...(owedInDoubt ? { owedInDoubt } : {}), ...(otherReceived ? { otherReceived } : {}),
-    returnOnSpend: falls ? null : back(receivedMicros), returnOncePaid: falls || owedInDoubt || receivedMicros === null || owedMicros === null ? null : back(receivedMicros + owedMicros), nameNoAd,
+    returnOnSpend: falls || elsewhere ? null : back(receivedMicros), returnOncePaid: falls || elsewhere || owedInDoubt || receivedMicros === null || owedMicros === null ? null : back(receivedMicros + owedMicros), nameNoAd,
     returnAtLeast: back(bounds.receivedAtLeastMicros), returnAtMost: back(bounds.receivedAtMostMicros),
     says: [!known ? `Nobody knows: ${doubted ? 'only sales rows in doubt name it' : 'no sales row names it'}.` : !falls && (open || otherReceived || noPayments) ? 'At least.' : '', open || (won !== null && nameNoAd.won !== null ? `Every order in ${where} has a known source.` : ''),
       known && (qualified === null || won === null) ? 'A sales file lacks ' + (qualified === null && won === null ? 'qualification and win dates.' : qualified === null ? 'qualification dates.' : 'win dates.') : '',
@@ -200,6 +206,7 @@ export function byAd(all: SavedMonth[]): Account[] {
         : none ? 'Every figure of an ad is the least it can be.' : ads.some(ad => ad.nameNoAd.inDoubt) ? 'An ad can have brought more than it shows.' : '',
       steps && open ? `${ads.length > 1 ? 'These figures do not show which ad paid back most. ' : ''}${steps[0].toUpperCase()}${steps.slice(1)} before you stop, keep or raise one.` : '',
       ads.some(ad => ad.otherReceived) ? 'Some customers paid in another currency than the ads cost. No return counts that money.' : '',
+      months.some(month => month.pendingReceipts) ? 'A receipt ID has no payment date or amount. Check the sales file.' : '',
       months.some(month => month.noPayments) ? 'A sales file without payments cannot show what an ad paid back.' : ''].filter(Boolean).join(' '),
     }
   })

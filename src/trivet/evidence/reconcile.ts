@@ -1,4 +1,4 @@
-import type { Evidence, History, Match, Outcomes, Period, Report, Submission } from '../model.ts'
+import type { Evidence, History, Match, Outcomes, Period, Report, Submission, ValueException } from '../model.ts'
 import { parseCsv } from '../csv.ts'
 import { attribution, disputed, lateInquiry, noAdBrought, scope } from './scope.ts'
 import type { ScopedRow } from './scope.ts'
@@ -46,21 +46,37 @@ function groups(rows: ScopedRow[], field: 'contact' | 'deal' | 'receipt', ...dat
 
 const paymentDetails = ({ source }: ScopedRow) => source.amount || source.paid
 
-/** A saved receipt ID can have neither an amount nor a date. Check every row of that ID in this
- * version, since a link on one row can have its payment on another. A null campaign is unknown. */
-export function campaignsWithPendingReceipts({ period, history, evidence }: Report, input: () => Submission) {
-  const pending = new Set<string | null>()
-  if (evidence.noPayments) return pending
-  const counted = new Set(evidence.matches.filter(match => match.net).map(match => match.receipt))
-  if (!evidence.matches.some(match => match.receipt && !counted.has(match.receipt))) return pending
+/** A link can have its payment on another row. Only a whole receipt without details is in doubt. */
+function pendingReceipt(rows: ScopedRow[], account: string, campaigns: ReadonlySet<string>): ValueException {
+  const { campaign, reason, names } = attribution(rows, account, campaigns)
+  return { kind: 'net', rows: rows.map(row => row.source.row), amounts: [], reason: 'Receipt ID has no payment date or amount',
+    pendingCampaign: reason === noAdBrought ? 'none' : campaign ?? names ?? null }
+}
+
+/** Earlier comparisons skipped these IDs. Restore missing receipt information on the in-memory copy only. */
+export function recoverReceipts({ period, history, evidence }: Report, input: () => Submission) {
+  if (evidence.noPayments || evidence.exceptions?.some(item => item.pendingCampaign !== undefined)) return false
+  const counted = new Set(evidence.matches.filter(match => match.net || match.measuredZero).map(match => match.receipt))
+  if (!evidence.matches.some(match => match.receipt && !counted.has(match.receipt))) return false
   const { rows } = readSource(parseCsv(input().evidenceCsv))
+  const account = accountId(period.account)
   const campaigns = new Set(history.campaigns.map(item => item.campaign))
-  for (const group of groups(scope(rows, period), 'receipt')) {
-    if (group.every(row => row.cohort === 'outside') || group.some(paymentDetails)) continue
-    const { campaign, reason } = attribution(group, period.account, campaigns)
-    pending.add(reason === noAdBrought ? 'none' : campaign)
+  const receipts = groups(scope(rows, { ...period, account }), 'receipt').filter(group => group.some(row => row.cohort !== 'outside'))
+  const pending = receipts.filter(group => !group.some(paymentDetails)).map(group => pendingReceipt(group, account, campaigns))
+  // A separate dated zero can stand beside a missing receipt, even in a different month.
+  // Older matches did not mark it. Use the same owner as the original credit.
+  const withheld = new Set(evidence.exceptions?.flatMap(item => item.kind === 'net' ? item.rows : []))
+  const zeros = new Map<number, string>(), cutoff = day(period.asOf)
+  for (const group of receipts) {
+    if (counted.has(group[0].source.receipt)) continue
+    if (group.some(({ source }) => withheld.has(source.row)) || !group.some(({ source }) => day(source.paid) <= cutoff)) continue
+    const payment = money(group, 'amount', [])
+    if (payment?.amount === 0) zeros.set(payment.row.source.row, payment.currency)
   }
-  return pending
+  for (const match of evidence.matches) if (zeros.get(match.row) === match.currency) match.measuredZero = true
+  if (!pending.length) return false
+  evidence.exceptions = [...evidence.exceptions ?? [], ...pending]
+  return true
 }
 
 function dates(rows: ScopedRow[], field: 'qualified' | 'won' | 'paid', label: string) {
@@ -152,7 +168,7 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
     if (!row.deal && says(row, 'booked'))
       withhold(exceptions,[row],'booked','Withheld or missing deal ID')
   }
-  type Credit = Outcomes & { campaign: string | null; currency: string; names?: string }
+  type Credit = Outcomes & { campaign: string | null; currency: string; names?: string; measuredZero?: true }
   const credits = new Map<ScopedRow, Credit[]>()
   const attributed = new Map<string, Match[]>()
   const unresolved = new Map<string, Match[]>()
@@ -175,6 +191,7 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
     const match = matches.find(item => item.campaign === campaign && item.currency === native && item.names === names) ??
       { campaign, currency: native, ...(names ? { names } : {}), ...empty() }
     match[field] = value
+    if (field === 'net' && value === 0) match.measuredZero = true
     if (!matches.includes(match)) matches.push(match)
     credits.set(owner, matches)
   }
@@ -213,7 +230,10 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
       withhold(exceptions, rows, 'booked', 'Booked value requires an eligible won date')
   }
   for (const rows of groupsInPeriod('receipt', 'amount', 'paid')) {
-    if (!rows.some(paymentDetails)) continue
+    if (!rows.some(paymentDetails)) {
+      if (!result.noPayments) exceptions.push(pendingReceipt(rows, normalized.account, campaigns))
+      continue
+    }
     const dated = dates(rows, 'paid', 'payment')
     if (dated.length && dated.every(entry => entry.date > asOf)) {
       for (const { row } of dated) row.notes.add('Payment date after the as-of date')
@@ -280,7 +300,7 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
         contact: source.contact, deal: source.deal, receipt: source.receipt, click: source.click,
         ...(!source.deal && row.paymentDeal && (source.receipt || source.booked || source.amount) ? { linkedDeal: row.paymentDeal } : {}),
         row: source.row, reason, campaign: item.campaign, qualified: !!item.qualified, won: !!item.won,
-        booked: item.booked, net: item.net, currency: item.currency, ...(item.names ? { names: item.names } : {}),
+        booked: item.booked, net: item.net, ...(item.measuredZero ? { measuredZero: true } : {}), currency: item.currency, ...(item.names ? { names: item.names } : {}),
       }
       result.matches.push(match)
       if (!entries) continue

@@ -31,7 +31,7 @@ export function comparisonCsv({ id, actor, recorded, report }: Decision): string
   const { period, history, evidence } = report
   const data = coverage(period.currency, history, evidence)
   const dates = cohortDates(period)
-  const received = (net: number | bigint) => evidence.noPayments ? null : net
+  const received = (net: number | bigint | null) => evidence.noPayments ? null : net
   const metadata = {
     decision_id: id, actor, recorded, account: period.account, month: period.month,
     currency: period.currency, time_zone: period.timeZone, extracted: period.extracted,
@@ -55,12 +55,13 @@ export function comparisonCsv({ id, actor, recorded, report }: Decision): string
     qualified_coverage: data.matchedQualified === null || data.unresolvedQualified === null || evidence.withheldQualified?.length
       ? null : share(BigInt(data.matchedQualified), BigInt(data.unresolvedQualified)),
   })
-  for (const [currency, { matched, unresolved }] of data.values) {
+  for (const [currency, value] of data.values) {
+    const { matched, unresolved } = value, counted = data.received(currency)
     rows.push({
       record_type: 'value_coverage', currency,
       matched_booked_micros: data.hasBooked ? matched.booked : null, unresolved_booked_micros: data.hasBooked ? unresolved.booked : null,
       booked_coverage: data.completeBooked ? share(matched.booked, unresolved.booked) : null,
-      matched_net_micros: received(matched.net), unresolved_net_micros: received(unresolved.net),
+      matched_net_micros: received(counted.matched), unresolved_net_micros: received(counted.unresolved),
       net_coverage: data.completeCash ? share(matched.net, unresolved.net) : null,
     })
   }
@@ -94,7 +95,7 @@ export function comparisonCsv({ id, actor, recorded, report }: Decision): string
       // Blank when no sales record names the campaign. That is not a count of zero.
       matched_qualified: outcome ? campaign.qualified : null, matched_won: outcome ? campaign.won : null,
       matched_booked_micros: native ? campaign.booked : null,
-      matched_net_micros: native && !evidence.noPayments && !data.paidOtherwise.has(campaign.campaign) ? campaign.net : null,
+      matched_net_micros: native && !evidence.noPayments && (!data.paidOtherwise.has(campaign.campaign) || data.hasCash(campaign.campaign)) ? campaign.net : null,
       cost_per_qualified_micros: campaign.costPerQualified,
       matched_return_on_spend: outcome ? campaign.returnOnSpend : null,
       history_rows: campaign.rows.join(' '), evidence_rows: sourceRows,
@@ -114,7 +115,7 @@ export function comparisonCsv({ id, actor, recorded, report }: Decision): string
   for (const item of evidence.exceptions ?? []) {
     const choices = item.amounts.length ? item.amounts : [{currency:null,micros:null}]
     for (const {currency,micros} of choices) rows.push({
-      record_type: 'withheld_value', field: item.kind, value: item.reason, currency,
+      record_type: 'withheld_value', field: item.kind, value: item.reason, currency, campaign_id: item.pendingCampaign,
       evidence_rows: item.rows.join(' '),
       unresolved_booked_micros: item.kind === 'booked' ? micros : null,
       unresolved_net_micros: item.kind === 'net' ? micros : null,

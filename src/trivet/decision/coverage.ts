@@ -11,7 +11,7 @@ const emptyValue = (): Record<Bucket, { booked: bigint; net: bigint }> =>
 /** What the customers brought who are known to have come without an ad, by currency. */
 function broughtByNoAd({ matches }: Evidence) {
   const found = new Map<string, Outcomes>()
-  for (const match of matches) if (withoutAd(match) && (match.qualified || match.won || match.booked || match.net)) {
+  for (const match of matches) if (withoutAd(match) && (match.qualified || match.won || match.booked || match.net || match.measuredZero)) {
     const { qualified, won, booked, net } = found.get(match.currency) ?? { qualified: 0, won: 0, booked: 0, net: 0 }
     found.set(match.currency, { qualified: qualified + Number(match.qualified), won: won + Number(match.won), booked: booked + match.booked, net: net + match.net })
   }
@@ -46,7 +46,14 @@ function refunds(evidence: Evidence, currency: string, campaignIds: ReadonlySet<
 export function coverage(currency: string, history: History, evidence: Evidence) {
   const campaignIds = new Set(history.campaigns.map(({ campaign }) => campaign))
   const sourceCurrencies = new Map<string, Set<string>>()
+  // Keep dated zeros and payments that cancel separate from empty subtotals.
+  const counted = new Map<string, Set<string | null>>()
   for (const match of evidence.matches) {
+    if (match.net || match.measuredZero) {
+      const seen = counted.get(match.currency) ?? new Set<string | null>()
+      seen.add(withoutAd(match) ? 'none' : match.campaign)
+      counted.set(match.currency, seen)
+    }
     if (match.campaign === null || (match.booked === 0 && match.net === 0)) continue
     const currencies = sourceCurrencies.get(match.campaign) ?? new Set<string>()
     currencies.add(match.currency)
@@ -108,18 +115,43 @@ export function coverage(currency: string, history: History, evidence: Evidence)
     addValue(currency, totals, 'noAd')
   }
 
-  // Its customers paid, only not in the currency of the spend. Without a payment in that one too, nobody knows its return.
-  const paidOtherwise = new Set(evidence.matches.flatMap(match => match.names && match.net && match.currency !== currency ? [match.names] : [])
-    .filter(campaign => !attributed.get(campaign)?.totals.net))
   const hasBooked = canCountBooked(evidence)
   const completeBooked = hasBooked && completeValueCoverage && !evidence.exceptions?.some(item => item.kind==='booked')
   const {refundRisk, foreignRefunds} = refunds(evidence, currency, campaignIds)
-  const completeCash = completeValueCoverage && !refundRisk && !evidence.exceptions?.some(item => item.kind==='net')
-  const outcomes = (rows: Evidence['unresolved']) => rows.map(({currency,totals}) =>
-    ({currency,totals:{...measured(evidence,totals),net:totals.net}}))
+  // A receipt with no date or amount is missing from the total. Only its own campaign
+  // loses its return and change, unless nobody knows which campaign it belongs to.
+  const pending = new Set((evidence.exceptions ?? []).flatMap(item => item.pendingCampaign === undefined ? [] : [item.pendingCampaign]))
+  const available = completeValueCoverage && !refundRisk && !evidence.noPayments &&
+    !evidence.exceptions?.some(item => item.kind === 'net' && item.pendingCampaign === undefined)
+  // A named ad can have ended before this month. Here its money is uncredited.
+  // The multi-month reader can recognise that exact ID in another month.
+  const inReport = (id: string | null) => id !== null && campaignIds.has(id)
+  const uncreditedPending = [...pending].some(id => id !== 'none' && !inReport(id))
+  const pendingFor = (campaign: string | null) => pending.has(campaign) || (uncreditedPending && campaign !== 'none')
+  const canCompareCash = (campaign: string | null) => available && !pendingFor(campaign)
+  const completeCash = available && !pending.size
+  const hasCash = (campaign: string | null, code = currency) => counted.get(code)?.has(campaign)
+  const cash = (campaign: string | null, net: number, code = currency) =>
+    net === 0 && pendingFor(campaign) && !hasCash(campaign, code) ? null : net
+  // Its customers paid, only not in the currency of the spend. While nothing is left in that one, nobody knows its return.
+  const paidOtherwise = new Set(evidence.matches.flatMap(match => match.names && match.net && match.currency !== currency ? [match.names] : [])
+    .filter(campaign => !attributed.get(campaign)?.totals.net))
+  const pendingMatch = uncreditedPending || [...pending].some(inReport)
+  const received = (code: string) => {
+    const { matched, unresolved, noAd } = values.get(code)!, total = matched.net + unresolved.net + noAd.net
+    const seen = counted.get(code), matchedCash = seen && [...seen].some(inReport)
+    return {
+      matched: !matched.net && pendingMatch && !matchedCash ? null : matched.net,
+      unresolved: !unresolved.net && uncreditedPending && !seen?.has(null) ? null : unresolved.net,
+      total: !total && pending.size && !seen?.size ? null : Number(total),
+    }
+  }
+  const outcomes = (rows: Evidence['unresolved'], campaign: string | null) => rows.map(({currency,totals}) =>
+    ({currency,totals:{...measured(evidence,totals),net:evidence.noPayments ? null : cash(campaign,totals.net,currency)}}))
   const leads = (count: number) => evidence.stages?.qualified === false ? null : count
   const wins = (count: number) => evidence.stages?.won === false ? null : count
-  return { attributed, values, unresolved:outcomes(unresolved), noAd:outcomes(noAd), withoutSpend, paidOtherwise, foreignRefunds,
+  return { attributed, values, unresolved:outcomes(unresolved,null), noAd:outcomes(noAd,'none'), withoutSpend, paidOtherwise, foreignRefunds,
+    pending, pendingFor, canCompareCash, hasCash, cash, received,
     hasBooked, completeBooked, completeCash, refundRisk, matchedQualified:leads(matchedQualified), unresolvedQualified:leads(unresolvedQualified),
     noAdQualified:leads(noAdQualified), qualified:leads(matchedQualified+unresolvedQualified+noAdQualified),
     matchedWon:wins(matchedWon), unresolvedWon:wins(unresolvedWon), won:wins(matchedWon+unresolvedWon+noAdWon) }

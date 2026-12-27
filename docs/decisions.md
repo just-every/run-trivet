@@ -8,6 +8,10 @@ Read **Why this decision** and **Attribution and limits**. If a row is open, fol
 
 Choose **All months by ad** under **Saved comparisons** for the newest 24 months. For older ones set **From** and **To** and choose **Show these months**. Each ad shows how much unassigned money could belong to it. You can [mark a known referral](exports.md#sales-and-payments) so that no ad claims it.
 
+**A receipt ID alone leaves the return unknown.** Trivet checks all rows of that ID in the saved file. If none gives a payment date or amount, the missing entry could be a payment or a refund. The campaign shows a dash for net if there is no other counted cash. If $25 is on record, it shows $25 counted so far. Either way, the return and both limits in **All months by ad** stay unknown. A dated $0 is still a measured zero. An order without a receipt ID is unpaid, and its balance stays under what is owed.
+
+Check **Match sales evidence → Withheld amounts** for the source rows. A receipt with a known campaign leaves the other ads’ returns alone. If its ad is unknown, wait to compare any ad it could belong to. Keep the receipt ID and [revise the sources](revisions.md#revise-sources) when billing confirms the date and signed amount.
+
 A disputed receipt stays out of the counted total. For example, after a $900 payment on $500 of spend, two rows for the same refund say $800 and $900. **Counted so far** shows $900. The customer paid between $0 and $100 after the refund, so the ad returned between 0.00× and 0.20×. An unreadable amount can leave either end unknown. One ad paid back more only if its lowest possible return is above the other’s highest.
 
 Before acting on the comparison, match open refunds to their orders. An unrelated payment can hide a refund in the unresolved total. If a payment could settle more than one order, Trivet leaves the affected balances out of **Still owed**. Check the receipt before following up with the customer.

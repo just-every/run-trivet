@@ -2,7 +2,7 @@ import type { Imported, Match, Submission } from '../model.ts'
 import { credited } from '../credited.ts'
 import { balances } from '../evidence/owed.ts'
 import { withoutAd } from '../evidence/reconcile.ts'
-import { readSaved } from '../evidence/source.ts'
+import { readSaved } from '../decision.ts'
 import { coverage } from './coverage.ts'
 import { cohortDates } from './reasons.ts'
 import { unreplaced } from './revisit.ts'
@@ -11,12 +11,13 @@ import { unsettled } from './unsettled.ts'
 export type SavedMonth = Awaited<ReturnType<typeof lookBack>>['months'][number]
 
 /** What some rows came to. Money stays in its own currency, null if the file names none. */
-function came(matches: Match[], owedMicros: number|null, data: ReturnType<typeof coverage>) {
+function came(matches: Match[], owedMicros: number|null, data: ReturnType<typeof coverage>, campaign: string) {
   const received = new Map<string|null,number>()
-  for (const {currency,net} of matches) if (net) received.set(currency || null,(received.get(currency || null) ?? 0)+net)
-  return {qualified:data.qualified === null ? null : matches.filter(match => match.qualified).length,
+  for (const {currency,net,measuredZero} of matches) if (net || measuredZero) received.set(currency || null,(received.get(currency || null) ?? 0)+net)
+  const pending = data.pending.has(campaign)
+  return {...(pending ? {pendingReceipts:true} : {}),qualified:data.qualified === null ? null : matches.filter(match => match.qualified).length,
     won:data.won === null ? null : matches.filter(match => match.won).length,owedMicros,
-    received:[...received].map(([currency,micros]) => ({currency,micros})).filter(({micros}) => micros)}
+    received:[...received].map(([currency,micros]) => ({currency,micros}))}
 }
 
 /** Every current comparison between two months, small enough to read a year in one answer. */
@@ -26,40 +27,51 @@ export async function lookBack(db: D1Database, from: string, to: string, most = 
   // What the old files said about themselves holds for every month of an import, so it is told once for each, the newest last.
   const imports = new Map<string,Imported>(), payments = new Map<string,number>()
   const line = ({id,recorded,snapshot,sources}: {id: string; recorded: string; snapshot: string; sources: string}) => {
-    const input = () => JSON.parse(sources) as Submission, report = readSaved(snapshot,input)
+    let saved: Submission | undefined
+    const input = () => saved ??= JSON.parse(sources) as Submission, report = readSaved(snapshot,input)
     const {owed,uncertain} = balances(report), open = unsettled(report,input,payments,uncertain)
     const {period,history,evidence,campaigns,imported} = report
     if (imported) imports.set(imported.id,imported)
-    const data = coverage(period.currency,history,evidence), money = data.values.get(period.currency)!
+    const data = coverage(period.currency,history,evidence)
     const other = [...data.values].map(([currency,{matched,unresolved,noAd}]) => ({currency,micros:Number(matched.net+unresolved.net+noAd.net)}))
       .filter(({currency,micros}) => currency !== period.currency && micros)
     const {immature,completeOn} = cohortDates(period), owes = (campaign: string) => owed && (owed.get(campaign) ?? 0)
     // Counted in the month too, and known to belong to no ad, so no ad can still claim it.
     const without = evidence.matches.filter(withoutAd), named = evidence.matches.filter(match => match.names)
     const ran = new Set(campaigns.map(({campaign}) => campaign))
+    const uncredited = [...data.values.keys()].flatMap(currency => {
+      const {unresolved} = data.received(currency)
+      // Keep a counted zero distinct from the empty list when a different receipt names no ad.
+      return unresolved === null || (!unresolved && !data.hasCash(null,currency)) ? [] : [{currency:currency || null,micros:Number(unresolved)}]
+    })
     return {
       month:period.month,account:period.account,currency:period.currency,id,recorded,asOf:period.asOf,...(immature ? {notFinished:{until:completeOn}} : {}),...(imported ? {imported:imported.source} : {}),
       spendMicros:history.spend,accountMicros:period.controlMicros,...(history.incompleteSpend ? {incompleteSpend:true} : {}),
-      qualified:data.qualified,receivedMicros:Number(money.matched.net+money.unresolved.net+money.noAd.net),
+      qualified:data.qualified,receivedMicros:data.received(period.currency).total,
+      ...(data.pending.size ? {pendingReceipts:true} : {}),
       ...(other.length ? {otherReceived:other} : {}),
       // Without a column for money received, nobody knows what came in or is still to come.
       ...(evidence.noPayments ? {noPayments:true} : {}),
       // Counted in the month and credited to no campaign below: nobody knows the ad, it had no spend in this month, or the money is in another currency than the spend.
-      uncredited:{qualified:data.unresolvedQualified,won:data.unresolvedWon,
+      uncredited:{qualified:data.unresolvedQualified,won:data.unresolvedWon,...(data.pending.has(null) ? {pendingReceipts:true} : {}),
         owedMicros:owed && [...owed].reduce((sum,[campaign,micros]) => campaign === 'none' || ran.has(campaign!) ? sum : sum+micros,0),
-        received:[...data.values].map(([currency,{unresolved}]) => ({currency:currency || null,micros:Number(unresolved.net)})).filter(({micros}) => micros)},
+        received:uncredited},
       // The part of it whose rows name a campaign all the same.
       ...(named.length ? {uncreditedByCampaign:[...new Set(named.map(match => match.names!))].map(campaign =>
-        ({campaign,...came(named.filter(match => match.names === campaign),ran.has(campaign) && owed ? 0 : owes(campaign),data)}))} : {}),
-      ...(without.length ? {noAdBrought:came(without,owes('none'),data)} : {}),
+        ({campaign,...came(named.filter(match => match.names === campaign),ran.has(campaign) && owed ? 0 : owes(campaign),data,campaign)}))} : {}),
+      ...(without.length ? {noAdBrought:came(without,owes('none'),data,'none')} : {}),
       withheld:(evidence.exceptions?.length ?? 0)+(evidence.withheldQualified?.length ?? 0),
       // How far the withheld figures and the money without an ad can still move the sum of one ad.
       ...(open.length ? {unsettled:open} : {}),
       // No sales record names this campaign, or only one in doubt. That is not a count of zero.
       campaigns:campaigns.map(c => {
         const outcome = data.attributed.get(c.campaign), paid = outcome?.currency === period.currency && !evidence.noPayments
+        const owedMicros = paid ? owes(c.campaign) : null
         return {campaign:c.campaign,name:c.name,spendMicros:c.cost,clicks:c.clicks,reportedConversions:c.conversions,
-          qualified:outcome ? c.qualified : null,won:outcome ? c.won : null,receivedMicros:paid ? c.net : null,owedMicros:paid ? owes(c.campaign) : null}
+          ...(data.pending.has(c.campaign) ? {pendingReceipts:true} : {}),
+          ...(c.net === 0 && data.hasCash(c.campaign) ? {measuredZero:true} : {}),
+          qualified:outcome ? c.qualified : null,won:outcome ? c.won : null,receivedMicros:paid ? c.net : null,
+          owedMicros:c.net === null && !owedMicros ? null : owedMicros}
       }),
     }
   }

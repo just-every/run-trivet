@@ -126,6 +126,28 @@ Trivet has one job of its own, at minute 23 of every hour. Since 0.1.40 it first
 
 Read the ones after the version you have, up to the one you take. A release that is not listed needs nothing but the steps above.
 
+### Trivet 0.1.49
+
+A receipt ID with neither a payment date nor an amount now leaves the return of its ad unknown instead of 0. No migration, setting, binding or scope, and rer stays at 0.2.282. From 0.1.48 follow [Update](#update). From earlier versions read the entries you crossed and apply every missing migration through `0038_refund_revision.sql`.
+
+After the update:
+
+1. Refresh `tools/list` and reopen any comparison before you use its figures. Export a fresh CSV, because a copy from 0.1.48 keeps the false 0.
+2. Look for `pendingReceipts: true` on the months of `trivet.decision.list` and on the months, `was` and `totals` of `trivet.history.preview`. The page links the row under the campaign table, and **Match sales evidence → Withheld amounts** lists them all.
+3. Take back any advice to stop, cut or raise an ad that rested on a 0.00× or a `returnAtMost` from such a month. The update corrects no report you already sent and changes no recorded choice. Tell the person who decided, and let them decide again.
+4. Give counted money as counted so far. Leave the return and both limits unknown, and name no winner that depends on them. Never fill the gap with 0 or with Booked.
+5. Ask billing for the payment date and the signed amount of that receipt ID, then [revise the sources](docs/revisions.md#revise-sources) under the same ID. Report the amount now on record. The change in `matchedNetMicros` stays `null`, because the start was unknown. Sending the corrected file again changes nothing.
+6. Some sheets hold an invoice number under Receipt ID before anyone has paid. Those ads now read as unknown. Leave Receipt ID empty until there is a payment, and the order counts as unpaid.
+
+A receipt with only a date or only an amount reads as in 0.1.48: withheld, with a net that can show $0.00. These readings rank no ads and prove no lift.
+
+**Undo.** Follow [Go back](#go-back) to signed 0.1.48 on the same database. Hosted, `pnpm exec rer deploy --put-back VERSION_ID` can serve it, because both versions have the same migrations. Keep migration 0038, its column and trigger. Every record made on 0.1.49 stays and opens. Decide nothing about an ad with an incomplete receipt there:
+
+- For months saved before 0.1.49 it shows $0.00, 0.00× and the false limits again.
+- For months saved on 0.1.49 it withholds the return, but the page prints the unknown net as $0.00.
+
+After you take 0.1.49 again, reopen the same IDs. The unknown returns are back, and nothing has to be repaired.
+
 ### Trivet 0.1.48
 
 Money and sales stages that a file never measured now read as unknown instead of 0. No migration, setting, binding or scope, and rer stays at 0.2.282. From 0.1.47 follow [Update](#update). From earlier versions read the entries you crossed and apply every missing migration through `0038_refund_revision.sql`.

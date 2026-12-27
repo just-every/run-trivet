@@ -1,6 +1,5 @@
 import type { Period, Report, Submission } from '../model.ts'
-import { campaignsWithPendingReceipts } from '../evidence/reconcile.ts'
-import { readSaved } from '../evidence/source.ts'
+import { readSaved } from '../decision.ts'
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
 import { cohortDates } from './reasons.ts'
 import { coverage } from './coverage.ts'
@@ -70,33 +69,28 @@ async function snapshot(db:D1Database,id:string) {
   const report = readSaved(row.snapshot,input)
   const {period,review,history,evidence,revision,imported} = report
   const data = coverage(period.currency,history,evidence)
-  const pending = campaignsWithPendingReceipts(report,input)
-  // A receipt with an unknown ad could belong to any campaign.
-  const available = data.completeCash && !evidence.noPayments && !pending.has(null)
-  // Keep counted money visible even when another receipt makes the change uncertain.
-  const cash = (campaign:string|null,net:number) => evidence.noPayments || (net===0 && pending.has(campaign)) ? null : net
   const calls = new Map(review?.calls.map(c=>[c.campaign,c.choice]))
   // The report's zero defaults are useful for totals, but are not
   // observations for an unlinked campaign.
   const campaigns = report.campaigns.map(c=>({
     campaign:c.campaign,choice:calls.get(c.campaign) ?? null,grain:c.grain,missingDays:c.grain==='daily' ? c.missingDays : [],
     spendMicros:c.cost,qualified:data.attributed.has(c.campaign) ? c.qualified : null,
-    matchedNetMicros:data.attributed.get(c.campaign)?.currency===period.currency ? cash(c.campaign,c.net) : null,
+    matchedNetMicros:data.attributed.get(c.campaign)?.currency===period.currency && !evidence.noPayments ? c.net : null,
   }))
-  const outcomes = (rows:typeof data.unresolved,campaign:string|null)=>rows.map(({currency,totals})=>({
-    currency,qualified:totals.qualified,netMicros:cash(campaign,totals.net),
+  const outcomes = (rows:typeof data.unresolved)=>rows.map(({currency,totals})=>({
+    currency,qualified:totals.qualified,netMicros:totals.net,
   }))
-  const unresolved = outcomes(data.unresolved,null), cameWithoutAd = outcomes(data.noAd,'none')
+  const unresolved = outcomes(data.unresolved), cameWithoutAd = outcomes(data.noAd)
   const {completeOn,immature} = cohortDates(period)
   const summary = {
     id,uri:uri(id),recorded:row.recorded,...(imported ? {imported} : {}),supersedes:revision?.id===id ? revision.supersedes : null,
     supersededBy:row.supersededBy,period,revisit:review ? report.revisit : null,campaigns,unresolved,cameWithoutAd,
     varianceMicros:history.variance,incompleteSpend:!!history.incompleteSpend,
-    withheldQualified:evidence.withheldQualified?.length ?? 0,completeCash:available && !pending.size,...(evidence.noPayments ? {noPayments:true} : {}),
+    withheldQualified:evidence.withheldQualified?.length ?? 0,completeCash:data.completeCash,...(evidence.noPayments ? {noPayments:true} : {}),
     exceptions:evidence.exceptions?.length ?? 0,findings:evidence.findings.length,
     completeOn,immature,evidenceRows:new Set(evidence.matches.map(m=>m.row)).size,
   }
-  return {summary,canCompareCash:(campaign:string|null)=>available && !pending.has(campaign)}
+  return {summary,canCompareCash:data.canCompareCash}
 }
 
 // Both operands can be safe integer micros while their difference is not.

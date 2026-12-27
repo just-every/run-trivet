@@ -1,5 +1,21 @@
 # Changes
 
+## 0.1.49 · 2026-12-28
+
+A receipt that nobody finished no longer looks like an ad that earned nothing. If a sales file gave a receipt an ID but neither a payment date nor an amount, 0.1.48 showed that ad with $0.00 received and a return of 0.00×, and **All months by ad** said that nothing more could come. Now the return is unknown until billing supplies the figure, which could be a payment or a refund.
+
+- **Unknown on every surface.** The page shows —, the comparison CSV leaves the return empty and an agent gets `null` for the return and both of its limits. `pendingReceipts: true` marks the month. The page names the row to check.
+- **Counted money stays.** A separate $25 payment still shows as $25.00 counted so far. So does a dated $0 or a refund. Only the return is open.
+- **Only the ad it belongs to.** The other ads keep their returns. If nobody knows the ad, every ad it could belong to is open. A customer who came without an ad (`none`) leaves all ads alone.
+- **A real zero stays zero.** A dated receipt of $0 is still a measured zero, and an order without a receipt ID is still unpaid, with its balance under what is owed.
+- **A zero beside another currency.** If an ad has a counted $0 and its customers also paid in another currency, the $0 is now shown. The return stays unknown, as before.
+
+Saved comparisons are read again with this rule and are not rewritten. IDs, files and recorded choices stay as they are. The advice on a comparison that nobody decided on can change to checking the missing receipt. When the same receipt later gets its date and amount, that is no gain, because the amount before was unknown.
+
+Limits: a receipt with a date but no amount, or an amount but no date, reads as in 0.1.48. Its net can show $0.00 while the return is withheld, so check **Withheld amounts**. Nothing here ranks ads or shows that an ad caused a sale.
+
+No new migration, setting or scope. Checked with invented records on local databases that went from 0.1.40 and 0.1.48 to this version, back to 0.1.48 and forward again, never with a real ad account or payment provider. [Updating from 0.1.48 and going back](OPERATIONS.md#trivet-0149) has the steps.
+
 ## 0.1.48 · 2026-12-27
 
 Money that nobody measured no longer looks like a gain. A sales file without payment columns, saved with 0.1.40, could read as $0 received in 0.1.47. When a later file brought a $120 payment, the comparison of the two said +$120. Now the start is unknown and there is no change to report. The $120 still counts as received.

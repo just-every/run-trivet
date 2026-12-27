@@ -4,12 +4,13 @@ import { retire } from '../../modules/agent-door/retired-refs.ts'
 import { quote } from '../adbuy/review.ts'
 import { facts, invalid, permit } from '../authority.ts'
 import { credited } from '../credited.ts'
-import { readSaved, stagesOf } from '../evidence/source.ts'
+import { readSaved } from '../decision.ts'
+import { stagesOf } from '../evidence/source.ts'
 import { deletedNotice, deletedRows } from '../people.ts'
 import { completeSum, type Imported, type Submission } from '../model.ts'
 import { staging } from '../staged.ts'
 import { inPages, reconcile } from '../store.ts'
-import { amount, beside, figures, reportFigures } from './figures.ts'
+import { amount, beside, figures, receivedSoFar, reportFigures } from './figures.ts'
 import { later, readOtherwise, same } from './same.ts'
 import { fileLimit, lineOf, mostMonths, yearOf, type Month } from './year.ts'
 
@@ -47,7 +48,7 @@ const hex = async (value: unknown) => Array.from(new Uint8Array(await crypto.sub
 
 type Status = 'new'|'saved'|'already_saved'|'differs'|'updated'
 type Saved = {id: string; month: string; imported: string|null; untouched: number; size: number}
-type Was = Pick<Month['line'],'spendMicros'|'qualified'|'won'|'noPayments'|'received'> & {campaignsMissing?: string[]}
+type Was = Pick<Month['line'],'spendMicros'|'qualified'|'won'|'noPayments'|'pendingReceipts'|'received'> & {campaignsMissing?: string[]}
 type Held = {status: Status; saved?: {id: string; imported: string|null}; canUpdate?: boolean; /** What somebody did with it here. */ decided?: 'decided on it'|'revised it by hand'; /** The day of the saved sales, if these files are older. */ savedAsOf?: string; /** Only its time to become a qualified lead has ended. */ finished?: true; was?: Was; supersedes?: string; figures?: string[]}
 type Kept = {snapshot: string; sources: string}
 function savedReport({snapshot,sources}: Kept) {
@@ -95,10 +96,10 @@ async function held(db: D1Database, year: Year) {
     return [row.month,{status:match ? 'already_saved' : last ? 'differs' : 'new',saved:match ?? last} as Held]
   }))
   await pages(results.filter(saved => found.get(saved.month)!.status === 'differs' && found.get(saved.month)!.saved!.id === saved.id),(saved,kept) => {
-    const {report,evidenceCsv} = savedReport(kept), {spendMicros,qualified,won,noPayments,received} = lineOf(report), now = new Set(year.months.find(row => row.month === saved.month)!.campaigns)
+    const {report,evidenceCsv} = savedReport(kept), {spendMicros,qualified,won,noPayments,pendingReceipts,received} = lineOf(report), now = new Set(year.months.find(row => row.month === saved.month)!.campaigns)
     const campaignsMissing = report.campaigns.map(c => c.campaign).filter(id => !now.has(id)), {asOf} = report.period, older = year.asOf < asOf
     Object.assign(found.get(saved.month)!,{canUpdate:Boolean(saved.untouched) && !campaignsMissing.length && !older,...(older ? {savedAsOf:asOf} : {}),...(saved.untouched ? {} : {decided:report.review ? 'decided on it' : 'revised it by hand'}),...(finished.has(saved.id) ? {finished:true} : {}),figures:reportFigures(report,evidenceCsv),
-      was:{spendMicros,qualified,won,...(noPayments ? {noPayments} : {}),received,...(campaignsMissing.length ? {campaignsMissing} : {})}})
+      was:{spendMicros,qualified,won,...(noPayments ? {noPayments} : {}),...(pendingReceipts ? {pendingReceipts} : {}),received,...(campaignsMissing.length ? {campaignsMissing} : {})}})
   })
   return found
 }
@@ -127,11 +128,13 @@ function answer(year: Year, held: Map<string,Held>) {
   })
   const decided = months.flatMap(row => row.decided ? [row.month] : []), newer = months.flatMap(row => row.savedAsOf ? [row.month] : [])
   const total = (key: 'spendMicros'|'accountMicros'|'differenceMicros'|'qualified'|'won') => completeSum(months.map(row => row[key]))
+  const {received,pending} = receivedSoFar(year.months)
   return {
     account:year.account,currency:year.currency,months,
     totals:{months:months.length,spendMicros:total('spendMicros'),accountMicros:total('accountMicros'),differenceMicros:total('differenceMicros'),
       qualified:total('qualified'),won:total('won'),
-      receivedMicros:months.reduce((sum,row) => sum+row.received.find(({currency}) => currency === year.currency)!.micros,0)},
+      ...(pending ? {pendingReceipts:true} : {}),
+      receivedMicros:received.get(year.currency) ?? (pending ? null : 0)},
     ...(months.some(row => row.reportedConversions) ? {reportedConversionsNote:credited} : {}),
     leftOut:{months:year.left,noInquiryDate:{...first(year.undated.rows,5000),received:year.undated.received}},
     ...(year.look.length ? {rowsToCheck:year.look.map(({rows,says}) => ({says,...first(rows,1000)}))} : {}),
@@ -142,7 +145,7 @@ function answer(year: Year, held: Map<string,Held>) {
 
 export const historyPreview = defineTool({
   ...shared,name:'trivet.history.preview',scope:'decisions:read',readOnly:true,title:'Preview past months from another tool',
-  description:'Check up to 24 closed months of Google Ads or Meta Ads Manager files and sales at once, without saving. Returns one line a month to set beside the old tool’s totals, the rows it could not use by their row number in your file, and what it left out: months that are not over, and inquiries nobody dated, which count in no month. A list of thousands is cut: moreRows and moreWithheld say how many it leaves out, and the totals still count them all. reportedConversions is the network’s own count, what it credits to its ads and not what the ads caused. Google can count one web form twice, so say it in notes. Meta’s Results can be leads for one campaign and link clicks for another, so they are null for a month with several campaigns. trivet.decision.list shows them per campaign after the import. status is new, already_saved or differs. For differs, was holds the saved figures, and canUpdate says whether trivet.history.import with update can bring the month up to date, for example after a late payment. Then send the same arguments to trivet.history.import. Guide: docs/move-in.md.',
+  description:'Check up to 24 closed months of Google Ads or Meta Ads Manager files and sales at once, without saving. Returns one line a month to set beside the old tool’s totals, the rows it could not use by their row number in your file, and what it left out: months that are not over, and inquiries nobody dated, which count in no month. A list of thousands is cut: moreRows and moreWithheld say how many it leaves out, and the totals still count them all. reportedConversions is the network’s own count, what it credits to its ads and not what the ads caused. Google can count one web form twice, so say it in notes. Meta’s Results can be leads for one campaign and link clicks for another, so they are null for a month with several campaigns. trivet.decision.list shows them per campaign after the import. When pendingReceipts is true, a receipt ID lacks both date and amount. Give only what was counted so far. A null amount is unknown. status is new, already_saved or differs. For differs, was holds the saved figures, and canUpdate says whether trivet.history.import with update can bring the month up to date, for example after a late payment. Then send the same arguments to trivet.history.import. Guide: docs/move-in.md.',
   inputSchema:schema,
   classify(args,ctx) { return measure(read(args,ctx)) },
   async run(args,ctx) {
