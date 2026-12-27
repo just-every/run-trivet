@@ -243,7 +243,7 @@ Use `trivet.operations.plan` with `planning:read`. Pass the job name as `job` an
 
 - [budget](budget.md) previews a private proposal or calculates pacing, reallocations and Stump commitments.
 - [change](change.md) previews provider payloads and compares changes and delivery evidence.
-- [creative](creative.md) checks creative rights, destination revisions and correction evidence.
+- [creative](creative.md) checks creative rights, destination revisions and correction evidence. For a [text and page handover](creative.md#hand-over-text-and-page-versions-offline), join `output.textHistory` and `output.checks` to `output.bindings` by ID. Pass on the addresses, both revisions, copy and capture times, filing time and original notes. Flag ties and missing comparisons. Leave claim support to the reader even when the offer label matches.
 - [recovery](recovery.md) checks exposure, control requests and later provider observations.
 - [signal](signal.md) evaluates consent and validates conversion requests, receipts and processing results.
 - [transfer](transfer.md) supports inventory, inspection, export, access requests and readback here. Use the separate ingestion tool for import or restore.

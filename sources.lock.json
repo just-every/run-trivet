@@ -121,7 +121,7 @@
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "d9463df6e74b52eff3a63248ff7aa3ef7cb4a8028d3cd3de7ea3d85263f9dcce",
+      "sha256": "83be4ae40aeedfc73c071f6d208659b9b04d133c83edeab8b7cf6963f8e8ce7d",
       "executable": false
     },
     "docs/budget.md": {
@@ -149,7 +149,7 @@
       "executable": false
     },
     "docs/creative.md": {
-      "sha256": "8c408b1e9676ea050bacf5b60f2571459ed7bfc01f89451c87ede332684f3849",
+      "sha256": "dfbafa536ba01c3e5d1d1e7b73e547c77b152ab909d8cf6c654c5d68f974949f",
       "executable": false
     },
     "docs/decisions.md": {
