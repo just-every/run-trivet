@@ -15,7 +15,7 @@ test('a stop that no read has confirmed waits through 0.1.39, and ends after the
   const server = process.env.TRIVET_PARENT_39
   assert.ok(server,'Set TRIVET_PARENT_39 to the built dist/server of 0.1.39')
   const migrations = spec.migrations.slice(0,36), added = spec.migrations.slice(36)
-  assert.deepEqual([migrations.at(-1).name,added.map(m => m.name)],['0036_staged_comparisons.sql',['0037_erased_events.sql']])
+  assert.deepEqual([migrations.at(-1).name,added.map(m => m.name)],['0036_staged_comparisons.sql',['0037_erased_events.sql','0038_refund_revision.sql']])
   const clock = movedClock(t), stops = []
   let answers = true
   const {call,policy,owner,hour,database,restart,signIn} = await campaignWorker(t,async request => {

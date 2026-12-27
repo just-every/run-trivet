@@ -86,6 +86,8 @@ Call `trivet.results.read` with `campaigns:read` and no arguments. You supply no
 
 Read `unknownSource` and `gaps` before you compare lines. `null` is unknown, never zero. If `connect` is not empty, pass its steps to the owner. When you answer a request by mail or form, put the label the buyer came with on the payment link you send, so that the order reaches its line. [Results](results.md) explains the fields, the set-up and what a payment tool sends.
 
+For an incorrect refund, [send a signed replacement total](results.md#correct-a-cumulative-refund) with a source revision. Recheck the line, then [save a fresh comparison](results.md#verify-and-save-the-correction) from corrected receipts. The order feed leaves saved months unchanged.
+
 ## Check paid sources before spending more
 
 Any day of the month, set what each paid source has cost beside what it has brought back. Use `trivet.campaign.read` with `campaigns:read`, a window and `results` built from your own inquiry records.

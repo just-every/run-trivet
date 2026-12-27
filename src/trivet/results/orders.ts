@@ -66,14 +66,25 @@ function only(data: Fields, fields: string[]) {
 
 const orderId = (value: string) => hash('trivet.order', value)
 async function record(db: D1Database, type: string, data: Fields) {
-  only(data, type === 'order.paid' ? ['orderId', 'paidAt', 'currency', 'amountMinor', 'source', 'campaign', 'firstOrderId'] : ['orderId', 'currency', 'refundedMinor'])
+  only(data, type === 'order.paid' ? ['orderId', 'paidAt', 'currency', 'amountMinor', 'source', 'campaign', 'firstOrderId'] : ['orderId', 'currency', 'refundedMinor', 'refundRevision'])
   const id = await orderId(text(data, 'orderId', true)!), currency = text(data, 'currency', true)!.toUpperCase()
   if (!/^[A-Z]{3}$/.test(currency)) invalid('currency', 'currency must be a three-letter ISO code.')
   const now = new Date().toISOString()
-  if (type === 'order.refunded') return db.prepare(`INSERT INTO trivet_orders(id,currency,refunded_minor,received_at) VALUES(?,?,?,?)
-    ON CONFLICT(id) DO UPDATE SET refunded_minor=max(refunded_minor,excluded.refunded_minor)
-    WHERE currency=excluded.currency AND (amount_minor IS NULL OR excluded.refunded_minor<=amount_minor)`)
-    .bind(id, currency, minor(data, 'refundedMinor', 0), now).run()
+  if (type === 'order.refunded') {
+    const total = minor(data, 'refundedMinor', 0)
+    const revision = data.refundRevision === undefined ? null : minor(data, 'refundRevision', 1)
+    // Compare and replace in one statement. A source revision supersedes every
+    // unnumbered total, even when the new total is zero or payment is pending.
+    return db.prepare(`INSERT INTO trivet_orders(id,currency,refunded_minor,refund_revision,received_at) VALUES(?,?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET
+        refunded_minor=CASE WHEN excluded.refund_revision IS NULL THEN max(refunded_minor,excluded.refunded_minor)
+                            ELSE excluded.refunded_minor END,
+        refund_revision=excluded.refund_revision
+      WHERE currency=excluded.currency AND (amount_minor IS NULL OR excluded.refunded_minor<=amount_minor)
+        AND (refund_revision IS NULL OR excluded.refund_revision>refund_revision
+          OR (excluded.refund_revision=refund_revision AND excluded.refunded_minor=refunded_minor))`)
+      .bind(id, currency, total, revision, now).run()
+  }
   const paid = paidAt(data), amount = minor(data, 'amountMinor', 1), source = text(data, 'source'), campaign = text(data, 'campaign')
   if (campaign && !source) invalid('source', 'campaign needs the source it belongs to.')
   const first = text(data, 'firstOrderId'), firstOrder = first && await orderId(first)
@@ -103,9 +114,12 @@ export async function ordersDoor(request: Request, env: Bindings): Promise<Respo
     const {type, data} = message ?? {}
     // A payment tool that sends every event to one address gets a plain yes for the others, which are not kept.
     if (type !== 'order.paid' && type !== 'order.refunded') return answer({recorded: false, ignored: true})
+    if ('refundRevision' in message) invalid('refundRevision', 'refundRevision belongs inside data on order.refunded.')
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Refusal(400, 'invalid_order', 'data must be an object.', 'data')
     if (!(await record(env.DB, type, data as Fields)).meta.changes)
-      throw new Refusal(409, 'order_conflict', 'This order is already recorded with a different amount, currency, time, label or first order, or the refund is more than was paid. Nothing changed.')
+      throw new Refusal(409, 'order_conflict', type === 'order.refunded'
+        ? 'Check currency, payment amount and refundRevision against the source. Missing, stale or conflicting revisions cannot replace a numbered total. Nothing changed.'
+        : 'This order is already recorded with a different amount, currency, time, label or first order, or the refund is more than was paid. Nothing changed.')
     return answer({recorded: true})
   } catch (error) {
     if (!(error instanceof Refusal)) throw error

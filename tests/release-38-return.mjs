@@ -24,7 +24,7 @@ test('0.1.38 records, keys, Pause and waiting requests survive the update, the w
   const server = process.env.TRIVET_PARENT_38
   assert.ok(server,'Set TRIVET_PARENT_38 to the built dist/server of 0.1.38')
   const migrations = spec.migrations.slice(0,36), added = spec.migrations.slice(36)
-  assert.deepEqual([migrations.at(-1).name,added.map(m => m.name)],['0036_staged_comparisons.sql',['0037_erased_events.sql']])
+  assert.deepEqual([migrations.at(-1).name,added.map(m => m.name)],['0036_staged_comparisons.sql',['0037_erased_events.sql','0038_refund_revision.sql']])
   const hidden = new Set(), {controlMicros:_,month:past,...shared} = month
   const files = {...shared,source:'Old tool',accountCsv:`Month,Cost\n${past},725`,
     historyCsv:month.historyCsv.split('\n').map((line,i) => line+(i ? ','+past : ',Month')).join('\n')}

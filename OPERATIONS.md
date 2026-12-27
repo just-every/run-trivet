@@ -126,6 +126,32 @@ Trivet has one job of its own, at minute 23 of every hour. Since 0.1.40 it first
 
 Read the ones after the version you have, up to the one you take. A release that is not listed needs nothing but the steps above.
 
+### Trivet 0.1.43
+
+[A refund total can be corrected](docs/results.md#correct-a-cumulative-refund), also to a lower one or to zero. No setting, binding or scope, and rer stays at 0.2.282.
+
+One migration. `0038_refund_revision.sql` adds one empty column to the orders and a trigger that protects numbered refund totals. It changes no order. Apply it once, before the new version serves, as the steps of [Update](#update) do. From earlier versions read the entries you crossed and apply every missing migration through 0038.
+
+After the update:
+
+1. Feeds that send no `refundRevision` go on as before, and the highest total stands. Change nothing if no refund was reported too high.
+2. To correct a refund, have the source of the payment number its changes and send the right total with `refundRevision`. Every program that reports refunds for that payment must send numbers from the same sequence first.
+3. From then on number every change to that payment, real further refunds included. Trivet answers 409 to a refund without a number, with an older one, or with another total under the same number, and changes nothing. Read the source again before you answer a 409 with a higher number.
+4. Read the line again with `trivet.results.read`. Saved comparisons do not change by themselves. [Save a fresh one](docs/results.md#verify-and-save-the-correction) from the corrected receipts, with `review.supersedes` set to the old ID.
+5. Correct commission separately where it is recorded. Hold any ranking of ads while a refund that could change it is uncertain.
+
+A backup made before the update can be restored into this version. It holds no numbers, so send the latest number and total of every corrected payment again after such a restore, before old messages can arrive.
+
+**Undo.** Stop sending numbered refunds first, and keep every later change to those payments in a queue at the source. Then follow [Go back](#go-back) to signed 0.1.42 with its step 4, which copies `0038_refund_revision.sql`. Keep the database, the column and the trigger. Hosted, `rer deploy --put-back` does not cross this release, so run `rer deploy` as described there. On 0.1.42:
+
+- Corrected totals stay, and an old higher total for them gets 409.
+- `refundRevision` is refused with 400. No refund total can be lowered, and a payment that already has a number can take no further refund, not even a real one. A total that is the same or lower gets 200 and changes nothing, so do not read that 200 as a correction.
+- Payments, and refunds of payments without a number, work as before.
+
+**Results** misses the queued refunds until then, so do not rank ads that they touch. After you take 0.1.43 again, send the latest number and total of each queued payment and check the lines. The migration is not applied a second time.
+
+For the rehearsal, keep the built `dist/server` of 0.1.42 outside the checkout, build this version and run `TRIVET_PARENT_42=/path/to/server node --experimental-strip-types --test tests/results-line.test.mjs`.
+
 ### Trivet 0.1.42
 
 From 0.1.41 follow [Update](#update). The database, bindings, settings, scopes and rer 0.2.282 stay the same. From earlier versions read the entries you crossed and apply all missing migrations through `0037_erased_events.sql` before starting the new Worker.

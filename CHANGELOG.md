@@ -1,5 +1,17 @@
 # Changes
 
+## 0.1.43 · 2026-12-27
+
+A refund that was reported too high can now be put right. Before, the order feed kept the highest refund total it had ever received. A $50 refund corrected to $20 stayed at $50, and **Results** showed that line $30 too low.
+
+The system that sends your orders can now number its refund totals with `refundRevision`. The highest number stands, also when the new total is lower or zero. The old $50 arriving late no longer brings the mistake back. An older number, a total without a number, or another total under the same number is refused and changes nothing. A feed that sends no numbers works as before.
+
+After the first numbered refund on a payment, number every later change to that payment, real further refunds included. An unnumbered one is refused.
+
+A saved comparison keeps the figures it was saved with. After a correction, save a new one from the corrected receipts in its place. Trivet does not correct commission, so check that separately where you record it. Do not rank ads against each other while a refund that could change their order is still uncertain.
+
+There is one migration, `0038_refund_revision.sql`, and no new setting or scope. It keeps a corrected total safe from old messages also after a return to 0.1.42. Checked with invented orders on a local database, through the update, the way back and the update again, never with a real payment provider or a real deployment. [Updating from 0.1.42 and going back](OPERATIONS.md#trivet-0143) has the steps.
+
 ## 0.1.42 · 2026-12-27
 
 A returning customer can ask about a different job before paying for the first. Trivet now checks the receipt, deal and original inquiry before giving an ad credit. The first job keeps its late payment or refund. An earlier qualification stays with the inquiry that earned it. When several jobs on the same day all name the same ad, a payment or refund for that customer and day can count for the ad even if it names no job.
