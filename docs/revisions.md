@@ -1,12 +1,26 @@
 # Revisions and CSV export
 
-Use **Saved comparisons** to reopen a dated record. The revision switcher groups saves by account and interaction month. Check the sales cutoff, actor and ID before editing.
+Use **Saved comparisons** to reopen a dated record. The revision switcher marks **Current** for the newest comparison still in use for that account and interaction month. Two saves can have the same sales cutoff. Check the ID, who saved it and the source rows.
+
+## Return after a correction
+
+An **Earlier comparison** keeps the figures and decision from that save. You can trace and export them. Choose **Open current comparison** before editing. If someone saves first while your form is open, Trivet responds **Nothing was saved** (HTTP 409). Follow the same link, check the figures and make your changes again. Trivet does not carry a choice or a row number from the old form into the new comparison.
+
+Suppose Willow and Linden each cost $20. You open **Edit decision** with Willow ahead at $50 (2.50×) after a $70 payment and a $20 refund. A second reviewer uses **Revise sources** to correct refund R1 to $35 and saves with the same sales cutoff.
+
+When Trivet says **Nothing was saved**, choose **Open current comparison**. In **Compare campaigns**, check the refund row. Willow’s net has fallen to $35 (1.75×), below Linden’s $40 (2.00×). Choose **Edit decision** to record a fresh choice. Recording it changes no ads.
 
 ## Revise sources
 
-Choose **Revise sources** and update the cutoff and affected rows. Use **Reconcile and save** to create another snapshot. Compare the new version with the original. For a late refund, check both the receipt trace and the change in net receipts.
+Choose **Revise sources** and update the affected rows and cutoff as needed. Keep the same account and interaction month. Use **Reconcile and save** to create another snapshot. For a late refund, compare the receipt trace and the change in net receipts with the original. Use **New comparison** for another account or month. It creates an independent record, even if you enter the same month again.
 
-**More** includes **View source exports** and **Change attribution window**. **Restore a revision** saves another copy of the selected snapshot. **Remove evidence from a new revision only** removes a source row from a new revision only. Earlier snapshots retain the evidence. Whatever you save here counts from then on in place of the version before it, so a month never counts twice. To delete a customer everywhere, follow [See or delete a customer's data](delete-a-person.md).
+**More** includes **View source exports** and **Change attribution window**. **Remove evidence from a new revision only** removes a source row from the next version. Earlier snapshots retain the evidence. To delete a customer everywhere, follow [See or delete a customer's data](delete-a-person.md).
+
+## Restore a revision
+
+To bring back earlier figures on purpose, open that version and choose **More → Restore a revision → Restore this revision**. Its evidence and decision become current under a new ID. To reverse this, restore the version you just replaced. Check **All months by ad** after either change.
+
+No migration is needed. If an old save already put the wrong figures back, check the original receipt and restore the corrected comparison, then review the decision again. An older Worker such as v0.1.43 can read the same records but still accepts stale edits. If rolling back, drain writes, keep the same store and use it only for reading comparisons. After returning to the updated Worker, reopen the current ID and check the refund before resuming edits.
 
 ## Export comparison
 

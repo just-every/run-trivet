@@ -1,30 +1,32 @@
 import type { Report, Submission } from './model.ts'
 import { applyReview } from './decision/review.ts'
-import { unreplaced } from './decision/revisit.ts'
+import { currentComparison } from './decision/revisit.ts'
 import { newId, RevisionConflict, save } from './record.ts'
 import { load, reconcile } from './store.ts'
 import { fieldsFrom } from './form.ts'
 import { eraseEvidence } from './evidence.ts'
 
 export type Snapshot = NonNullable<Awaited<ReturnType<typeof load>>>
-export type Version = { id:string; asOf:string; recorded:string; actor:string }
+export type Version = { id:string; asOf:string; recorded:string; actor:string; current:number }
 
 export async function versions(db:D1Database, {account,month}:Submission) {
-  const {results} = await db.prepare(`SELECT id, json_extract(snapshot,'$.period.asOf') AS asOf, recorded, actor
+  const {results} = await db.prepare(`SELECT id, json_extract(snapshot,'$.period.asOf') AS asOf, recorded, actor, id=(${currentComparison}) AS current
     FROM trivet_decisions WHERE account=? AND month=? ORDER BY recorded, rowid`)
-    .bind(account,month).all<Version>()
+    .bind(account,month,account,month).all<Version>()
   return results
 }
 
-/** What a person saves from a saved version takes the place of the one that counts now. A month with two versions that count would
- * have its spend twice. */
-export async function saveRevision(db:D1Database, input:Submission, report:Report, person:{id:string;name:string}) {
-  for (let tries = 3; ; tries--) {
-    const now = await db.prepare(`SELECT id FROM trivet_decisions WHERE account=? AND month=? AND ${unreplaced} ORDER BY recorded DESC,rowid DESC LIMIT 1`)
-      .bind(input.account,input.month).first<{id:string}>()
+export async function saveRevision(db:D1Database, input:Submission, report:Report, person:{id:string;name:string}, from:Snapshot|'restore') {
+  const replace = (supersedes:string) => {
     const id = newId()
-    try { return await save(db,input,now ? {...report,revision:{id,supersedes:now.id}} : report,{kind:'person',person},id) }
-    // A second click on the button saves at the same moment. It comes after the first one.
+    return save(db,input,{...report,revision:{id,supersedes}},{kind:'person',person},id)
+  }
+  if (from !== 'restore') return replace(from.decision.id)
+  // Only Restore deliberately puts the selected snapshot in place of whatever counts now, even on a second click.
+  for (let tries = 3; ; tries--) {
+    const now = await db.prepare(currentComparison).bind(input.account,input.month).first<string>('id')
+    if (!now) throw new RevisionConflict()
+    try { return await replace(now) }
     catch (error) { if (!(error instanceof RevisionConflict) || !tries) throw error }
   }
 }

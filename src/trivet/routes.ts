@@ -9,10 +9,10 @@ import { readForm } from './form.ts'
 import { deletedNotice, deletedRows } from './people.ts'
 import { loadDraft, draftChains } from './budget/drafts.ts'
 import { budgetView } from './budget/view.ts'
-import { byAdPage, page, workspacePage } from './page.ts'
+import { byAdPage, changedComparison, page, workspacePage } from './page.ts'
 import { byAdView } from './close/by-ad.ts'
 import { lookBack } from './decision/look-back.ts'
-import { save } from './record.ts'
+import { RevisionConflict, save } from './record.ts'
 import { monthLeft } from './budget/month-left.ts'
 import { campaignsView } from './adbuy/page.ts'
 import { campaignDecisions } from './adbuy/decisions.ts'
@@ -60,40 +60,39 @@ export async function workspace(request: Request, env: Bindings, actor: {id:stri
   } else if (request.method === 'POST') {
     if (request.headers.get('origin') !== env.AUTH_ORIGIN) return new Response('Forbidden',{status:403,headers})
     const action = params.get('action')
-    if (action) {
-      const source = await load(env.DB,params.get('id') ?? '')
-      if (!source) return new Response('Unknown comparison',{status:404,headers})
-      let next
-      try { next = await revise(request,source,action) }
-      catch (failure) {
-        const message = failure instanceof Error ? failure.message : 'Check your changes.'
-        return html(page(name,await recent(env.DB),source,false,{message},params,await versions(env.DB,source.input)),422)
-      }
-      const {id} = await saveRevision(env.DB,next.input,next.report,actor)
-      return new Response(null,{status:303,headers:{...headers,location:'/app?id='+id}})
-    }
-    let input: Submission | undefined
+    const revising = action || params.has('revise')
+    const source = revising ? await load(env.DB,params.get('id') ?? '') : null
+    if (revising && !source) return new Response('Unknown comparison',{status:404,headers})
+    let input: Submission
     let form
     let report
-    let sameMonth = false
     try {
-      form = await readForm(request)
-      input = await form.validate()
-      const back = await deletedRows(env.DB,input.evidenceCsv)
-      if (back.length) throw new SourceError('evidenceCsv',deletedNotice(back)+'. Nothing was saved, because it would bring them back. Take these rows out and send the file again.')
-      const previous = params.has('revise') ? await load(env.DB,params.get('id') ?? '') : null
-      sameMonth = previous?.input.account === input.account && previous.input.month === input.month
-      if (sameMonth && previous?.input.sheet) input = {...input,sheet:previous.input.sheet}
-      report = keepOrigin(reconcile(input),previous?.decision.report)
+      if (action && source) {
+        ({input,report} = await revise(request,source,action))
+      } else {
+        form = await readForm(request)
+        input = await form.validate()
+        if (source && (source.input.account !== input.account || source.input.month !== input.month))
+          throw Error('Choose New comparison for a different account or interaction month.')
+        const back = await deletedRows(env.DB,input.evidenceCsv)
+        if (back.length) throw new SourceError('evidenceCsv',deletedNotice(back)+'. Nothing was saved, because it would bring them back. Take these rows out and send the file again.')
+        if (source?.input.sheet) input = {...input,sheet:source.input.sheet}
+        report = keepOrigin(reconcile(input),source?.decision.report)
+      }
     } catch (failure) {
-      const error = failure instanceof Error ? failure.message : 'Check the source exports.'
-      const original = params.has('revise') && params.get('id')
-      const record = original ? await load(env.DB,original) : null
-      const source = failure instanceof SourceError ? failure.source : undefined
-      return html(page(name,await recent(env.DB),record,!!record,{message:error,values:form?.data,source}),422)
+      const message = failure instanceof Error ? failure.message : 'Check your changes.'
+      const problem = {message,values:form?.data,source:failure instanceof SourceError ? failure.source : undefined}
+      return html(page(name,await recent(env.DB),source,!!source && !action,problem,params,source ? await versions(env.DB,source.input) : []),422)
     }
-    const {id} = sameMonth ? await saveRevision(env.DB,input,report,actor) : await save(env.DB,input,report,{kind:'person',person:actor})
-    return new Response(null,{status:303,headers:{...headers,location:'/app?id='+id}})
+    try {
+      const {id} = source
+        ? await saveRevision(env.DB,input,report,actor,action === 'restore' ? 'restore' : source)
+        : await save(env.DB,input,report,{kind:'person',person:actor})
+      return new Response(null,{status:303,headers:{...headers,location:'/app?id='+id}})
+    } catch (failure) {
+      if (!(failure instanceof RevisionConflict)) throw failure
+      return html(changedComparison(name,input,await versions(env.DB,input)),409)
+    }
   }
   if (request.method !== 'GET' && !closed) return new Response(null,{status:405,headers})
   const list = await recent(env.DB)

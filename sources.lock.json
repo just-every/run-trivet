@@ -121,7 +121,7 @@
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "4313a76c9d15821db50b7c4eaf96142dec874fd80d7d81425f2a505259cd8be5",
+      "sha256": "d9463df6e74b52eff3a63248ff7aa3ef7cb4a8028d3cd3de7ea3d85263f9dcce",
       "executable": false
     },
     "docs/budget.md": {
@@ -217,7 +217,7 @@
       "executable": false
     },
     "docs/revisions.md": {
-      "sha256": "f9803c6b16e7ba4cc8afe255d0bde99561a4f0294ce133527fe8929be98e0082",
+      "sha256": "e14c4898447a109102ea30215b210855198673ee6d90dd8a073b3a03fe62c536",
       "executable": false
     },
     "docs/signal.md": {
@@ -2577,7 +2577,7 @@
       "executable": false
     },
     "src/trivet/agent.ts": {
-      "sha256": "7b9d977de06739573ed1d67ad73eca38681311f17b5d5a21c242e37b2e71ec23",
+      "sha256": "bd84fef7bfe506075c6052599066cd94612a81176ccfe047ef4805b0a39ad44d",
       "executable": false
     },
     "src/trivet/authority.ts": {
@@ -2697,11 +2697,11 @@
       "executable": false
     },
     "src/trivet/close/decision.ts": {
-      "sha256": "16c5e5ace76267515b0113cde722784e60234b0b9b2af464033c8e08199f2e38",
+      "sha256": "abb4f93c0761a48c9c583713258c4caf16fea62eb876efeb4c709208204b60cb",
       "executable": false
     },
     "src/trivet/close/evidence.ts": {
-      "sha256": "e8f5ca4ea3ce48567a853daba922192751bf11b1452840495abdf6532c0f0fca",
+      "sha256": "7d7478398fcce176f2b0b6f373e4a86eb143e36b78592d2a17892fbc37f08ad0",
       "executable": false
     },
     "src/trivet/close/format.ts": {
@@ -2777,7 +2777,7 @@
       "executable": false
     },
     "src/trivet/decision/revisit.ts": {
-      "sha256": "0a80db9b6a499ec2a116292f191140916df1e38a148e90ebb4f911c12241db80",
+      "sha256": "210641544c73a03b7ae74ca75e744d7f083c0bc3b0fec356a66510bbb686f1ab",
       "executable": false
     },
     "src/trivet/decision/unsettled.ts": {
@@ -2877,7 +2877,7 @@
       "executable": false
     },
     "src/trivet/page.ts": {
-      "sha256": "46e24b919d6450685dda8510a3d6172da2f284c3727b509034907c01ff78d3c7",
+      "sha256": "43b36f92da5f1fee28f8f2457756b77c87a388b316e1e8824035c587fb32a133",
       "executable": false
     },
     "src/trivet/people.ts": {
@@ -2897,7 +2897,7 @@
       "executable": false
     },
     "src/trivet/record.ts": {
-      "sha256": "d2d0e61b092bac7022b90752f72686ca62fe64779cd7e3df07663d547382fb2a",
+      "sha256": "3291a73c25085a2af62f570fb81ab330f4d636da22366612763b580455cb8ebe",
       "executable": false
     },
     "src/trivet/recovery.ts": {
@@ -2925,7 +2925,7 @@
       "executable": false
     },
     "src/trivet/report.ts": {
-      "sha256": "a54ae75e9af932d317ce8c9708b85075082d7ccf16762e6faa1fa0a4f97660f3",
+      "sha256": "8f0ecaf78f565cffc38f0b3e91150d10e356d7f706a148019ed8b7a37cac70fd",
       "executable": false
     },
     "src/trivet/results/line.ts": {
@@ -2949,11 +2949,11 @@
       "executable": false
     },
     "src/trivet/revisions.ts": {
-      "sha256": "ae53251f6de6023a7775e90b0dc8e595a5f1c8196a28940554d277c8523fcf65",
+      "sha256": "960b062edf4fa42791fdf7a9b1108299355714d25e801254873472447f5d09a9",
       "executable": false
     },
     "src/trivet/routes.ts": {
-      "sha256": "588e7f7acb1aa8966df0d8cc8e0488745839afcec8102da77be09c52c3e13afc",
+      "sha256": "3c8829013d836a74d339fcd035c683cfd80bd5534b4245d3d67a52dd66863086",
       "executable": false
     },
     "src/trivet/semicolons.ts": {
@@ -3201,7 +3201,7 @@
       "executable": false
     },
     "tests/month-by-hand.test.mjs": {
-      "sha256": "37a6b51eb203f2cbfc2a78ff88603d5af4a246ccd9e9d35892a36b09c0400275",
+      "sha256": "b437dc44c3e838b65e0b26785212c12cc90ea8f0a76417454be30632fba94ef6",
       "executable": false
     },
     "tests/month.mjs": {
@@ -3349,7 +3349,7 @@
       "executable": false
     },
     "tests/workspace.mjs": {
-      "sha256": "fbf02cf4c26e8ffe8827d444e858e29cf116a939faecd6e7feb76250f74bb0fd",
+      "sha256": "efd3821870fb4de1b1a2a97918c6daa61585c5977f8b384e54c12b224c2d7567",
       "executable": false
     },
     "tsconfig.json": {

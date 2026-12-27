@@ -2,7 +2,7 @@ import type { Source } from './source-error.ts'
 import type { Submission, Decision } from './model.ts'
 import type { Summary } from './store.ts'
 import { renderReport } from './report.ts'
-import { escape } from './close/format.ts'
+import { escape, monthLabel } from './close/format.ts'
 import { tracker } from './close/tracker.ts'
 import type { Version } from './revisions.ts'
 import { iconHead } from '../base/icon-head.ts'
@@ -64,31 +64,43 @@ const allMonths = '<a href="/app?ads">All months by ad <span>What each ad cost a
 
 export const byAdPage = (name: string, recent: Summary[], content: string) => workspacePage(name,content+savedComparisons(recent),'report',true)
 
-function savedComparisons(recent: Summary[], currentId?: string) {
+export function changedComparison(name:string, {account,month}:Submission, versions:Version[]) {
+  const current = versions.find(v=>v.current)
+  return workspacePage(name,`<h1>This comparison changed</h1>
+    <p class="lede">${monthLabel(month)} · Account ${escape(account)}</p>
+    <p id="problem" role="alert" tabindex="-1" autofocus>Nothing was saved. Check the current figures and any decisions before making your changes again.</p>
+    ${current ? `<p>Saved by ${escape(current.actor)} · Sales through ${escape(current.asOf)} · ID ${escape(current.id.slice(0,8))}</p>
+      <a class="primary" href="/app?id=${current.id}">Open current comparison</a>` : '<a href="/app">Return to comparisons</a>'}`,'report',true)
+}
+
+function savedComparisons(recent: Summary[], selectedId?: string) {
   if (!recent.length) return ''
   const links = recent.map(item => {
     // Match the ID in the URL and CSV. Extend only prefixes shared by another save.
     let length = 8
     while (length < item.id.length && recent.some(other => other.id !== item.id && other.id.startsWith(item.id.slice(0,length)))) length++
     const time = item.recorded.replace('T',' ').replace(/Z$/, ' UTC')
-    return `<a href="/app?id=${item.id}"${item.id === currentId ? ' aria-current="page"' : ''}>
+    const latest = recent.find(v => !v.replaced && v.account === item.account && v.month === item.month)
+    const status = item.replaced ? 'Replaced by a newer version' : item === latest ? 'Current' : 'Earlier comparison'
+    return `<a href="/app?id=${item.id}"${item.id === selectedId ? ' aria-current="page"' : ''}>
       ${escape(item.month)} · ${escape(item.account)} · ID ${escape(item.id.slice(0,length))}
-      <span>${item.replaced ? 'Replaced by a newer version · ' : ''}${item.imported ? 'Imported · ' : ''}${escape(item.actor)} · <time datetime="${escape(item.recorded)}">${escape(time)}</time></span></a>`
+      <span>${status} · ${item.imported ? 'Imported · ' : ''}${escape(item.actor)} · <time datetime="${escape(item.recorded)}">${escape(time)}</time></span></a>`
   })
   return `<aside><h2>Saved comparisons</h2>${allMonths}${links.join('')}</aside>`
 }
 
 export function page(name: string, recent: Summary[], record: {decision: Decision; input: Submission}|null, revise: boolean, error?: Problem, params = new URLSearchParams(), versions:Version[] = []) {
-  const current = !revise && record
+  const editing = revise && record && versions.some(v=>v.current && v.id===record.decision.id)
+  const view = !editing && record
   const input = error?.values ?? record?.input
   const source = error?.source
-  const introduction = revise && record
+  const introduction = editing
     ? `<h1>Revise sources</h1><p class="lede">${new Date(record.input.month+'-01').toLocaleDateString('en-US',{month:'long',year:'numeric',timeZone:'UTC'})} · Saving creates another comparison. The original stays available.</p>`
     : `<h1>${recent.length?'New comparison':'Close your first month'}</h1>
       <p class="lede">Compare a closed month of Google Ads spend with qualified leads and cash collected. Trace gaps before changing a budget.</p>`
   return workspacePage(name,`
     ${error ? `<p id="problem" role="alert" tabindex="-1" autofocus>
       ${source ? `<a href="#${source}">Edit ${labels[source]}</a> · ` : ''}${escape(error.message)}</p>` : ''}
-    ${current ? renderReport(current.decision,current.input,params,versions) : introduction + tracker(1) + '<article class="panel intake">'+intake(input,source,record?.decision.id)+'</article>'}
-    ${savedComparisons(recent,current ? current.decision.id : undefined)}`,current ? 'report' : 'form',recent.length > 0)
+    ${view ? renderReport(view.decision,view.input,params,versions) : introduction + tracker(1) + '<article class="panel intake">'+intake(input,source,record?.decision.id)+'</article>'}
+    ${savedComparisons(recent,view ? view.decision.id : undefined)}`,view ? 'report' : 'form',recent.length > 0)
 }
