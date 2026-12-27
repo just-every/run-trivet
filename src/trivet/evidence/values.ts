@@ -25,7 +25,11 @@ export function money(rows: ScopedRow[], field: 'amount' | 'booked', exceptions:
     const currency = row.source.currency
     return amount === null || !currencyCode.test(currency) ? [] : [{ row, amount, currency }]
   })
-  const first = values.find(({ row }) => row.cohort === 'selected') ?? values[0]
+  // When billing repeats the same amount on a contact-only row, keep the
+  // entry that actually names the order. The sparse copy stays a duplicate
+  // whichever way the file is sorted.
+  const explicit = values.find(({ row }) => row.cohort === 'selected' && row.source.deal)
+  const first = explicit ?? values.find(({ row }) => row.cohort === 'selected') ?? values[0]
   if (values.length < declared.length) {
     withhold(exceptions, rows, field, 'Invalid amount or missing native currency')
     return

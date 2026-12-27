@@ -67,11 +67,15 @@ export function rankedLabels({campaigns, from, spend, visits, orders}: Evidence)
   }
   for (const row of campaigns) at(row.source, row.key).bought.push(row)
   for (const row of orders.sums) if (row.source) at(row.source, row.campaign)
-  for (const key of visits?.visits.keys() ?? []) { const [source, campaign] = JSON.parse(key) as [string, string | null]; if (campaign) at(source, campaign) }
+  // A goal can identify a label beyond the last page of visits.
+  for (const counts of [visits?.visits, visits?.requests]) for (const key of counts?.keys() ?? []) {
+    const [source, campaign] = JSON.parse(key) as [string, string | null]
+    if (campaign) at(source, campaign)
+  }
   const ranked = [...labels].map(([key, label]) => {
     const sums = orders.sums.filter(row => tagKey(row.source, row.campaign) === key)
     return {key, ...label, sums, rows: spend.rows.filter(row => row.source === label.source && row.campaign === label.campaign),
-      paid: sums.reduce((sum, row) => sum + row.orders, 0), visited: visits?.visits.get(key) ?? 0}
+      paid: sums.reduce((sum, row) => sum + row.orders, 0), visited: visits?.visits.get(key) ?? visits?.requests?.get(key) ?? 0}
   }).filter(({bought, rows, visited, sums}) => !bought.length || visited || sums.length || rows.some(row => row.spendMicros)
     || bought.some(row => row.created >= from || row.status !== 'stopped'))
     .sort((a, b) => Number(b.bought.length > 0) - Number(a.bought.length > 0) || b.paid - a.paid || b.visited - a.visited || a.key.localeCompare(b.key))
@@ -89,9 +93,8 @@ export function resultLines({spend, visits, orders, wholeOrders}: Evidence, {lab
       : bought.length && !partly ? rows.flatMap(row => row.spendMicros === null ? [] : [{currency: row.currency, micros: row.spendMicros}]) : []
     // One currency without a figure leaves the whole line unknown rather than short.
     const spent = costs.length && (kept || costs.length === rows.length) ? costs.map(row => ({currency: row.currency, amount: spentText(row.micros, row.currency)})) : null
-    const covered = visits?.covered.has(source!)
-    const visited = covered ? visits!.visits.get(key) ?? 0 : null
-    const requests = covered && visits!.requests ? visits!.requests.get(key) ?? 0 : null
+    const requests = visits?.requests?.get(key) ?? (visits?.requestsCovered.has(source!) ? 0 : null)
+    const visited = visits?.visits.get(key) ?? (!requests && visits?.covered.has(source!) ? 0 : null)
     // Rounded only here, half a smallest unit up.
     const cost = spent?.length === 1 && figures.buyers && wholeOrders
       ? {currency: spent[0].currency, amount: decimal(Math.round(costs[0].micros / 10 ** (6 - currencyDigits(spent[0].currency)) / figures.buyers), spent[0].currency)} : null

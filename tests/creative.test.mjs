@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { runCreative } from '../src/trivet/creative.ts'
+import { plan } from '../src/trivet/planning.ts'
 
 const time = clock => `2026-04-16T${clock}:00Z`
 const proof = (tool, ref, clock) => ({ tool, ref, at: time(clock) })
@@ -72,6 +73,52 @@ test('binds the ad and reports dated destination failures against its version', 
   ]) {
     const result = check({ destinations: [{ binding: binding.id, observation: page('failed-check', '10:03', changes) }] })
     assert.deepEqual(result.checks[0].findings, [expected])
+  }
+})
+
+test('a landing page must carry each required tracking label exactly once after decoding', async () => {
+  const base = 'https://clearwater.example/demo?'
+  const campaign = 'utm_campaign=april%20demo'
+  const source = 'utm_source=paper%2Bink'
+  const requestedUrl = `${base}${campaign}&${source}`
+  const saved = runCreative({
+    operation: 'creative.bind',
+    binding: {
+      ...binding, rights: [],
+      creative: {
+        ...creative, variation: 'Demo text', assets: [], dimensions: null, finalUrl: requestedUrl,
+        tracking: { utm_campaign: 'april demo', utm_source: 'paper+ink' },
+      },
+      destination: page('original', '09:10', { requestedUrl, resolvedUrl: requestedUrl }),
+    },
+  })
+  assert.equal(saved.ok, true)
+
+  const corrected = `view=map&${source}&utm_campaign=april+demo&view=list`
+  const duplicateCampaign = { code: 'tracking_duplicate', parameter: 'utm_campaign' }
+  const duplicateSource = { code: 'tracking_duplicate', parameter: 'utm_source' }
+  for (const [id, query, findings] of [
+    ['repeated', `${corrected}&${campaign}`, [duplicateCampaign]],
+    ['corrected', corrected, []],
+    ['encoded-name', `${campaign}&${source}&utm%5Fsource=paper%2Bink`, [duplicateSource]],
+    ['both', `${source}&${campaign}&${source}&${campaign}`, [duplicateCampaign, duplicateSource]],
+    ['conflict', `${campaign}&${source}&utm_campaign=may`, [{ code: 'tracking_incorrect', parameter: 'utm_campaign' }]],
+    ['missing', source, [{ code: 'tracking_missing', parameter: 'utm_campaign' }]],
+    ['altered', `${campaign}&utm_source=paper+ink`, [{ code: 'tracking_incorrect', parameter: 'utm_source' }]],
+  ]) {
+    const resolvedUrl = base + query
+    const observation = page(id, '10:03', { requestedUrl, resolvedUrl })
+    const result = await plan('creative', JSON.stringify({
+      operation: 'destination.check', checkpoint: { ...checkpoint, id }, bindings: [saved.binding],
+      destinations: [{ binding: saved.binding.id, observation }], rights: [], placements: [],
+    }))
+    assert.equal(result.providerWrites, 0)
+    assert.equal(result.output.ok, true)
+    const [check] = result.output.checks
+    assert.equal(check.destination.resolvedUrl, resolvedUrl)
+    assert.deepEqual(check.findings, findings, id)
+    assert.deepEqual(check.stopReasons, findings, id)
+    assert.equal(check.launchReady, findings.length === 0, id)
   }
 })
 

@@ -1,5 +1,6 @@
 import { parseCsv } from '../csv.ts'
 import { cohortDates } from '../decision/reasons.ts'
+import { balances } from '../evidence/owed.ts'
 import { withoutAd } from '../evidence/reconcile.ts'
 import { scope } from '../evidence/scope.ts'
 import { knownColumn, micros, readSource, stagesOf } from '../evidence/source.ts'
@@ -12,7 +13,8 @@ const listed = <T>(rows: T[]) => rows.map(row => JSON.stringify(row)).sort()
 const spent = ({history}: Report) => JSON.stringify([history.spend,history.incompleteSpend,history.days,listed(history.campaigns.map(({rows:_rows,...campaign}) => campaign))])
 
 /** What the sales came to, and every amount and lead that is held back. */
-const earned = ({evidence}: Report) => JSON.stringify([listed(evidence.attributed),listed(evidence.unresolved),!!evidence.noPayments,
+const earned = ({evidence,campaigns}: Report) => JSON.stringify([listed(campaigns.map(({campaign,returnOnSpend}) => [campaign,returnOnSpend])),
+  listed(evidence.attributed),listed(evidence.unresolved),!!evidence.noPayments,
   // Whether no ad brought a customer, or which one it was although the month cannot credit it, changes no total.
   listed(evidence.matches.flatMap(({names,campaign,reason,currency,qualified,won,booked,net}) => names || withoutAd({campaign,reason}) ? [{names:names ?? 'none',currency,qualified,won,booked,net}] : [])),
   ...[evidence.exceptions ?? [],evidence.withheldQualified ?? []].map(held => listed(held.map(({rows:_rows,...item}) => item)))])
@@ -34,10 +36,17 @@ export function later(saved: Submission, sent: Submission) {
   return {figures:earned(now) !== earned(before),finished:cohortDates(before.period).immature && !cohortDates(now.period).immature}
 }
 
+/** A receipt can now settle an order without changing the total for its ad.
+ * Compare what remains due, regardless of which copy of the receipt was counted. */
+function due(report: Report) {
+  const {owed, uncertain} = balances(report)
+  return JSON.stringify([owed && listed([...owed]), listed([...uncertain])])
+}
+
 /** Whether an earlier Trivet read these files otherwise than this one does. A month it saved is then brought up to date like one with new sales. */
 export function readOtherwise(saved: Submission, report: Report) {
   const now = reconcile(saved)
-  return spent(now) !== spent(report) || earned(now) !== earned(report)
+  return spent(now) !== spent(report) || earned(now) !== earned(report) || due(now) !== due(report)
 }
 
 /** Whether both files say the same of this month. The day they were downloaded, the order of rows and columns and how a number is

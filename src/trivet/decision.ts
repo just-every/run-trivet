@@ -19,7 +19,7 @@ export function compare(period: Period, history: History, evidence: Evidence): R
       booked: native?.booked ?? 0,
       net,
       costPerQualified: qualified > 0 && spend.cost !== null && !history.incompleteSpend && !evidence.withheldQualified?.length ? Math.round(spend.cost / qualified) : null,
-      returnOnSpend: !spend.cost || history.incompleteSpend || !data.completeCash || evidence.noPayments || data.paidOtherwise.has(spend.campaign) || (outcome && !native) ? null : net / spend.cost,
+      returnOnSpend: !spend.cost || history.incompleteSpend || !data.completeCash || evidence.noPayments || data.paidOtherwise.has(spend.campaign) || !native ? null : net / spend.cost,
     }
   })
   const unmatchedSpend = campaigns.reduce(
@@ -27,9 +27,10 @@ export function compare(period: Period, history: History, evidence: Evidence): R
   )
   const dates = cohortDates(period)
 
-  const candidate = campaigns.filter(c => c.qualified && c.returnOnSpend !== null && c.returnOnSpend > 1)
+  const candidate = campaigns.filter(c => c.qualified && c.returnOnSpend !== null && c.returnOnSpend > 1 && !data.foreignRefunds.has(null) && !data.foreignRefunds.has(c.campaign))
     .sort((a,b) => b.returnOnSpend! - a.returnOnSpend!)[0]
   const recommendation = history.incompleteSpend ? 'Add no spend. Complete the campaign cost records.'
+    : data.refundRisk ? 'Add no spend. Match the open refunds before comparing returns.'
     : !data.completeCash ? 'Add no spend. Resolve the disputed receipt evidence.'
     : history.variance !== 0 ? 'Add no spend. Resolve the difference in campaign costs.'
     : dates.immature ? 'Add no spend. Let the sales window close.'

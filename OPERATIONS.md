@@ -126,6 +126,18 @@ Trivet has one job of its own, at minute 23 of every hour. Since 0.1.40 it first
 
 Read the ones after the version you have, up to the one you take. A release that is not listed needs nothing but the steps above.
 
+### Trivet 0.1.42
+
+From 0.1.41 follow [Update](#update). The database, bindings, settings, scopes and rer 0.2.282 stay the same. From earlier versions read the entries you crossed and apply all missing migrations through `0037_erased_events.sql` before starting the new Worker.
+
+1. Refresh `tools/list`. If a request waiting for approval closes with `approval_evidence_changed`, preview the current evidence and submit it again for a new decision.
+2. Send the newest files to `trivet.history.preview`. A month can now read differently even if the files are unchanged. Compare each `differs` with `was`. Check repeat customers, signed refunds and any payments without a deal against the [original inquiry](docs/exports.md#sales-and-payments).
+3. Follow [Move in](docs/move-in.md) to send `trivet.history.import` with `"update":true` and a fresh key. A changed import gets a new version. Repeating those files with the same cutoff makes no further change. A month already decided on or revised by hand keeps its saved figures. To correct one, open that comparison and [revise the sources](docs/revisions.md), or use `trivet.decision.record` with `review.supersedes` set to its ID.
+4. Check the current month and its CSV, then **All months by ad** or `trivet.decision.list` with `from` and `to`. Check both ends of the return range and any unconfirmed balances. Previously saved comparisons retain their original matches. In `trivet.results.read` check visits and requests separately. A partial breakdown can leave either unknown.
+5. Before the next launch, read each landing address again and run `destination.check` as in [Check current destination](docs/creative.md#check-current-destination-rights-and-placements). An address that passed on 0.1.41 can now return `tracking_duplicate` with the label in `parameter`, and a live placement on it is listed under `stops`. Find what adds the second copy, such as the ad's own address, a short link or a redirect, and leave the label there once. Then check a new read of the address. Inquiries that already arrived without their campaign stay as they were recorded.
+
+**Undo.** To reverse an import, use its `importId` as `undo` in `trivet.history.import`, newest first. Months revised since are kept. To reverse the program, follow [Go back](#go-back) to signed 0.1.41 with the same database and bindings. For a hosted installation on the same migrations, use `pnpm exec rer deploy --put-back VERSION_ID`. Keep migration 0037 and the records written since the update. The old program can credit a later inquiry for an earlier sale and show a single return where a refund is in doubt. Check those orders by hand before acting or repeating an import. In **Results** it can show 0 for a label it never reached, and one failed read hides every count, so check a 0 in the analytics tool. It also calls an address ready when a required label is repeated with the same value, so look for repeats yourself before a launch.
+
 ### Trivet 0.1.41
 
 **All months by ad** adds up what each ad cost and brought, and weekly imports and the deletion of a customer are more exact. No setting, binding or scope, and rer stays at 0.2.282.

@@ -31,9 +31,11 @@ function destinationFindings(binding: Binding, read: Destination | null): Findin
     else supplied.set(parameter, [value])
   }
   for (const [parameter, required] of Object.entries(binding.creative.tracking)) {
+    // A reader expecting one label can discard even identical copies.
     const actual = supplied.get(parameter) ?? []
     if (actual.length === 0) findings.push({ code: 'tracking_missing', parameter })
     else if (actual.some(value => value !== required)) findings.push({ code: 'tracking_incorrect', parameter })
+    else if (actual.length > 1) findings.push({ code: 'tracking_duplicate', parameter })
   }
   return findings
 }
