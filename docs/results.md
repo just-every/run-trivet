@@ -121,7 +121,35 @@ When money goes back, send `order.refunded` with the **total** refunded on that 
 
 A chargeback is a refund too. Send the message once the money has really gone back.
 
-Messages can arrive twice, late or in any order. The same order counts once. The highest refund total stands. A refund that arrives before its payment waits for it. Retry on any answer that is not 2xx.
+Payments count once. A refund can arrive before payment and waits for it. Without a revision, the highest total stands even when a lower total comes later.
+
+### Correct a cumulative refund
+
+Use the same signed address and message. When the source confirms a correction, put its positive whole `refundRevision` inside `data`. For example, to correct a reported USD 40 to USD 10, send the replacement total in cents.
+
+~~~json
+{"type":"order.refunded","data":{"orderId":"A-1041","currency":"USD","refundedMinor":1000,"refundRevision":1}}
+~~~
+
+- Use one authoritative sequence per payment, shared by all senders. Persist the number with the source change before delivery. Never assign it from delivery order, webhook ID or signing time. If the source cannot order the changes, reconcile there before sending.
+- The first numbered total takes precedence over **all** unnumbered totals for this payment. From then on, number every change, including genuine further returns. Another USD 5 back means `refundedMinor: 1500` at revision 2. To retract the entire refund send 0 at a higher revision. To undo a mistaken correction, send the verified previous total at a higher revision.
+- Highest revision wins, gaps allowed. A repeat of the current revision and total succeeds. An older revision, an unnumbered message after a revision, or a different total at the same revision gets 409. Concurrent conflicting totals at one revision leave one accepted and the other refused. Reconcile with the source and issue a new revision if needed. Never promote a stale retry.
+- Use safe JSON integers up to 9007199254740991. The total must be nonnegative and cannot exceed payment. If a waiting refund exceeds the arriving payment, correct the source discrepancy and retry the refused message if still current.
+- On timeout or a transient server failure, sign again with the same data. Check the answer before retrying a refusal. A legacy 200 confirms processing and can leave a higher total in place.
+
+### Verify and save the correction
+
+Read `trivet.results.read` again for the payment day, label and currency. Check `paidOrders`, `money.refunded`, `money.kept`, unlabelled orders and gaps against the source. This is a group total. A payment window and a monthly comparison by interaction date can cover different receipts.
+
+Saved comparisons keep their original evidence. For a [fresh comparison](agents.md#compare-a-closed-month), rebuild the full sales file through the cutoff from individual receipts. Keep each payment once and each actual refund once as a negative receipt with its own stable ID on the same deal. Replace the erroneous amount in the new file, omitting a retracted refund. Never append a cumulative total to prior refunds or enter the line's kept amount alongside payments. Reconcile matching populations, preview, then use `trivet.decision.record` with a new idempotency key and `review.supersedes` naming the previous decision. Reopen both with `trivet.decision.list` using `cursor: "reviews"` and the new `decisionId`. Open **Compare campaigns** on the saved comparison to check net receipts and spend.
+
+### Update and go back
+
+Apply `0038_refund_revision.sql` once before starting the new Worker. Existing orders start unnumbered. Upgrade all writers for a payment before switching it to revisions. Other orders can keep their old feeds.
+
+For a program rollback keep the current database, migration and trigger. The old Worker reads corrected totals and can still take payments. It refuses the new field (400). Its unnumbered attempts to raise a revised total get 409 from the database guard, and equal or lower totals can return 200 without changing it. Queue changes for revised payments at the source until the updated Worker returns, then resend the latest authoritative revision and verify results. Removing the column or trigger loses protection against old deliveries.
+
+### Answers
 
 | Answer | What to do |
 | --- | --- |
@@ -130,7 +158,7 @@ Messages can arrive twice, late or in any order. The same order counts once. The
 | `400 invalid_order` | Correct the named `field`. Unknown fields are refused, because a misspelled one would cost the order its advert. |
 | `401 invalid_signature` | Check the key and the clock. A signature is good for five minutes. The same message sent again within them changes nothing. |
 | `413 body_too_large` | Send one order per message, at most 64 KiB. |
-| `409 order_conflict` | The order is already there with another amount, currency, time, label or first order, or the refund is more than was paid. Nothing changed. |
+| `409 order_conflict` | The order is already there with another amount, currency, time, label or first order, or the refund exceeds payment or conflicts with a revision. Nothing changed. |
 | `503 orders_not_connected` | The owner has not saved a usable key. |
 
 ### What to send from Stripe or a shop
@@ -149,6 +177,6 @@ Neither posts this message by itself. A small function in between receives the p
 
 ## What is kept, and erasing a person
 
-For each order Trivet keeps a digest of the order ID, the time, currency, amount, refund total, label and a digest of the first order. It takes no name, address, customer ID or note. When a person asks to be erased, erase them in the payment tool, the website and the mailbox. The line keeps its count and amount, which name nobody.
+For each order Trivet keeps a digest of the order ID, the time, currency, amount, refund total and latest revision if supplied, label and a digest of the first order. It takes no name, address, customer ID or note. When a person asks to be erased, erase them in the payment tool, the website and the mailbox. The line keeps its count and amount, which name nobody.
 
 Orders are recorded while agents are paused, and nobody can read them through an agent until Pause ends. A local archive includes them.

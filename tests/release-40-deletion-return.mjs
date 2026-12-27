@@ -55,7 +55,7 @@ const gone = rows => rows.map(({uri,event}) => [uri,!!JSON.parse(event).tombston
 test('the update gives the agent its events back, and 0.1.40 keeps them on the same store',async t => {
   const server = process.env.TRIVET_PARENT_40
   assert.ok(server,'Set TRIVET_PARENT_40 to the built dist/server of 0.1.40')
-  assert.deepEqual([before.at(-1).name,added.map(m => m.name)],['0036_staged_comparisons.sql',['0037_erased_events.sql']])
+  assert.deepEqual([before.at(-1).name,added.map(m => m.name)],['0036_staged_comparisons.sql',['0037_erased_events.sql','0038_refund_revision.sql']])
   const folder = await mkdtemp(join(tmpdir(),'trivet-deleted-')), archive = join(folder,'before.rer')
   t.after(() => rm(folder,{recursive:true,force:true}))
   const {worker} = await office(t,{server,migrations:before})
@@ -79,7 +79,7 @@ test('the update gives the agent its events back, and 0.1.40 keeps them on the s
   assert.deepEqual(mended.filter(row => !erased.has(row.id)),left.filter(row => !erased.has(row.id)))
   assert.deepEqual(gone(mended.filter(row => erased.has(row.id))),Array(4).fill(['',true]))
   assert.ok(!JSON.stringify(mended).includes('CRM-700'))
-  await migrate(await db())
+  await migrate(await db(),[added[0]]) // Replay the deletion repair alone. 0038 adds a column once.
   assert.deepEqual(await events(),mended)
   await worker.restart()
   await works(first,second)

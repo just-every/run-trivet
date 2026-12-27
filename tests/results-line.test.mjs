@@ -4,6 +4,9 @@ import assert from 'node:assert/strict'
 import { createHmac, randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
+import spec from '../management/integration/deployment-spec.json' with {type:'json'}
+import { splitSqlStatements } from '../scripts/delivery/base/sql-statements.mjs'
+import { month } from './month.mjs'
 import network from './ad-network.mjs'
 import { campaignWorker, Response } from './campaign-worker.mjs'
 
@@ -31,12 +34,7 @@ function analytics(state) {
   }
 }
 
-test('orders posted by any payment tool make one line per advert or letter',async t=>{
-  const state = {timeZone:'America/Los_Angeles',visits:{},requests:{}}
-  const visits = analytics(state), settings = {}
-  const edge = request => new URL(request.url).hostname === 'stats.example' ? visits(request) : network.fetch(request)
-  const worker = await campaignWorker(t,edge,undefined,true,{settings})
-  const {call,send,database,restart,origin} = worker
+function sender({send,origin}) {
   const door = (body,headers={}) => send(new Request(origin+'/api/orders',{method:'POST',body,headers:{'content-type':'application/json',...headers}}))
   const post = async (message,{by=key,at=Math.floor(Date.now()/1000),id='msg_'+randomBytes(6).toString('hex'),tamper=''}={}) => {
     const body = JSON.stringify(message)
@@ -46,6 +44,16 @@ test('orders posted by any payment tool make one line per advert or letter',asyn
   }
   const paid = data => post({type:'order.paid',data}), refunded = data => post({type:'order.refunded',data})
   const ok = [200,{recorded:true}], code = ([status,{error,field}]) => field ? [status,error,field] : [status,error]
+  return {door,post,paid,refunded,ok,code}
+}
+
+test('orders posted by any payment tool make one line per advert or letter',async t=>{
+  const state = {timeZone:'America/Los_Angeles',visits:{},requests:{}}
+  const visits = analytics(state), settings = {}
+  const edge = request => new URL(request.url).hostname === 'stats.example' ? visits(request) : network.fetch(request)
+  const worker = await campaignWorker(t,edge,undefined,true,{settings})
+  const {call,send,database,restart,origin} = worker
+  const {door,post,paid,refunded,ok,code} = sender(worker)
   const read = (args=window) => call('campaigns:read','results.read',args)
   const buy = async (key,currency='USD') => (await call('campaigns:write','campaign.apply',{op:'create',launch:true,idempotency_key:key,campaign:{
     key,name:key+' advert',currency,dailyBudgetMicros:usd(100),capMicros:usd(900),audience:{locations:['US']},
@@ -180,4 +188,137 @@ test('orders posted by any payment tool make one line per advert or letter',asyn
     } finally { globalThis.fetch = sent }
     assert.equal((await read()).lines.find(line=>line.campaign==='spring').buyers,2)
   })
+})
+
+const april = {from:'2025-04-01',to:'2025-05-01'}
+async function shop(t,baseline) {
+  const worker = await campaignWorker(t,undefined,undefined,false,{settings:{TRIVET_ORDERS_KEY:secret(key),TRIVET_TIME_ZONE:'UTC'}},baseline)
+  const {paid,refunded,ok,code,post} = sender(worker)
+  const pay = (orderId,campaign='321',amountMinor=10000) => paid({orderId,campaign,amountMinor,source:'letter',paidAt:'2025-04-11',currency:'USD'})
+  const refund = (orderId,refundedMinor,refundRevision,extra) => refunded({orderId,currency:'USD',refundedMinor,refundRevision,...extra})
+  const read = async () => (await worker.call('campaigns:read','results.read',april)).lines
+  return {...worker,pay,refund,read,ok,code,post}
+}
+
+test('a revised cumulative refund flows through results to a separate saved comparison',async t=>{
+  const {pay,refund,ok,read,call,owner,restart} = await shop(t)
+  assert.deepEqual(await pay('one'),ok)
+  assert.deepEqual(await pay('two'),ok)
+  assert.deepEqual(await pay('three','455',17500),ok)
+  assert.deepEqual(await refund('one',4000),ok)
+  assert.deepEqual(await refund('one',1000),ok)
+  assert.deepEqual(await refund('two',1000),ok)
+
+  // Rebuild the sales file from individual receipts, reconciling it to the live line.
+  const receipt = (n,campaign,id,amount) => [`C${n}`,`D${n}`,id,'',campaign,month.account,'2025-04-02','2025-04-06','2025-04-10','2025-04-11',n===3?175:100,amount,'USD'].join(',')
+  async function save(firstRefund,supersedes) {
+    const lines = await read(), line = lines.find(row=>row.campaign==='321')
+    assert.deepEqual([line.paidOrders,line.money],[2,[{currency:'USD',received:'200.00',refunded:(firstRefund+10).toFixed(2),kept:(190-firstRefund).toFixed(2)}]])
+    const evidenceCsv = [month.evidenceCsv.split('\n')[0],receipt(1,321,'P1',100),receipt(1,321,'R1',-firstRefund),
+      receipt(2,321,'P2',100),receipt(2,321,'R2',-10),receipt(3,455,'P3',175)].join('\n')
+    const input = {...month,evidenceCsv,controlMicros:usd(76),
+      historyCsv:[month.historyCsv.split('\n')[0],'321,Oak,36,10,100,2','455,Ash,40,10,100,1'].join('\n')}
+    const {report} = await call('decisions:read','decision.compare',input)
+    assert.equal(report.history.variance,0)
+    for (const campaign of report.campaigns) {
+      const live = lines.find(row=>row.campaign===campaign.campaign)
+      assert.equal(campaign.net,usd(Number(live.money[0].kept)))
+    }
+    const answer = await call('decisions:write','decision.record',{...input,
+      review:{calls:['321','455'].map(campaign=>({campaign,choice:'Retain'})),reasons:'Check receipts',revisit:'2025-09-01',supersedes},
+      idempotency_key:crypto.randomUUID()})
+    assert.ok(answer.id,answer.code)
+    return answer.id
+  }
+  const original = await save(40)
+  const correction = await refund('one',1000,1)
+  await restart()
+  const revised = await save(10,original)
+  assert.deepEqual(correction,ok)
+  assert.notEqual(original,revised)
+  const {before,after} = await call('decisions:read','decision.list',{cursor:'reviews',decisionId:revised})
+  for (const [snapshot,id,net] of [[before,original,150],[after,revised,180]]) {
+    assert.equal(snapshot.id,id)
+    assert.deepEqual(snapshot.campaigns.map(c=>[c.campaign,c.matchedNetMicros,c.spendMicros]),[['321',usd(net),usd(36)],['455',usd(175),usd(40)]])
+    const page = await owner('/app?id='+id+'&step=4')
+    assert.equal(page.status,200)
+    const html = await page.text()
+    assert.ok(html.includes('$'+net+'.00') && html.includes('$175.00'))
+  }
+})
+
+test('refund revisions survive missing payment, zero, late messages and concurrent writes',async t=>{
+  const {pay,refund,ok,code,read,restart,post,database,call} = await shop(t)
+  const id = 'private-order-reference', conflict = [409,'order_conflict']
+  const current = async () => {
+    const [line] = await read()
+    return [line.paidOrders,line.buyers,line.money[0].refunded]
+  }
+  for (const revision of [null,false,'1',0,-1,1.5,Number.MAX_SAFE_INTEGER+1])
+    assert.deepEqual(code(await refund(id,100,revision)),[400,'invalid_order','refundRevision'])
+  const message = {type:'order.refunded',data:{orderId:id,currency:'USD',refundedMinor:5000,refundRevision:2}}
+  assert.deepEqual(code(await post(message,{tamper:' '})),[401,'invalid_signature'])
+  assert.deepEqual(code(await post({...message,refundRevision:3})),[400,'invalid_order','refundRevision'])
+  assert.deepEqual(code(await refund(id,100,1,{customer:'x'})),[400,'invalid_order','customer'])
+  assert.deepEqual(await post(message),ok)
+  assert.deepEqual(code(await pay(id,'321',4000)),conflict)
+  assert.deepEqual(await refund(id,0,3),ok)
+  await restart()
+  assert.deepEqual(code(await refund(id,5000)),conflict)
+  assert.deepEqual(code(await post(message)),conflict)
+  assert.deepEqual(await pay(id),ok)
+  assert.deepEqual(await pay(id),ok)
+  assert.deepEqual(code(await pay(id,'455')),conflict)
+  assert.deepEqual(code(await pay(id,'321',11000)),conflict)
+  assert.deepEqual(await current(),[1,1,'0.00'])
+  assert.deepEqual(code(await refund(id,10001,4)),conflict)
+  assert.deepEqual(code(await refund(id,100,4,{currency:'EUR'})),conflict)
+  assert.deepEqual(code(await refund(id,-1,4)),[400,'invalid_order','refundedMinor'])
+  assert.deepEqual(await refund(id,10000,4),ok)
+  assert.deepEqual(await current(),[1,0,'100.00'])
+  assert.deepEqual(await refund(id,1000,7),ok)
+  assert.deepEqual(await refund(id,1000,7),ok)
+  for (const args of [[1000],[5000],[5000,6],[1000,6],[5000,7]])
+    assert.deepEqual(code(await refund(id,...args)),conflict)
+  assert.deepEqual(await current(),[1,1,'10.00'])
+  const race = await Promise.all([refund(id,2000,8),refund(id,3000,9),refund(id,5000)])
+  assert.ok([200,409].includes(race[0][0]))
+  assert.deepEqual(race[1],ok)
+  assert.deepEqual(code(race[2]),conflict)
+  assert.deepEqual(await current(),[1,1,'30.00'])
+  const tie = await Promise.all([refund(id,4000,10),refund(id,2000,10)])
+  assert.deepEqual(tie.map(([status])=>status).sort(),[200,409])
+  await restart()
+  assert.deepEqual(await current(),[1,1,tie[0][0]===200?'40.00':'20.00'])
+  assert.equal((await call('decisions:read','results.read',april)).code,'insufficient_scope')
+  assert.ok(!JSON.stringify((await (await database()).prepare('SELECT * FROM trivet_orders').all()).results).includes(id))
+})
+
+// Set TRIVET_PARENT_42 to the original built dist/server to exercise both binaries.
+test('migration and rollback preserve revised orders while other orders still accept legacy totals',async t=>{
+  const server = process.env.TRIVET_PARENT_42
+  const at = spec.migrations.findIndex(m=>m.name==='0038_refund_revision.sql')
+  assert.ok(at>0)
+  const {restart,database,pay,refund,ok,read,code} = await shop(t,server && {server,migrations:spec.migrations.slice(0,at)})
+  assert.deepEqual(await pay('A'),ok)
+  assert.deepEqual(await refund('A',4000),ok)
+  if (server) {
+    const db = await database()
+    for (const {sql} of spec.migrations.slice(at)) await db.batch(splitSqlStatements(sql).map(s=>db.prepare(s)))
+    await restart()
+  }
+  assert.deepEqual(await refund('A',1000),ok)
+  assert.equal((await read())[0].money[0].refunded,'40.00')
+  assert.deepEqual(await refund('A',1000,1),ok)
+  await restart(server)
+  if (server) assert.deepEqual(code(await refund('A',2000,2)),[400,'invalid_order','refundRevision'])
+  assert.deepEqual(code(await refund('A',5000)),[409,'order_conflict'])
+  assert.equal((await read())[0].money[0].refunded,'10.00')
+  assert.deepEqual(await pay('B'),ok)
+  assert.deepEqual(await refund('B',1000),ok)
+  await restart()
+  assert.deepEqual(code(await refund('A',4000,1)),[409,'order_conflict'])
+  assert.equal((await read())[0].money[0].refunded,'20.00')
+  assert.deepEqual(await refund('A',2000,2),ok)
+  assert.equal((await read())[0].money[0].refunded,'30.00')
 })

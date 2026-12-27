@@ -41,7 +41,7 @@ test('a month that 0.1.40 saved with "none" is brought up to date, and one witho
 test('0.1.40 goes on with what this version saved, and this version with what 0.1.40 saved',async t => {
   const server = process.env.TRIVET_PARENT_40
   assert.ok(server,'Set TRIVET_PARENT_40 to the built dist/server of 0.1.40')
-  assert.deepEqual([migrations.at(-1).name,added.map(m => m.name)],['0036_staged_comparisons.sql',['0037_erased_events.sql']])
+  assert.deepEqual([migrations.at(-1).name,added.map(m => m.name)],['0036_staged_comparisons.sql',['0037_erased_events.sql','0038_refund_revision.sql']])
   const {worker,write,preview,list,page} = await office(t,{server,migrations})
   const february = async () => (await list('2032-02')).months[0], budgets = async () => (await worker.call('budgets:read','budget.list',{}))
   const named = async rows => (await preview({evidenceCsv:sheet(rows)})).deletedPeople?.rows
