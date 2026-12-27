@@ -126,6 +126,22 @@ Trivet has one job of its own, at minute 23 of every hour. Since 0.1.40 it first
 
 Read the ones after the version you have, up to the one you take. A release that is not listed needs nothing but the steps above.
 
+### Trivet 0.1.47
+
+The guide to [handing over text and page versions](docs/creative.md#hand-over-text-and-page-versions-offline) now keeps a later page check apart from the original capture. The program is that of 0.1.46. No migration, setting, binding or scope, and rer stays at 0.2.282. From 0.1.46 follow [Update](#update). From earlier versions read the entries you crossed and apply every missing migration through `0038_refund_revision.sql`.
+
+To come back to a handover:
+
+1. In a fresh shell in the checkout root set `desk` to the original folder, in quotes. A folder from 0.1.45 or 0.1.46 works unchanged.
+2. For the original seven rows of the exercise, run `unset visit` and then **Reopen the file**.
+3. For a later check, save a new visit file with the third block and keep `pairs.json` as it is. Set `visit` to that file, not to the folder, and run **Reopen the file** again.
+4. Read `page` and `note` as the original capture, and `checkedPage` and `checkedNote` as the read at `checkpoint`. Compare the words, both addresses, the revision, the reference and the time of each. `current: []` does not compare the words.
+5. Leave a null note, a null page and `destination_unobserved` as unknown. Do not copy words from another row.
+
+A visit file holds one read for each pair. Save another file for another capture. Each run reads `pairs.json` and one visit file. It does not compare one visit with another, so keep every file and compare their times and notes yourself. Trivet stores none of these files.
+
+**Undo.** Follow [Go back](#go-back) to signed 0.1.46 on the same database. Hosted, `pnpm exec rer deploy --put-back VERSION_ID` can serve it, because both versions have the same migrations. Keep migration 0038, its column and trigger. Records, comparisons and checks stay as they are, and only this guide is lost. Keep `pairs.json` and every visit file, each as its own file. The 0.1.46 guide replays `pairs.json` and does not read visit files, so there compare the later evidence with the original by hand.
+
 ### Trivet 0.1.46
 
 The guide to [handing over text and page versions](docs/creative.md#hand-over-text-and-page-versions-offline) now prints the folder that its second command needs. The program is that of 0.1.45. No migration, setting, binding or scope, and rer stays at 0.2.282. From 0.1.45 follow [Update](#update). From earlier versions read the entries you crossed and apply every missing migration through `0038_refund_revision.sql`.

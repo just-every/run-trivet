@@ -1,5 +1,20 @@
 # Changes
 
+## 0.1.47 · 2026-12-27
+
+An editor who comes back to a handover can now see which page note belongs to the first capture and which to a later check. In 0.1.46 the replay showed only the original note, so two later pages with different words printed the same result.
+
+[Hand over text and page versions](docs/creative.md#hand-over-text-and-page-versions-offline) now shows both, side by side, for every pair:
+
+- **Saved and checked stay apart.** `page` and `note` are the original capture. `checkedPage` and `checkedNote` are the read at the named `checkpoint`. Each page keeps its own requested and resolved address, revision, reference and time, even when the words repeat.
+- **Each later visit gets its own file.** `pairs.json` stays as it is. Set `visit` to the new file to read it, or run `unset visit` to replay the original seven rows.
+- **Missing evidence stays unknown.** A capture without its words has a null note. A pair with no later capture says `destination_unobserved`. Nothing is filled in from the original or from a neighbouring pair.
+- **Conflicts stay open.** Captures with the same time that disagree are still both shown, and a person decides.
+
+An empty list of findings does not mean that the words of the page stayed the same. Compare the two notes yourself.
+
+Only the guide changes. The program is the same as 0.1.46, and there is no new migration, setting or scope. Handovers made with 0.1.45 or 0.1.46 open as they are. The commands were replayed with invented records in Bash and Dash, never with a real ad, page or company. [Updating from 0.1.46 and going back](OPERATIONS.md#trivet-0147) has the steps.
+
 ## 0.1.46 · 2026-12-27
 
 The next editor can now open a handover with the path that the guide prints. In 0.1.45 the first command of [Hand over text and page versions](docs/creative.md#hand-over-text-and-page-versions-offline) printed the path of the file `pairs.json`, while the second command needs the folder it is in. Anyone who used the printed path got `ENOTDIR` and saw none of the notes.
