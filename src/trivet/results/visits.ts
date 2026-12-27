@@ -7,8 +7,9 @@ export interface Visits {
   visits: Map<string, number>
   /** Null when no goal is set, or the goal was not counted once in the window, so it may not exist. */
   requests: Map<string, number> | null
-  /** Sources these figures cover. A tag under another source is unknown. */
+  /** Sources where an absent tag means zero visits or zero requests, respectively. */
   covered: Set<string>
+  requestsCovered: Set<string>
   timeZone: string | null
 }
 export const tagKey = (source: string | null, campaign: string | null) => JSON.stringify([source, campaign])
@@ -28,39 +29,63 @@ export async function readVisits(env: Bindings, from: string, last: string, want
   const {url, key, site, goal, missing} = settings(env)
   if (missing.length) return null
   let timeZone: string | null = null
-  async function query(dimension: string | null, filters: unknown[]) {
+  const pageSize = 10_000
+  async function query(dimension: string | null, filters: unknown[], offset = 0) {
     const response = await fetch(new URL('/api/v2/query', url!), {
       method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(20000),
       headers: {authorization: 'Bearer ' + key, 'content-type': 'application/json'},
-      body: JSON.stringify({site_id: site, metrics: ['visits'], date_range: [from, last], ...(dimension ? {dimensions: [dimension]} : {}), filters}),
+      body: JSON.stringify({site_id: site, metrics: ['visits'], date_range: [from, last], filters,
+        ...(dimension ? {dimensions: [dimension], include: {total_rows: true}} : {}),
+        ...(offset ? {pagination: {limit: pageSize, offset}} : {})}),
     })
     if (!response.ok) { await response.body?.cancel(); throw Error('refused') }
-    const answer = await response.json() as {results?: {dimensions?: unknown[]; metrics?: unknown[]}[]; meta?: {time_zone?: unknown}}
+    const answer = await response.json() as {results?: {dimensions?: unknown[]; metrics?: unknown[]}[]; meta?: {time_zone?: unknown; total_rows?: unknown}}
     if (!Array.isArray(answer?.results)) throw Error('malformed')
     if (typeof answer.meta?.time_zone === 'string') timeZone = answer.meta.time_zone
-    return answer.results.map(row => {
+    const rows = answer.results.map(row => {
       const count = row.metrics?.[0]
       if (!Number.isSafeInteger(count) || (count as number) < 0) throw Error('malformed')
       return {value: row.dimensions?.[0], count: count as number}
     })
+    const total = answer.meta?.total_rows
+    // Compatible unpaged answers omit the total. A full default page alone cannot prove absence.
+    return {rows, total, complete: total === undefined ? rows.length < pageSize : rows.length === total}
   }
   const isGoal = ['is', 'event:goal', [goal]]
   try {
     const sources = await query('visit:utm_source', [])
-    if (!sources.some(row => row.count > 0) && !(await query(null, [])).some(row => row.count > 0)) return 'none'
-    const found = sources.flatMap(row => typeof row.value === 'string' && row.value ? [{source: row.value, count: row.count}] : [])
+    if (!sources.rows.some(row => row.count > 0) && !(await query(null, [])).rows.some(row => row.count > 0)) return 'none'
+    const found = sources.rows.flatMap(row => typeof row.value === 'string' && row.value ? [{source: row.value, count: row.count}] : [])
     const others = found.filter(row => !wanted.includes(row.source)).sort((a, b) => b.count - a.count).map(row => row.source)
-    const covered = [...new Set([...wanted, ...others])].slice(0, sourcesRead)
-    const counted = goal !== null && (await query(null, [isGoal])).some(row => row.count > 0)
+    const selected = [...new Set([...wanted, ...others])].slice(0, sourcesRead)
+    // Query a wanted source directly if it could be beyond the first source page.
+    const toRead = selected.filter(source => !sources.complete || found.some(row => row.source === source))
+    const counted = goal !== null && (await query(null, [isGoal])).rows.some(row => row.count > 0)
     const byTag = async (filters: unknown[]) => {
-      const tags = new Map<string, number>()
-      // One source at a time: these reads share the analytics tool's small per-key allowance.
-      for (const source of covered) if (found.some(row => row.source === source)) {
-        for (const {value, count} of await query('visit:utm_campaign', [['is', 'visit:utm_source', [source]], ...filters]))
+      const tags = new Map<string, number>(), covered = new Set(selected)
+      // Reserve one read per source. Use only spare reads for a single follow-up per breakdown.
+      let spare = sourcesRead - toRead.length
+      for (const source of toRead) {
+        const where = [['is', 'visit:utm_source', [source]], ...filters]
+        const first = await query('visit:utm_campaign', where)
+        let {rows, complete} = first
+        if (!complete && rows.length && spare > 0) {
+          spare--
+          const next = await query('visit:utm_campaign', where, rows.length).catch(() => null)
+          if (next) {
+            rows = rows.concat(next.rows)
+            // A provider can ignore the offset and repeat the first page.
+            complete = first.total === next.total && first.total === rows.length
+              && new Set(rows.map(row => row.value)).size === rows.length
+          }
+        }
+        if (!complete) covered.delete(source)
+        for (const {value, count} of rows)
           tags.set(tagKey(source, typeof value === 'string' && value && value !== '(not set)' ? value : null), count)
       }
-      return tags
+      return {tags, covered}
     }
-    return {visits: await byTag([]), requests: counted ? await byTag([isGoal]) : null, covered: new Set(covered), timeZone}
+    const visits = await byTag([]), requests = counted ? await byTag([isGoal]) : null
+    return {visits: visits.tags, requests: requests?.tags ?? null, covered: visits.covered, requestsCovered: requests?.covered ?? new Set(), timeZone}
   } catch { return null }
 }

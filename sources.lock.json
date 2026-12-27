@@ -2913,7 +2913,7 @@
       "executable": false
     },
     "src/trivet/results/line.ts": {
-      "sha256": "1197d868c40c334e41c1e46b757574152776ecb930eeb6cbbff26786bd423afa",
+      "sha256": "6a86107256b3cc0fb0cf46b4b21bffe92e82fae0569a09c79f83cae72f773e40",
       "executable": false
     },
     "src/trivet/results/orders.ts": {
@@ -2929,7 +2929,7 @@
       "executable": false
     },
     "src/trivet/results/visits.ts": {
-      "sha256": "3ccb723a7dd78fdc24fe646a0bf5d4099fb12591e1c9bd0ef8baa2c203ea64b4",
+      "sha256": "819bc6a15397e1d19fecaea390c40fc62dec3cb0f2aec3416b3b3e40f509e961",
       "executable": false
     },
     "src/trivet/revisions.ts": {
@@ -3290,6 +3290,10 @@
     },
     "tests/results-saved.test.mjs": {
       "sha256": "7222e7a238116a9b6859e824bc52bdf3c2136df2321d3e54137300bd2ca3e295",
+      "executable": false
+    },
+    "tests/results-visits.test.mjs": {
+      "sha256": "4c148d0b2c7ede5b6b2f81e83e835ab5ceacf38b3046004866bb12f6a719426b",
       "executable": false
     },
     "tests/revisit.test.mjs": {

@@ -89,9 +89,8 @@ export function resultLines({spend, visits, orders, wholeOrders}: Evidence, {lab
       : bought.length && !partly ? rows.flatMap(row => row.spendMicros === null ? [] : [{currency: row.currency, micros: row.spendMicros}]) : []
     // One currency without a figure leaves the whole line unknown rather than short.
     const spent = costs.length && (kept || costs.length === rows.length) ? costs.map(row => ({currency: row.currency, amount: spentText(row.micros, row.currency)})) : null
-    const covered = visits?.covered.has(source!)
-    const visited = covered ? visits!.visits.get(key) ?? 0 : null
-    const requests = covered && visits!.requests ? visits!.requests.get(key) ?? 0 : null
+    const visited = visits?.visits.get(key) ?? (visits?.covered.has(source!) ? 0 : null)
+    const requests = visits?.requests?.get(key) ?? (visits?.requestsCovered.has(source!) ? 0 : null)
     // Rounded only here, half a smallest unit up.
     const cost = spent?.length === 1 && figures.buyers && wholeOrders
       ? {currency: spent[0].currency, amount: decimal(Math.round(costs[0].micros / 10 ** (6 - currencyDigits(spent[0].currency)) / figures.buyers), spent[0].currency)} : null
