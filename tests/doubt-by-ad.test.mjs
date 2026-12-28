@@ -104,6 +104,138 @@ test('a receipt ID alone leaves the return open on reopen, until that same ID ha
   assert.deepEqual(await saved(),original)
 })
 
+test('a partial receipt keeps its limits but supplies no measured zero, even on a saved April',async t => {
+  const {worker,send,list,page} = await office(t), previous = process.env.TRIVET_PARENT_49
+  const month = '2025-04', date = '2025-04-11', {historyCsv} = report([month])
+  const period = {month,account,currency:'USD',timeZone:'America/Detroit',qualification:'v1',windowDays:90,extracted:'2025-05-02',asOf:'2025-08-01'}
+  const sheet = (day,amount) => sales(paid(month,1,showroom,'P1',amount,{paid:day,booked:'120'}),paid(month,2,tables,'P2',550,{booked:'550'}))
+  const path = id => '/app?id='+id
+  const submit = (id,evidenceCsv) => send(id ? path(id)+'&revise' : '/app',{...period,control:600,
+    historyCsv:new File([historyCsv],'campaigns.csv'),evidenceCsv:new File([evidenceCsv],'sales.csv')})
+  const read = (tool,args) => worker.call('decisions:read',tool,args)
+  const reopen = async id => JSON.parse((await worker.rpc('decisions:read','resources/read',{uri:'trivet://decision/'+id})).contents[0].text).report
+  const saved = async id => (await worker.database()).prepare('SELECT snapshot,sources FROM trivet_decisions WHERE id=?').bind(id).first()
+  const review = {choice0:'Retain',choice1:'Collect better data',reasons:'Check the Showroom receipt.',revisit:'2025-08-15'}
+  let current
+  for (const [day,amount,least,most] of [[date,'',null,null],['',120,0,1.2]]) {
+    if (previous) await worker.restart(previous)
+    const evidenceCsv = sheet(day,amount), first = await submit(current,evidenceCsv)
+    const id = await send(path(first)+'&action=decision',review), original = await saved(id)
+    assert.deepEqual([JSON.parse(original.sources).historyCsv,JSON.parse(original.sources).evidenceCsv],[historyCsv,evidenceCsv])
+    if (previous) assert.deepEqual((await exported(worker,id)).other,['0',''])
+    await worker.restart()
+    const before = await reopen(id), preview = await read('decision.compare',{...period,historyCsv,evidenceCsv,controlMicros:usd(600)})
+    assert.deepEqual(before.campaigns,preview.report.campaigns)
+    assert.deepEqual(before.campaigns.map(c => [c.net,c.returnOnSpend]),[[usd(550),1.1],[null,null]])
+    assert.deepEqual([before.review.reasons,before.revisit,...before.review.calls.map(c => c.choice)],[review.reasons,review.revisit,review.choice0,review.choice1])
+    const csv = await exported(worker,id)
+    assert.deepEqual(csv,{on:['550000000','1.1'],other:['',''],matched:'550000000',coverage:'',withheld:[[showroom,'2',amount ? '120000000' : '']]})
+    const html = await page(path(id))
+    assert.match(html,/Showroom \$100\.00 — 1 \$100\.00 1 \$120\.00 — —/)
+    assert.match(html,/Tables .*\$550\.00 \$550\.00 1\.10×/)
+    assert.match(html,/Check row 2/)
+    assert.match(await page(path(id)+'&step=3&row=2'),/P1 · —/)
+    const {yard,other,on} = named(await list(month))
+    assert.deepEqual(bounds(other),[null,null,null,least,most])
+    assert.deepEqual(bounds(on),[usd(550),1.1,1.1,1.1,1.1])
+    assert.match(yard.says,/do not show which ad paid back most/)
+    if (amount) assert.match(await page('/app?ads'),/0\.00× to 1\.20×/)
+
+    current = await submit(id,sheet(date,120))
+    const pair = await read('decision.list',{cursor:'reviews',decisionId:current})
+    assert.deepEqual([pair.before.id,pair.after.id,...pair.changes.campaigns.map(c => c.matchedNetMicros)],[id,current,0,null])
+    assert.deepEqual(bounds(named(await list(month)).other),[usd(120),1.2,1.2,1.2,1.2])
+    assert.deepEqual((await exported(worker,current)).other,['120000000','1.2'])
+    if (previous) {
+      await worker.restart(previous)
+      assert.deepEqual((await exported(worker,id)).other,['0',''])
+      assert.deepEqual((await exported(worker,current)).other,['120000000','1.2'])
+      await worker.restart()
+    }
+    assert.deepEqual(await reopen(id),before)
+    assert.deepEqual(await exported(worker,id),csv)
+    assert.deepEqual(await saved(id),original)
+  }
+})
+
+test('only counted money can establish zero next to a partial receipt, and only its possible ads share the doubt',async t => {
+  const {worker,write,preview,list,page} = await office(t)
+  const partial = (month,amount,ad = showroom,currency = 'USD') => paid(month,1,ad,'P1',amount,{paid:'',currency})
+  const late = (month,amount,day = '') => [paid(month,1,showroom,'P1',amount,{wrote:month+'-11',paid:day}),paid(month,2,'','P2',10)]
+  const rows = {
+    '2030-08':[paid('2030-08',1,showroom,'','',{paid:''})],
+    '2030-09':[partial('2030-09',120,'777')],
+    '2030-10':[paid('2030-10',1,showroom,'P2',0)],
+    '2030-11':late('2030-11',''),
+    '2030-12':late('2030-12',120),
+    '2031-01':[partial('2031-01',120),paid('2031-01',2,showroom,'','',{paid:''})],
+    '2031-02':[partial('2031-02',120),paid('2031-02',2,showroom,'P2',0)],
+    '2031-03':[partial('2031-03',120),paid('2031-03',2,showroom,'P2',20),paid('2031-03',2,showroom,'R2',-20)],
+    '2031-04':[partial('2031-04',-40),paid('2031-04',1,showroom,'P2',120)],
+    '2031-05':[partial('2031-05',-40,''),paid('2031-05',2,showroom,'P2',120)],
+    '2031-06':[partial('2031-06',-40,'none'),paid('2031-06',2,showroom,'P2',120)],
+    '2031-07':[partial('2031-07',120,showroom,'CAD')],
+    '2031-08':[paid('2031-08',1,showroom,'P1',''),partial('2031-08',120),partial('2031-08',120)],
+    '2031-09':[paid('2031-09',1,showroom,'P1',''),paid('2031-09',2,tables,'P2','',{paid:''})],
+    '2031-10':[paid('2031-10',1,showroom,'P1','',{paid:'2031-10-32'})],
+    '2031-11':[partial('2031-11',120,showroom,'')],
+    '2031-12':[partial('2031-12',120),partial('2031-12',130)],
+    '2032-01':[partial('2032-01',120).with(5,''),paid('2032-01',2,showroom,'','',{paid:''}),paid('2032-01',3,tables,'P3',550)],
+    '2032-02':[partial('2032-02',120),paid('2032-02',2,showroom,'P2',10)],
+    '2032-03':[partial('2032-03',-120)],
+  }
+  const input = {...files,...report(Object.keys(rows)),evidenceCsv:sales(...Object.values(rows).flat())}
+  if (process.env.TRIVET_PARENT_49) await worker.restart(process.env.TRIVET_PARENT_49)
+  const saved = await write('history.import',input)
+  assert.equal(saved.saved,Object.keys(rows).length)
+  await worker.restart()
+  const id = month => saved.months.find(row => row.month === month).id
+  const at = async month => named(await list(month)), csv = month => exported(worker,id(month))
+  const again = await preview(input)
+  assert.ok(again.months.every(row => row.status === 'already_saved'))
+  const received = month => again.months.find(row => row.month === month).received[0].micros
+  assert.deepEqual(['2031-01','2031-02','2031-03'].map(received),[null,0,0])
+  // No spend row names 777. Until it is identified, August's unpaid order cannot supply a measured zero.
+  for (const [from,to,net] of [['2030-08','2030-09',null],['2030-09','2030-10',0]]) {
+    const {other} = named(await list(from,to))
+    assert.deepEqual([other.receivedMicros,other.returnOnSpend,other.returnAtLeast,other.returnAtMost],[net,net,0,0.6])
+  }
+  assert.deepEqual((await csv('2031-01')).other,['',''])
+  for (const month of ['2031-02','2031-03']) {
+    assert.deepEqual(bounds((await at(month)).other),[0,0,null,0,1.2])
+    assert.deepEqual((await csv(month)).other,['0',''])
+    assert.match(await page('/app?ads&from='+month+'&to='+month),/\$0\.00 counted so far/)
+  }
+  assert.deepEqual(bounds((await at('2031-04')).other),[usd(120),null,null,0.8,1.2])
+  const shared = await at('2031-05')
+  assert.deepEqual([shared.on.returnAtLeast,shared.other.returnAtLeast],[-0.08,0.8])
+  assert.deepEqual((await csv('2031-05')).other,['120000000',''])
+  assert.deepEqual((await csv('2031-06')).other,['120000000','1.2'])
+  assert.deepEqual(bounds((await at('2031-07')).other),[null,null,null,0,null])
+  assert.deepEqual((await csv('2031-08')).other,['120000000','1.2'])
+  assert.deepEqual((await csv('2031-09')).withheld,[[showroom,'2',''],[tables,'3','']])
+  for (const month of ['2031-10','2031-11']) assert.deepEqual(bounds((await at(month)).other),[null,null,null,null,null])
+  assert.deepEqual(bounds((await at('2031-12')).other),[null,null,null,0,1.3])
+  // An unconfirmed account takes precedence in the findings. Its receipt still lacks a date.
+  const unconfirmed = await csv('2032-01')
+  assert.deepEqual([unconfirmed.other,unconfirmed.on],[['',''],['550000000','']])
+  assert.deepEqual(bounds((await at('2032-02')).other),[usd(10),0.1,null,0.1,1.3])
+  assert.deepEqual(bounds((await at('2032-03')).other),[null,null,null,-1.2,0])
+
+  // Cash in CAD, or from an inquiry after the sale, stays uncredited. Neither had a baseline for the correction.
+  const fixes = {...files,...report(['2030-11','2030-12','2031-07']),update:true,evidenceCsv:sales(
+    ...late('2030-11',120,'2030-11-20'),...late('2030-12',120,'2030-12-20'),paid('2031-07',1,showroom,'P1',120,{currency:'CAD'}))}
+  const revision = await write('history.import',fixes)
+  assert.equal(revision.updated,3)
+  for (const {month,id:decisionId} of revision.months) {
+    const pair = await worker.call('decisions:read','decision.list',{cursor:'reviews',decisionId,compareTo:id(month)})
+    const cad = month === '2031-07'
+    const net = row => row.unresolved.find(item => item.currency === (cad ? 'CAD' : 'USD')).netMicros
+    assert.deepEqual([pair.before,pair.after,pair.changes].map(net),cad ? [null,usd(120),null] : [usd(10),usd(130),null])
+  }
+  assert.equal((await write('history.import',fixes)).updated,0)
+})
+
 test('pending receipts keep signed cash visible, follow their ad across months and never turn a recorded zero into a gap',async t => {
   const {write,list,page,worker,preview} = await office(t,parent)
   const gap = (month,campaign) => paid(month,1,campaign,'P1','',{paid:''})

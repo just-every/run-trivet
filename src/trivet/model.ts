@@ -88,7 +88,7 @@ export interface ValueException {
   rows: number[]
   reason: string
   amounts: { currency: string | null; micros: number }[]
-  /** A receipt ID with neither date nor amount. null if its campaign is unknown, "none" for a known referral. */
+  /** A receipt missing a valid date or native amount. null if its campaign is unknown, "none" for a known referral. */
   pendingCampaign?: string | null
 }
 

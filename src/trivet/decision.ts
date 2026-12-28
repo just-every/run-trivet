@@ -6,7 +6,7 @@ import { named } from './decision/review.ts'
 import { measured, readSnapshot } from './evidence/source.ts'
 import { recoverReceipts } from './evidence/reconcile.ts'
 
-const pendingAdvice = 'Add no spend. Check the missing receipt dates and amounts before comparing returns.'
+const pendingAdvice = 'Add no spend. Check incomplete receipts before comparing returns.'
 
 /** Correct earlier cash comparisons without changing credits, recorded choices,
  * revision links or stored files. */
@@ -18,7 +18,7 @@ export function readSaved(snapshot: string, input: () => Submission): Report {
   const data = coverage(period.currency, history, evidence)
   for (const row of campaigns) {
     if (row.net !== null) row.net = data.cash(row.campaign, row.net)
-    if (!data.canCompareCash(row.campaign)) row.returnOnSpend = null
+    row.returnOnSpend = data.returnOnSpend(row, row.net)
   }
   if (!report.review && !history.incompleteSpend && !data.refundRisk) report.recommendation = pendingAdvice
   report.reasons = decisionReasons(period, history, evidence, campaigns, data, cohortDates(period), report.unmatchedSpend)
@@ -38,7 +38,7 @@ export function compare(period: Period, history: History, evidence: Evidence): R
       ...measured(evidence, { qualified, won: outcome?.totals.won ?? 0, booked: native?.booked ?? 0 }),
       net,
       costPerQualified: qualified > 0 && spend.cost !== null && !history.incompleteSpend && !evidence.withheldQualified?.length ? Math.round(spend.cost / qualified) : null,
-      returnOnSpend: !spend.cost || history.incompleteSpend || !data.canCompareCash(spend.campaign) || data.paidOtherwise.has(spend.campaign) || !native || net === null ? null : net / spend.cost,
+      returnOnSpend: data.returnOnSpend(spend, net),
     }
   })
   const unmatchedSpend = data.matchedQualified === null ? null : campaigns.reduce(
