@@ -126,6 +126,18 @@ Trivet has one job of its own, at minute 23 of every hour. Since 0.1.40 it first
 
 Read the ones after the version you have, up to the one you take. A release that is not listed needs nothing but the steps above.
 
+### Trivet 0.1.50
+
+From 0.1.49 follow [Update](#update) on the same database and bindings. No migration, reimport or new permission is needed. From an earlier version read the entries you crossed and apply every missing migration through `0038_refund_revision.sql`.
+
+1. Refresh `tools/list`. Reopen the affected IDs and export fresh comparisons. An earlier CSV can show a false $0 and omit an unrelated ad’s return. Recheck any advice based on those figures with the person who made the decision. Recorded choices and reasons stay as written.
+2. Check **Match sales evidence → Withheld amounts** for the receipt ID and rows. In `trivet.history.preview` look for `pendingReceipts` on the month, `was` and totals. In `trivet.decision.list`, use the month and the affected ads in `byAd`. A blank CSV net or a `null` amount means unknown. Keep a counted zero. Never add a withheld amount to receipts.
+3. Compare each ad’s `returnAtLeast` and `returnAtMost` over the same months and currency. A missing limit is unknown. With $100 spent, an undated $120 leaves 0.00× to 1.20× possible, so a separate 1.10× cannot settle the choice. An undated refund moves the lower limit. Leave foreign amounts in their own currency. If an inquiry came after the sale, check every ad the receipt could belong to.
+4. Confirm the date, signed amount and currency with billing. Keep the receipt ID and [revise the sources](docs/revisions.md#revise-sources). For an untouched imported month, preview the corrected files before importing with `update: true`. Repeating those files leaves the same month in place. For a decision someone made, review the correction with them.
+5. Reopen both IDs. Use `trivet.decision.list` with `cursor: "reviews"`, the revised `decisionId` and the original `compareTo`. Report a higher matched return only when its lower limit exceeds the other upper limit. A `null` change in `matchedNetMicros` means no gain can be inferred from the earlier figure.
+
+**Undo.** Follow [Go back](#go-back) to signed 0.1.49. Keep the same store, migration 0038, its `refund_revision` column and its `trivet_preserve_refund` trigger. Earlier and corrected versions still open. Avoid decisions on incomplete receipts there. Old saves can again show $0 received, and 0.1.49 can give an unrelated ad the wrong limits. Return to 0.1.50, reopen the same IDs, check the choices and export fresh copies.
+
 ### Trivet 0.1.49
 
 A receipt ID with neither a payment date nor an amount now leaves the return of its ad unknown instead of 0. No migration, setting, binding or scope, and rer stays at 0.2.282. From 0.1.48 follow [Update](#update). From earlier versions read the entries you crossed and apply every missing migration through `0038_refund_revision.sql`.

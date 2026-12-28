@@ -22,7 +22,7 @@ To bring back earlier figures on purpose, open that version and choose **More â†
 
 No migration is needed. If an old save already put the wrong figures back, check the original receipt and restore the corrected comparison, then review the decision again. An older Worker such as v0.1.43 can read the same records but still accepts stale edits. If rolling back, drain writes, keep the same store and use it only for reading comparisons. After returning to the updated Worker, reopen the current ID and check the refund before resuming edits.
 
-For an incomplete receipt, reopen the original ID and any correction on the same store. No migration or reimport is needed. If you return to 0.1.48, its page, campaign CSV and **All months by ad** can show a false zero or a false limit on earlier saves. Avoid using those returns for decisions. Once back on the corrected reader, reopen both IDs and export fresh copies. Report the amount now on record. The earlier missing amount cannot establish a gain.
+For an incomplete receipt, reopen the original ID and any correction on the same store. No migration or reimport is needed. On 0.1.49 an earlier receipt with only a date or only an amount can show a false zero and hide another campaignâ€™s return. On 0.1.48 even the limits for a receipt ID alone can be wrong. Avoid using those returns for decisions. Once back on the corrected reader, reopen both IDs and export fresh copies. Check the saved choices and reasons. Report the amount now on record. The earlier incomplete receipt cannot establish a gain.
 
 ## Export comparison
 

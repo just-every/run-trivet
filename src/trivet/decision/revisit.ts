@@ -111,7 +111,7 @@ function changes(earlier:Snapshot,later:Snapshot) {
   // A billing file can establish a change in cash even when neither file counted leads.
   const leads = mature && !before.withheldQualified && !after.withheldQualified &&
     [before,after].every(s=>[...s.campaigns,...s.unresolved,...s.cameWithoutAd].some(row=>row.qualified!==null))
-  const cash = (campaign:string|null)=>mature && earlier.canCompareCash(campaign) && later.canCompareCash(campaign) &&
+  const cash = (campaign:string|null,currency?:string)=>mature && earlier.canCompareCash(campaign,currency) && later.canCompareCash(campaign,currency) &&
     [before,after].every(s=>s.unresolved.length || s.cameWithoutAd.length || s.campaigns.some(c=>c.matchedNetMicros!==null))
   const previous = new Map(before.campaigns.map(c=>[c.campaign,c]))
   const current = new Map(after.campaigns.map(c=>[c.campaign,c]))
@@ -131,7 +131,7 @@ function changes(earlier:Snapshot,later:Snapshot) {
     const a = before.unresolved.find(u=>u.currency===currency)
     const b = after.unresolved.find(u=>u.currency===currency)
     return {currency,qualified:leads ? difference(b ? b.qualified : 0,a ? a.qualified : 0) : null,
-      netMicros:cash(null) ? difference(b ? b.netMicros : 0,a ? a.netMicros : 0) : null}
+      netMicros:cash(null,currency) ? difference(b ? b.netMicros : 0,a ? a.netMicros : 0) : null}
   })
   return {incompatible,campaigns,unresolved,
     withheldQualified:after.withheldQualified-before.withheldQualified,

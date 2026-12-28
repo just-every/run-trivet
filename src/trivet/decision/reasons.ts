@@ -54,7 +54,7 @@ export function decisionReasons(
   if (evidence.withheldQualified?.length)
     reasons.push(`${evidence.withheldQualified.length} qualified contacts have competing attribution. Cost per qualified lead is unavailable until resolved.`)
   if (history.incompleteSpend) reasons.push('Some campaign costs are unavailable. Spend totals include the amounts that could be read.')
-  if (data.pending.size) reasons.unshift('A receipt ID has neither a payment date nor an amount. The missing figure could be a payment or a refund.')
+  if (data.pending.size) reasons.unshift('An incomplete receipt is excluded from net. Check its payment date, signed amount and currency.')
   if (evidence.exceptions?.length) reasons.push('Resolve withheld amounts before relying on coverage or return.')
   reasons.push(dates.immature
     ? `Immature cohort until ${dates.completeOn}. Later qualifications, receipts or refunds may change the comparison.`

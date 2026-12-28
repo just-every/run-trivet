@@ -43,7 +43,7 @@ export function comparison({report,id}:Decision) {
   const data = coverage(p.currency,history,evidence)
   const money = amount(p.currency)
   const {immature,completeOn} = cohortDates(p), {owed,uncertain} = balances(report), label = campaignLabel(campaigns)
-  const receipt = evidence.exceptions?.find(item=>item.pendingCampaign!==undefined)?.rows[0]
+  const receipt = evidence.exceptions?.find(item=>item.pendingCampaign!==undefined)
   const unitCost = new Intl.NumberFormat('en-US',{style:'currency',currency:p.currency})
   const labels = ['Spend','Reported conversions','Qualified','Cost per lead','Won','Booked','Net','Return']
   return `<h3>Campaign comparison</h3><p>This is one month. <a href="/app?ads">See all months by ad</a></p>${immature?`<p><strong>Not finished.</strong> People who first wrote in ${monthLabel(p.month)} can still become qualified leads until ${escape(completeOn)}, and their orders and payments count after that too. A campaign that shows none today can still get some.</p>`:''}<div class="scroll" tabindex="0"><table><thead><tr><th>Campaign</th>
@@ -62,7 +62,7 @@ export function comparison({report,id}:Decision) {
         `<td data-label="${labels[n]}">${v}</td>`).join('')}</tr>`
     }).join('')}</tbody></table></div>
     ${tieOut(report)}
-    <p class="note">Return divides matched net by campaign spend, so it counts only what was paid. “Still owed” is booked and not paid yet. A dash means unavailable. Missing evidence can hide sales.${receipt?` A receipt ID has no payment date or amount. It could be a payment or a refund. <a href="/app?id=${id}&amp;step=3&amp;row=${receipt}#source">Check row ${receipt}</a>.`:''}${uncertain.size?' The balances shown leave out orders with uncertain payments or refunds. Check them before asking for payment.':''}${campaigns.some(c=>c.conversions)?' '+credited:''}</p>`
+    <p class="note">Return divides matched net by campaign spend, so it counts only what was paid. “Still owed” is booked and not paid yet. A dash means unavailable. Missing evidence can hide sales.${receipt?` ${escape(receipt.reason)}. <a href="/app?id=${id}&amp;step=3&amp;row=${receipt.rows[0]}#source">Check row ${receipt.rows[0]}</a>.`:''}${uncertain.size?' The balances shown leave out orders with uncertain payments or refunds. Check them before asking for payment.':''}${campaigns.some(c=>c.conversions)?' '+credited:''}</p>`
 }
 
 export function findings({campaigns,history,evidence}:Report) {
@@ -107,7 +107,7 @@ export function matchSales({id,report:r}:Decision,row:number,current=true) {
     <div class="grid"><div><h3>Source rows</h3>${trace(e.matches,id,pending,focus[0]?.row,e.stages?.qualified)}</div>
     ${focus.length ? `<section class="source" id="source" tabindex="-1">${focus.map(m=>`<h3>Row ${m.row} · ${escape(m.receipt||m.deal||m.contact)} · ${net(m)}</h3>
       <p>${escape(m.reason || (m.campaign?'Campaign '+m.campaign:'No credit on this row.'))}</p>
-      ${pending.has(m.row)?'<p>This receipt ID has no payment date or amount.</p>':''}`).join('')}
+      ${pending.has(m.row)?'<p>Check the payment date, signed amount and currency for this receipt ID before counting it.</p>':''}`).join('')}
       ${focus.some(m=>m.campaign===null && m.reason && !nothingOpen(m.reason))?'<p>If somebody finds out which ad it was, correct the sales file. Until then the row stays open. A matching UTM label alone is not enough.</p>':''}
       ${current?`<a href="/app?id=${id}&amp;revise#evidenceCsv">Edit sales evidence</a>`:''}</section>`:''}</div>
     ${fold('Unmatched source rows',open.map(m=>`Row ${m.row} · ${m.receipt||m.deal||m.contact} · ${net(m)} · ${m.reason||'Campaign absent from spend'}`))}

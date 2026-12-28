@@ -39,6 +39,8 @@ export async function lookBack(db: D1Database, from: string, to: string, most = 
     // Counted in the month too, and known to belong to no ad, so no ad can still claim it.
     const without = evidence.matches.filter(withoutAd), named = evidence.matches.filter(match => match.names)
     const ran = new Set(campaigns.map(({campaign}) => campaign))
+    // An incomplete receipt can name a campaign that ran in another month, even without a counted sale.
+    const pendingCampaigns = [...data.pending].filter((id): id is string => id !== null && id !== 'none' && !ran.has(id))
     const uncredited = [...data.values.keys()].flatMap(currency => {
       const {unresolved} = data.received(currency)
       // Keep a counted zero distinct from the empty list when a different receipt names no ad.
@@ -54,6 +56,7 @@ export async function lookBack(db: D1Database, from: string, to: string, most = 
       ...(evidence.noPayments ? {noPayments:true} : {}),
       // Counted in the month and credited to no campaign below: nobody knows the ad, it had no spend in this month, or the money is in another currency than the spend.
       uncredited:{qualified:data.unresolvedQualified,won:data.unresolvedWon,...(data.pending.has(null) ? {pendingReceipts:true} : {}),
+        ...(pendingCampaigns.length ? {pendingCampaigns} : {}),
         owedMicros:owed && [...owed].reduce((sum,[campaign,micros]) => campaign === 'none' || ran.has(campaign!) ? sum : sum+micros,0),
         received:uncredited},
       // The part of it whose rows name a campaign all the same.

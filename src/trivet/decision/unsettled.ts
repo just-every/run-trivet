@@ -71,9 +71,13 @@ export function unsettled({ period, history, evidence }: Report, input: () => Su
 
   for (const doubt of doubts) {
     const its = doubt.rows.flatMap(row => numbered.has(row) ? [read(numbered.get(row)!)] : [])
-    // Whose money it is and which month it belongs to are two questions. A day in doubt leaves the first one answered.
-    const basis = attribution(its.map(row => ({ ...row, cohort: 'selected' as const })), account, ran)
-    const campaign = basis.reason === noAdBrought ? 'none' : basis.campaign ?? basis.names ?? null
+    // Keep the receipt's attribution, including an unknown ad when the inquiry came after the sale.
+    let campaign = doubt.kind === 'net' ? doubt.pendingCampaign : undefined
+    if (campaign === undefined) {
+      // For other disputes, a day in doubt can still leave the ad known.
+      const basis = attribution(its.map(row => ({ ...row, cohort: 'selected' as const })), account, ran)
+      campaign = basis.reason === noAdBrought ? 'none' : basis.campaign ?? basis.names ?? null
+    }
     if (doubt.kind !== 'net') { note(campaign, 1, nothing, doubt.kind === 'booked'); continue }
     const range = withheld(doubt, its, period), [receipt] = its.flatMap(row => row.source.receipt || [])
     if (receipt && its.some(row => row.cohort !== 'selected')) {

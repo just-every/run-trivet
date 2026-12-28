@@ -8,9 +8,11 @@ Read **Why this decision** and **Attribution and limits**. If a row is open, fol
 
 Choose **All months by ad** under **Saved comparisons** for the newest 24 months. For older ones set **From** and **To** and choose **Show these months**. Each ad shows how much unassigned money could belong to it. You can [mark a known referral](exports.md#sales-and-payments) so that no ad claims it.
 
-**A receipt ID alone leaves the return unknown.** Trivet checks all rows of that ID in the saved file. If none gives a payment date or amount, the missing entry could be a payment or a refund. The campaign shows a dash for net if there is no other counted cash. If $25 is on record, it shows $25 counted so far. Either way, the return and both limits in **All months by ad** stay unknown. A dated $0 is still a measured zero. An order without a receipt ID is unpaid, and its balance stays under what is owed.
+**An incomplete receipt stays out of net.** Trivet checks all rows of that ID for a payment date, signed amount and currency. The campaign shows a dash for net if it has no other counted cash in the spend currency. A dated $0 or a payment offset by a refund still shows $0 counted so far. An order without a receipt ID or payment details stays unpaid.
 
-Check **Match sales evidence → Withheld amounts** for the source rows. A receipt with a known campaign leaves the other ads’ returns alone. If its ad is unknown, wait to compare any ad it could belong to. Keep the receipt ID and [revise the sources](revisions.md#revise-sources) when billing confirms the date and signed amount.
+On $100 of spend, a receipt ID alone or just a payment date leaves both return limits unknown. With $120 and no date, **All months by ad** shows 0.00× to 1.20×. A second ad at 1.10× falls inside that range, so either ad could lead. Once the $120 is confirmed within the cutoff, the first ad shows 1.20×. The earlier comparison cannot establish a $120 gain.
+
+Check **Match sales evidence → Withheld amounts** for the source rows. A receipt with a confirmed campaign leaves the other ads’ returns alone. If its ad is unknown, check the limits for every ad it could belong to. Keep the receipt ID and [revise the sources](revisions.md#revise-sources) when billing confirms the date, signed amount and currency.
 
 A disputed receipt stays out of the counted total. For example, after a $900 payment on $500 of spend, two rows for the same refund say $800 and $900. **Counted so far** shows $900. The customer paid between $0 and $100 after the refund, so the ad returned between 0.00× and 0.20×. An unreadable amount can leave either end unknown. One ad paid back more only if its lowest possible return is above the other’s highest.
 

@@ -45,37 +45,64 @@ function groups(rows: ScopedRow[], field: 'contact' | 'deal' | 'receipt', ...dat
 }
 
 const paymentDetails = ({ source }: ScopedRow) => source.amount || source.paid
+const missingAmount = 'Missing receipt amount'
 
-/** A link can have its payment on another row. Only a whole receipt without details is in doubt. */
-function pendingReceipt(rows: ScopedRow[], account: string, campaigns: ReadonlySet<string>): ValueException {
-  const { campaign, reason, names } = attribution(rows, account, campaigns)
-  return { kind: 'net', rows: rows.map(row => row.source.row), amounts: [], reason: 'Receipt ID has no payment date or amount',
-    pendingCampaign: reason === noAdBrought ? 'none' : campaign ?? names ?? null }
+function pendingReceipt(rows: ScopedRow[]): ValueException {
+  return { kind: 'net', rows: rows.map(row => row.source.row), amounts: [], reason: 'Receipt ID has no payment date or amount' }
 }
 
-/** Earlier comparisons skipped these IDs. Restore missing receipt information on the in-memory copy only. */
+/** Check the whole receipt, even when an account or month dispute came first.
+ * Its link, payment date and native amount can be on different rows. Keep the
+ * signed candidates for the limits without giving the ad credit for them. */
+function scopePartials(exceptions: ValueException[], scoped: ScopedRow[], account: string, campaigns: ReadonlySet<string>) {
+  let changed = false
+  for (const item of exceptions) {
+    if (item.kind !== 'net' || item.pendingCampaign === null) continue
+    const rows = item.rows.map(n => scoped[n - 2])
+    if (!rows.length || rows.some(row => !row?.source.receipt)) continue
+    const dated = rows.filter(({ source }) => source.paid), amounts = rows.filter(({ source }) => source.amount)
+    if (dated.length && dated.every(({ source }) => Number.isFinite(day(source.paid))) &&
+      amounts.length && amounts.every(({ source }) => micros(source.amount) !== null && currencyCode.test(source.currency))) continue
+    const { campaign, reason, names } = attribution(rows, account, campaigns)
+    // As in credit(), an inquiry after the sale cannot identify the ad that brought it.
+    const pending = rows.some(row => row.notes.has(lateInquiry)) ? null : reason === noAdBrought ? 'none' : campaign ?? names ?? null
+    if (pending === item.pendingCampaign) continue
+    item.pendingCampaign = pending
+    changed = true
+  }
+  return changed
+}
+
+/** Earlier comparisons skipped bare IDs and withheld partial receipts without their campaign.
+ * Recover only that information from this revision's own file, keeping the saved amounts and credits. */
 export function recoverReceipts({ period, history, evidence }: Report, input: () => Submission) {
-  if (evidence.noPayments || evidence.exceptions?.some(item => item.pendingCampaign !== undefined)) return false
+  if (evidence.noPayments) return false
+  const withheld = new Map(evidence.exceptions?.flatMap(item => item.kind === 'net' ? item.rows.map(row => [row, item] as const) : []))
   const counted = new Set(evidence.matches.filter(match => match.net || match.measuredZero).map(match => match.receipt))
-  if (!evidence.matches.some(match => match.receipt && !counted.has(match.receipt))) return false
+  if (!evidence.matches.some(match => match.receipt && !counted.has(match.receipt) &&
+    (withheld.get(match.row)?.pendingCampaign === undefined || match.reason?.includes(lateInquiry)))) return false
   const { rows } = readSource(parseCsv(input().evidenceCsv))
   const account = accountId(period.account)
   const campaigns = new Set(history.campaigns.map(item => item.campaign))
-  const receipts = groups(scope(rows, { ...period, account }), 'receipt').filter(group => group.some(row => row.cohort !== 'outside'))
-  const pending = receipts.filter(group => !group.some(paymentDetails)).map(group => pendingReceipt(group, account, campaigns))
+  const scoped = scope(rows, { ...period, account })
+  const receipts = groups(scoped, 'receipt').filter(group => group.some(row => row.cohort !== 'outside'))
+  const pending: ValueException[] = []
   // A separate dated zero can stand beside a missing receipt, even in a different month.
   // Older matches did not mark it. Use the same owner as the original credit.
-  const withheld = new Set(evidence.exceptions?.flatMap(item => item.kind === 'net' ? item.rows : []))
   const zeros = new Map<number, string>(), cutoff = day(period.asOf)
   for (const group of receipts) {
-    if (counted.has(group[0].source.receipt)) continue
-    if (group.some(({ source }) => withheld.has(source.row)) || !group.some(({ source }) => day(source.paid) <= cutoff)) continue
+    if (counted.has(group[0].source.receipt) || group.some(({ source }) => withheld.has(source.row))) continue
+    if (!group.some(paymentDetails)) pending.push(pendingReceipt(group))
+    else if (!group.some(({ source }) => source.amount || Number.isFinite(day(source.paid)))) withhold(pending, group, 'amount', missingAmount)
+    if (!group.some(({ source }) => day(source.paid) <= cutoff)) continue
     const payment = money(group, 'amount', [])
     if (payment?.amount === 0) zeros.set(payment.row.source.row, payment.currency)
   }
   for (const match of evidence.matches) if (zeros.get(match.row) === match.currency) match.measuredZero = true
-  if (!pending.length) return false
-  evidence.exceptions = [...evidence.exceptions ?? [], ...pending]
+  const exceptions = [...evidence.exceptions ?? [], ...pending]
+  const recovered = scopePartials(exceptions, scoped, account, campaigns)
+  if (!recovered && !pending.length) return false
+  evidence.exceptions = exceptions
   return true
 }
 
@@ -231,7 +258,7 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
   }
   for (const rows of groupsInPeriod('receipt', 'amount', 'paid')) {
     if (!rows.some(paymentDetails)) {
-      if (!result.noPayments) exceptions.push(pendingReceipt(rows, normalized.account, campaigns))
+      if (!result.noPayments) exceptions.push(pendingReceipt(rows))
       continue
     }
     const dated = dates(rows, 'paid', 'payment')
@@ -255,7 +282,7 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
     }
     const cash = money(rows, 'amount', exceptions)
     if (!cash) {
-      if (dated.length && rows.every(row => !row.source.amount)) withhold(exceptions,rows,'amount','Missing receipt amount')
+      if (rows.every(row => !row.source.amount)) withhold(exceptions,rows,'amount',missingAmount)
       continue
     }
     if (!dated.length || rows.some(row => row.source.paid && !Number.isFinite(day(row.source.paid)))) {
@@ -275,6 +302,7 @@ export function reconcileRows(period: Period, history: History, grid: string[][]
     }
     credit(rows, cash.row, 'net', cash.amount, cash.currency)
   }
+  scopePartials(exceptions, scoped, normalized.account, campaigns)
 
   // Campaigns that inquiries name and that got nothing from them. That is a count of zero, if the file says at all who qualified.
   // A row in doubt that names the campaign could still be its first result, so then it stays unknown.

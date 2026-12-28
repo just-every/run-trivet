@@ -1,5 +1,17 @@
 # Changes
 
+## 0.1.50 · 2026-12-28
+
+An ad with an incomplete receipt can now be distinguished from one with a measured zero. On $100 of spend, an undated $120 receipt used to show $0 received. The monthly comparison also hid the return of a second ad with complete receipts.
+
+**Wait to choose between the ads.** If the second ad returned 1.10×, either ad could lead. The first now shows a dash for net and **All months by ad** shows 0.00× to 1.20×. Confirm the $120 payment within the cutoff and the first ad leads on matched return, 1.20× to 1.10×. A correction to an unknown amount establishes no gain. These figures do not measure profit or how many sales an ad caused.
+
+- An undated $120 refund on the same spend gives a range of −1.20× to 0.00×. A missing amount or currency leaves both limits unknown. Counted money stays visible, including a dated zero and a payment offset by a refund.
+- A confirmed campaign keeps the uncertainty with that ad. If the inquiry came after the sale, its ad cannot explain the order. The limits include the possible payment for every eligible ad. A known referral affects none.
+- Existing comparisons use their own saved files. IDs, source files and recorded choices stay in place. Reopen them and export fresh CSVs. Columns keep their positions. The affected campaign’s net is blank when no cash was measured. A withheld amount is a possibility only.
+
+Checked locally with fictional files, including an upgrade from 0.1.49, a return and a second upgrade on the same store. No new migration, setting or permission. [Update and undo](OPERATIONS.md#trivet-0150) explain how to go back to signed 0.1.49 while keeping migration 0038. The earlier reader can show false zeros again.
+
 ## 0.1.49 · 2026-12-28
 
 A receipt that nobody finished no longer looks like an ad that earned nothing. If a sales file gave a receipt an ID but neither a payment date nor an amount, 0.1.48 showed that ad with $0.00 received and a return of 0.00×, and **All months by ad** said that nothing more could come. Now the return is unknown until billing supplies the figure, which could be a payment or a refund.
