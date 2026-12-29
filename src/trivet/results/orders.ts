@@ -127,7 +127,7 @@ export async function ordersDoor(request: Request, env: Bindings): Promise<Respo
   }
 }
 
-export interface OrderSum { source: string | null; campaign: string | null; currency: string; later: number; orders: number; undone: number; paid: number; refunded: number }
+export interface OrderSum { source: string | null; campaign: string | null; currency: string; later: number; inherited: number; orders: number; undone: number; paid: number; refunded: number }
 export interface LooseOrder { reference: string; paidAt: string; currency: string; amount: number; refunded: number; later: number }
 const looseOrders = 50
 
@@ -140,8 +140,9 @@ export async function orderSums(db: D1Database, days: {from: string; to: string}
   const window = [days.from, days.to, instants.from, instants.to]
   const [sums, held, since, loose] = await db.batch([
     db.prepare(`SELECT ${own('source')} AS source,${own('campaign')} AS campaign,o.currency,o.first_order IS NOT NULL AS later,
+        o.source IS NULL AND f.source IS NOT NULL AS inherited,
         count(*) AS orders,sum(o.refunded_minor=o.amount_minor) AS undone,sum(o.amount_minor) AS paid,sum(o.refunded_minor) AS refunded
-      ${inWindow} GROUP BY 1,2,3,4`).bind(...window),
+      ${inWindow} GROUP BY 1,2,3,4,5`).bind(...window),
     db.prepare('SELECT count(*) AS orders FROM trivet_orders WHERE paid_at IS NULL AND refunded_minor>0'),
     db.prepare('SELECT min(received_at) AS received FROM trivet_orders'),
     db.prepare(`SELECT o.id AS reference,o.paid_at AS paidAt,o.currency,o.amount_minor AS amount,o.refunded_minor AS refunded,o.first_order IS NOT NULL AS later

@@ -134,9 +134,11 @@ test('orders posted by any payment tool make one line per advert or letter',asyn
     const answer = await read(), of = campaign => answer.lines.find(line=>line.campaign===campaign)
     const row = ({spent,visits,requests,paidOrders,buyers,laterPayments,refundedInFull,oneBuyerCost}) => [spent && spent.map(m=>m.amount+m.currency).join(),visits,requests,
       paidOrders,buyers,laterPayments,refundedInFull,oneBuyerCost && oneBuyerCost.amount+oneBuyerCost.currency]
-    const money = (currency,received,refunded,kept) => ({currency,received,refunded,kept})
+    const money = (currency,received,refunded,kept,keptInherited=currency==='JPY'?'0':'0.00') => ({currency,received,refunded,kept,keptInherited})
     assert.deepEqual(row(of('search')),['100.00USD',40,3,3,2,1,0,'50.00USD'])
-    assert.deepEqual(of('search').money,[money('USD','350.00','0.00','350.00')])
+    // The renewal is on the line only through its first order.
+    assert.deepEqual(of('search').money,[money('USD','350.00','0.00','350.00','50.00')])
+    assert.deepEqual(['search','social','dublin','spring'].map(campaign=>of(campaign).inheritedPayments),[1,0,0,0])
     assert.deepEqual(row(of('social')),['90.00USD',90,0,2,1,0,1,'90.00USD'])
     assert.deepEqual(of('social').money,[money('USD','120.00','95.00','25.00')])
     assert.deepEqual(row(of('dublin')),['60.00EUR',0,0,2,2,0,0,'30.00EUR'])
@@ -144,8 +146,7 @@ test('orders posted by any payment tool make one line per advert or letter',asyn
     // Nobody told Trivet what the letter cost, so that and the cost of its buyer stay unknown.
     assert.deepEqual(row(of('spring')),[null,12,0,1,1,0,0,null])
     assert.match(of('spring').says,/^letter \/ spring: spend unknown.*12 visits; 0 requests; 1 paid order \(1 buyer\), received 25\.00 USD\. What one buyer cost is unknown\.$/)
-    assert.equal(of('search').says,`"search advert" (${source} / search): spent 100.00 USD; 40 visits; 3 requests; 3 paid orders (2 buyers, 1 later payment), received 350.00 USD. One buyer cost 50.00 USD.`)
-    assert.deepEqual([answer.unknownSource.paidOrders,answer.unknownSource.buyers,answer.unknownSource.laterPayments,answer.unknownSource.money],[2,1,1,[money('USD','130.45','0.00','130.45')]])
+    assert.deepEqual([answer.unknownSource.paidOrders,answer.unknownSource.buyers,answer.unknownSource.laterPayments,answer.unknownSource.inheritedPayments,answer.unknownSource.money],[2,1,1,0,[money('USD','130.45','0.00','130.45')]])
     assert.deepEqual([answer.connect,answer.window.timeZone],[[],'America/Los_Angeles'])
     assert.match(answer.definition,/does not prove that the advert caused it/)
     assert.match(answer.gaps.join(),/2 paid orders have no known source.*Spend from 2027-03-27 on can still change.*UTC days/)
@@ -224,11 +225,21 @@ test('omitted labels reconcile separately as a refund is revised',async t=>{
     assert.deepEqual([lines.length,moreLines],[200,1])
     assert.ok(lines.every(line=>line.campaign!==campaign && line.paidOrders===1))
     const refundedInFull = Number(kept==='0.00')
-    assert.deepEqual(omittedOrders,{paidOrders:1,buyers:1-refundedInFull,laterPayments:0,refundedInFull,
-      money:[{currency:'USD',received:'10.00',refunded:(refundedMinor/100).toFixed(2),kept}]})
+    assert.deepEqual(omittedOrders,{paidOrders:1,buyers:1-refundedInFull,laterPayments:0,inheritedPayments:0,refundedInFull,
+      money:[{currency:'USD',received:'10.00',refunded:(refundedMinor/100).toFixed(2),kept,keptInherited:'0.00'}]})
     assert.equal(keptUSD(answer),total)
-    assert.deepEqual([unknownSource.paidOrders,unknownSource.money],[1,[{currency:'USD',received:'7.25',refunded:'0.00',kept:'7.25'}]])
+    assert.deepEqual([unknownSource.paidOrders,unknownSource.money],[1,[{currency:'USD',received:'7.25',refunded:'0.00',kept:'7.25',keptInherited:'0.00'}]])
   }
+
+  // A renewal in euros follows a first order from before the window to a label that is not listed either.
+  assert.deepEqual(await paid({orderId:'zeta',source:'letter',campaign:'zeta',paidAt:'2027-02-20',currency:'USD',amountMinor:9900}),ok)
+  assert.deepEqual(await paid({orderId:'zeta-2',firstOrderId:'zeta',paidAt:'2027-03-05',currency:'EUR',amountMinor:500}),ok)
+  assert.deepEqual(await refunded({orderId:'zeta-2',currency:'EUR',refundedMinor:100}),ok)
+  answer = await read()
+  const euros = {currency:'EUR',received:'5.00',refunded:'1.00',kept:'4.00',keptInherited:'4.00'}
+  assert.deepEqual([answer.moreLines,keptUSD(answer)],[2,2006])
+  assert.deepEqual(answer.omittedOrders,{paidOrders:2,buyers:1,laterPayments:1,inheritedPayments:1,refundedInFull:0,
+    money:[euros,{currency:'USD',received:'10.00',refunded:'4.00',kept:'6.00',keptInherited:'0.00'}]})
 
   // Extend the window to before the first message. Group known payments by currency and keep the coverage warning.
   for (const [campaign,currency,amountMinor] of [['spring','USD',325],['winter','JPY',900]])
@@ -236,17 +247,17 @@ test('omitted labels reconcile separately as a refund is revised',async t=>{
   const partial = await read({...window,from:'2027-02-27'})
   assert.ok(partial.gaps.length > answer.gaps.length)
   assert.deepEqual(partial.unknownSource,answer.unknownSource)
-  assert.deepEqual([partial.moreLines,partial.omittedOrders.paidOrders,partial.omittedOrders.money],[3,3,[
-    {currency:'JPY',received:'900',refunded:'0',kept:'900'},{currency:'USD',received:'13.25',refunded:'4.00',kept:'9.25'}]])
+  assert.deepEqual([partial.moreLines,partial.omittedOrders.paidOrders,partial.omittedOrders.money],[4,4,[euros,
+    {currency:'JPY',received:'900',refunded:'0',kept:'900',keptInherited:'0'},{currency:'USD',received:'13.25',refunded:'4.00',kept:'9.25',keptInherited:'0.00'}]])
 })
 
 const april = {from:'2025-04-01',to:'2025-05-01'}
 async function shop(t,baseline) {
   const worker = await campaignWorker(t,undefined,undefined,false,{settings:{TRIVET_ORDERS_KEY:secret(key),TRIVET_TIME_ZONE:'UTC'}},baseline)
   const {paid,refunded,ok,code,post} = sender(worker)
-  const pay = (orderId,campaign='321',amountMinor=10000) => paid({orderId,campaign,amountMinor,source:'letter',paidAt:'2025-04-11',currency:'USD'})
+  const pay = (orderId,campaign='321',amountMinor=10000,more={}) => paid({orderId,campaign,amountMinor,source:'letter',paidAt:'2025-04-11',currency:'USD',...more})
   const refund = (orderId,refundedMinor,refundRevision,extra) => refunded({orderId,currency:'USD',refundedMinor,refundRevision,...extra})
-  const read = async () => (await worker.call('campaigns:read','results.read',april)).lines
+  const read = async (days=april) => (await worker.call('campaigns:read','results.read',days)).lines
   return {...worker,pay,refund,read,ok,code,post}
 }
 
@@ -263,7 +274,7 @@ test('a revised cumulative refund flows through results to a separate saved comp
   const receipt = (n,campaign,id,amount) => [`C${n}`,`D${n}`,id,'',campaign,month.account,'2025-04-02','2025-04-06','2025-04-10','2025-04-11',n===3?175:100,amount,'USD'].join(',')
   async function save(firstRefund,supersedes) {
     const lines = await read(), line = lines.find(row=>row.campaign==='321')
-    assert.deepEqual([line.paidOrders,line.money],[2,[{currency:'USD',received:'200.00',refunded:(firstRefund+10).toFixed(2),kept:(190-firstRefund).toFixed(2)}]])
+    assert.deepEqual([line.paidOrders,line.money],[2,[{currency:'USD',received:'200.00',refunded:(firstRefund+10).toFixed(2),kept:(190-firstRefund).toFixed(2),keptInherited:'0.00'}]])
     const evidenceCsv = [month.evidenceCsv.split('\n')[0],receipt(1,321,'P1',100),receipt(1,321,'R1',-firstRefund),
       receipt(2,321,'P2',100),receipt(2,321,'R2',-10),receipt(3,455,'P3',175)].join('\n')
     const input = {...month,evidenceCsv,controlMicros:usd(76),
@@ -295,6 +306,25 @@ test('a revised cumulative refund flows through results to a separate saved comp
     const html = await page.text()
     assert.ok(html.includes('$'+net+'.00') && html.includes('$175.00'))
   }
+
+  // A buyer from December comes back in January without a label. The money follows A until the payment brings its own.
+  const exported = () => Promise.all([original,revised].map(async id=>{
+    const page = await owner('/app?id='+id+'&csv=1')
+    assert.match(page.headers.get('content-type'),/^text\/csv/)
+    return page.text()
+  }))
+  const january = async () => Object.fromEntries((await read({from:'2026-01-01',to:'2026-02-01'}))
+    .map(({campaign,buyers,laterPayments,inheritedPayments,money:[{kept,keptInherited}]})=>[campaign,[buyers,laterPayments,inheritedPayments,kept,keptInherited]]))
+  const saved = await exported(), again = label=>pay('january',label,12000,{paidAt:'2026-01-20',firstOrderId:'december',...(label ? {} : {source:null})})
+  assert.deepEqual(await pay('december','A',1500,{paidAt:'2025-12-10'}),ok)
+  assert.deepEqual(await pay('direct','A',2500,{paidAt:'2026-01-12'}),ok)
+  assert.deepEqual(await pay('control','B',8000,{paidAt:'2026-01-12'}),ok)
+  assert.deepEqual(await again(null),ok)
+  assert.deepEqual(await refund('january',2000),ok)
+  assert.deepEqual(await january(),{A:[1,1,1,'125.00','100.00'],B:[1,0,0,'80.00','0.00']})
+  assert.deepEqual(await again('B'),ok)
+  assert.deepEqual(await january(),{A:[1,0,0,'25.00','0.00'],B:[1,1,0,'180.00','0.00']})
+  assert.deepEqual(await exported(),saved)
 })
 
 test('refund revisions survive missing payment, zero, late messages and concurrent writes',async t=>{

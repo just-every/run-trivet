@@ -121,7 +121,7 @@
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "1ff76a4a9762a50aa15353d309c8be214fc9af9a3e2706354710acf0898b3ac6",
+      "sha256": "2b5a792770a1c56344d30c04bf43b824583e9270fbd443a2cf8593788c685328",
       "executable": false
     },
     "docs/budget.md": {
@@ -213,7 +213,7 @@
       "executable": false
     },
     "docs/results.md": {
-      "sha256": "622d55dc75babac167df2eac6c419ef12e907eae870d2a7fb84861b5d2c5b760",
+      "sha256": "ac2f404214e2919393342db2c85589a3275eb7410496d4d4ce39a3997944a320",
       "executable": false
     },
     "docs/revisions.md": {
@@ -2929,11 +2929,11 @@
       "executable": false
     },
     "src/trivet/results/line.ts": {
-      "sha256": "8a45656a1479ddbd0deeae60cf0edf1bbc89a81271355a86d304852304e74393",
+      "sha256": "bd45dcce0623ebc9e5bf2c068de75850e9ab16e67a71f8d151a7018701db2df0",
       "executable": false
     },
     "src/trivet/results/orders.ts": {
-      "sha256": "5f03b7f16dd47c34832a3230e7151f63ef7da2fad84e960c8b4c66a38161a896",
+      "sha256": "f08a938f3908b59fbda026c1cc4ca2129a14ea291545c2bdbb56c8a0d102cb2d",
       "executable": false
     },
     "src/trivet/results/saved.ts": {
@@ -2941,7 +2941,7 @@
       "executable": false
     },
     "src/trivet/results/tool.ts": {
-      "sha256": "b9fd1255877d10fe694026acb635f3498f82fa32c662f46b168650c4601d3c86",
+      "sha256": "95b5a96de327effec14c056e25aa9a78cb70690032de9984e23ab8c6af23e95f",
       "executable": false
     },
     "src/trivet/results/visits.ts": {
@@ -3305,11 +3305,11 @@
       "executable": false
     },
     "tests/results-line.test.mjs": {
-      "sha256": "1cf6625649487c520fc8e39f88b25ca7b014eb0fcb4769e05dc8abdbe1a60bc8",
+      "sha256": "86562dce091240ea1c0ad175aaeaef125a6dd8a0ff36ba11c7b659e180e1ab53",
       "executable": false
     },
     "tests/results-saved.test.mjs": {
-      "sha256": "7222e7a238116a9b6859e824bc52bdf3c2136df2321d3e54137300bd2ca3e295",
+      "sha256": "46e871e3f4851cdc31cf3098339c1c85c5e7d83917d50a8e3b311c18a4f767a8",
       "executable": false
     },
     "tests/results-visits.test.mjs": {

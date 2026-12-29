@@ -55,7 +55,7 @@ export function resultsTool(env: Bindings, reader: (ctx: ToolContext) => Promise
       + 'You supply no records: spend comes from the ad network, visits and requests from the connected analytics tool, orders from the payment tool. '
       + 'For whole calendar months, with decisions:read, a campaign bought elsewhere takes its spend from the saved months. '
       + 'Read unknownSource and gaps before you compare lines: orders without a label are counted there, with the date and a reference of each. null is unknown, never zero. '
-      + 'An order is on a line because it carries the label. This does not prove that the advert caused it. '
+      + 'A later payment without a label joins the line of its first order. inheritedPayments and keptInherited say how much of a line that is. A label does not prove that the advert caused it. '
       + 'from and to are the company’s own dates, to exclusive. If something is not connected, connect says what the owner sets once (docs/results.md).',
     scope: 'campaigns:read', readOnly: true, classes: ['sensitive'], clauses: ['ADS-EVIDENCE-001', 'ADS-DECISION-001', 'ADS-AGENT-001'],
     inputSchema: {type: 'object', additionalProperties: false, properties: {from: day, to: day}},

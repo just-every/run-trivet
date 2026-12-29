@@ -7,8 +7,9 @@ import type { SavedSpend } from './saved.ts'
 import { tagKey, type Visits } from './visits.ts'
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
 
-const definition = 'One line per advert or letter, by the utm_source and utm_campaign its link carries. An order is on a line because it carries that label. '
-  + 'This does not prove that the advert caused it. Orders count on the company day they were paid, refunds on the order they belong to, whenever the money went back. '
+const definition = 'One line per advert or letter, by the utm_source and utm_campaign its link carries. An order is on a line because it carries that label, or because it is a later payment without one and its buyer’s first order carries it. '
+  + 'inheritedPayments counts those later payments and keptInherited is their part of kept, already included. Take it off kept for the money that came with the label itself. '
+  + 'A label does not prove that the advert caused it. Orders count on the company day they were paid, refunds on the order they belong to, whenever the money went back. '
   + 'buyers are first orders not refunded in full. A later payment by the same buyer is money on the line, never another buyer. oneBuyerCost is spent divided by buyers. '
   + 'requests are visits in which the request goal was counted on the website, so someone who only wrote by mail is not in it. '
   + 'moreLines counts labels left out of lines. For recorded labelled receipts, add omittedOrders.money to the displayed amounts once per currency. Keep unknownSource separate and check gaps for missing orders. '
@@ -21,19 +22,23 @@ function decimal(minor: number, currency: string) {
   return (minor < 0 ? '-' : '') + (digits ? plain.slice(0, -digits) + '.' + plain.slice(-digits) : plain)
 }
 
+/** `keptInherited` is the part of `kept` from later payments that have no label of their own and took their first order's. */
 function moneyOf(sums: OrderSum[]) {
   return [...new Set(sums.map(row => row.currency))].sort().map(currency => {
-    const of = (field: 'paid' | 'refunded') => sums.reduce((sum, row) => row.currency === currency ? sum + row[field] : sum, 0)
-    const paid = of('paid'), refunded = of('refunded')
-    return {currency, received: decimal(paid, currency), refunded: decimal(refunded, currency), kept: decimal(paid - refunded, currency)}
+    const rows = sums.filter(row => row.currency === currency)
+    const of = (field: 'paid' | 'refunded', from = rows) => from.reduce((sum, row) => sum + row[field], 0)
+    const paid = of('paid'), refunded = of('refunded'), inherited = rows.filter(row => row.inherited)
+    return {currency, received: decimal(paid, currency), refunded: decimal(refunded, currency), kept: decimal(paid - refunded, currency),
+      keptInherited: decimal(of('paid', inherited) - of('refunded', inherited), currency)}
   })
 }
 function orderFigures(sums: OrderSum[]) {
   const count = (later: number, field: 'orders' | 'undone') => sums.reduce((sum, row) => row.later === later ? sum + row[field] : sum, 0)
   return {paidOrders: count(0, 'orders') + count(1, 'orders'), buyers: count(0, 'orders') - count(0, 'undone'),
-    laterPayments: count(1, 'orders'), refundedInFull: count(0, 'undone') + count(1, 'undone'), money: moneyOf(sums)}
+    laterPayments: count(1, 'orders'), inheritedPayments: sums.reduce((sum, row) => row.inherited ? sum + row.orders : sum, 0),
+    refundedInFull: count(0, 'undone') + count(1, 'undone'), money: moneyOf(sums)}
 }
-const noOrders = {paidOrders: null, buyers: null, laterPayments: null, refundedInFull: null, money: null}
+const noOrders = {paidOrders: null, buyers: null, laterPayments: null, inheritedPayments: null, refundedInFull: null, money: null}
 
 const many = (n: number, one: string, more = one + 's') => `${n} ${n === 1 ? one : more}`
 const listed = (rows: {currency: string}[], amount: (row: never) => string) => rows.map(row => `${amount(row as never)} ${row.currency}`).join(' and ')
@@ -45,6 +50,11 @@ function orderWords(figures: ReturnType<typeof orderFigures>) {
     ...(refundedInFull ? [`${refundedInFull} refunded in full`] : [])].join(', ')}), received ${listed(money, (row: Money) => row.received)}${
     money.some(row => Number(row.refunded)) ? `, gave back ${listed(money.filter(row => Number(row.refunded)), (row: Money) => row.refunded)}` : ''}` : ''}`
 }
+
+/** Names the part of a line that came without its label, so that it is not read as money the label brought in. */
+const inheritedWords = ({inheritedPayments, money}: ReturnType<typeof orderFigures>) => !inheritedPayments ? ''
+  : `. ${many(inheritedPayments, 'later payment')} came without a label and ${inheritedPayments === 1 ? 'is' : 'are'} here through the first order, ${
+    listed(money.filter(row => Number(row.keptInherited)), (row: Money) => row.keptInherited) || 'nothing'} of the money kept`
 
 export interface Evidence {
   campaigns: Campaign[]; from: string
@@ -109,7 +119,7 @@ export function resultLines({spend, visits, orders, wholeOrders}: Evidence, {lab
       + [spent ? `spent ${listed(spent, (row: {amount: string}) => row.amount)}${kept ? ` by the saved months of ad account ${word(kept.account)}` : ''}` : `spend unknown, because ${why}`,
         visited === null ? 'visits unknown' : many(visited, 'visit'), requests === null ? 'requests unknown' : many(requests, 'request'),
         figures.paidOrders === null ? 'paid orders unknown' : orderWords(figures as ReturnType<typeof orderFigures>)].join('; ')
-      + '. ' + (cost ? `One buyer cost ${cost.amount} ${cost.currency}.` : figures.buyers === 0 && spent && wholeOrders ? 'No buyer yet, so no cost for one.'
+      + (figures.paidOrders === null ? '' : inheritedWords(figures as ReturnType<typeof orderFigures>)) + '. ' + (cost ? `One buyer cost ${cost.amount} ${cost.currency}.` : figures.buyers === 0 && spent && wholeOrders ? 'No buyer yet, so no cost for one.'
         : figures.buyers !== null && !wholeOrders ? 'Earlier orders can be missing, so what one buyer cost is unknown.' : 'What one buyer cost is unknown.')
     return {source, campaign, name, boughtHere: bought.length > 0, spent, spentFrom: !spent ? null : kept ? 'saved_months' as const : 'ad_network' as const,
       visits: visited, requests, ...figures, oneBuyerCost: cost, says}
@@ -118,7 +128,7 @@ export function resultLines({spend, visits, orders, wholeOrders}: Evidence, {lab
   return {
     definition, lines, moreLines: more, omittedOrders: knownOrders(omittedSums),
     unknownSource: loose && {...loose, says: loose.paidOrders
-      ? `${orderWords(loose)} came without a label. They belong to no line and are not shared out, so any line can be short by some of them.` : 'Every order carried a label.',
+      ? `${orderWords(loose)} came without a label. They belong to no line and are not shared out, so any line can be short by some of them.` : 'Every order has a label, its own or that of its first order.',
       orders: orders.loose.map(({reference, paidAt, currency, amount, refunded, later}) =>
         ({paidAt, currency, amount: decimal(amount, currency), refunded: decimal(refunded, currency), laterPayment: Boolean(later), reference})),
       moreOrders: loose.paidOrders - orders.loose.length},

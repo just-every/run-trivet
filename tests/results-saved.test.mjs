@@ -231,6 +231,7 @@ test('a month brought in counts once on its line and leaves when it is taken out
     const first = await collect(pending.requestState), {lines} = first.structuredContent
     assert.ok(lines.length > 5,JSON.stringify(first))
     assert.equal(await paid('h-2',{source:here.source,campaign:'here'}),200)
+    assert.equal(await paid('h-3',{firstOrderId:'h-1',amountMinor:1200}),200)
     // More visits move a line up the list. It is still the same line.
     visits[JSON.stringify(['ig','Twice'])] = 50
     const second = await collect(pending.requestState), places = answer => answer.structuredContent.lines.map(row => row.source+'/'+row.campaign)
@@ -238,6 +239,7 @@ test('a month brought in counts once on its line and leaves when it is taken out
     assert.deepEqual(places(second).sort(),places(first).sort())
     assert.equal(second.structuredContent?.lines.length,lines.length,JSON.stringify(second))
     assert.equal(line(second).buyers,line(first).buyers+1)
+    assert.deepEqual([first,second].map(answer => [line(answer).inheritedPayments,line(answer).money[0].keptInherited]),[[0,'0.00'],[1,'12.00']])
     assert.ok(line(second).says.includes(line(second).oneBuyerCost.amount))
     assert.equal(await paid('n-1',{source:'letter',campaign:'autumn'}),200)
     const third = await collect(pending.requestState)
