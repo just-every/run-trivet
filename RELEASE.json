@@ -1,7 +1,7 @@
 {
-  "version": "0.1.50",
-  "previousVersion": "0.1.49",
-  "publicReleaseNotes": "An undated receipt no longer looks like a measured zero. On $100 spend, an undated $120 payment leaves net unknown and gives a range of 0.00× to 1.20×. A second ad at 1.10× could still finish on either side. Confirm the payment date within the cutoff and the first ad shows 1.20×. The correction establishes no gain from the earlier unknown amount. Missing amounts leave both limits unknown. Counted payments, refunds and genuine zeros stay visible. The reader uses each saved comparison’s own files. IDs and recorded choices stay in place. No migration or new permission. See OPERATIONS.md for the update and return to 0.1.49.",
+  "version": "0.1.51",
+  "previousVersion": "0.1.50",
+  "publicReleaseNotes": "The results report now includes receipts beyond the first 200 labels. With $2,000 visible, a $10 payment followed by a full refund and a correction to $4 gives labelled totals of $2,010, $2,000 and $2,006. Keep unlabelled receipts separate. Match sales evidence points a repeated refund back to the counted row. A distinct refund still counts. Check conflicting copies with billing. No migration or reimport from 0.1.50.",
   "migrations": [
     "0001_owner.sql",
     "0002_outbox.sql",
@@ -43,5 +43,5 @@
     "0038_refund_revision.sql"
   ],
   "breaking": false,
-  "agentUpdateInstructions": "From 0.1.49 use Update in OPERATIONS.md on the same database and bindings. Keep migration 0038. Refresh tools/list, reopen saved IDs and export fresh CSVs. Check pendingReceipts, withheld rows and each ad’s returnAtLeast and returnAtMost. A null limit is unknown. Compare only when one lower limit exceeds the other upper limit. Ask billing for the date, signed amount and currency. Keep the receipt ID when revising. Use decision.list with the original and revised IDs. A null matchedNetMicros change provides no evidence of a gain. Check existing advice and recorded choices with the decision maker. To undo, use Go back in OPERATIONS.md with signed 0.1.49. Retain the store, column and trigger from 0038. Avoid decisions on partial receipts there because the earlier reader can show false zeros. Return to 0.1.50 and reopen the same IDs."
+  "agentUpdateInstructions": "Follow Update in OPERATIONS.md. Reread the same company days with trivet.results.read. Add omittedOrders.money once per currency to displayed labelled receipts. Keep unknownSource separate. Its examples are already included. Check gaps and leave missing evidence unknown. Reopen saved IDs and check repeated rows with billing. Missing identities can leave a copy open. A changed inquiry day can go unnoticed. Check cumulative revisions against individual receipts without replay. To undo, follow Go back with signed 0.1.50 on the latest store. Keep migration 0038 and all later work. The subtotal disappears and the duplicate warning can return."
 }

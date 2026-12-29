@@ -71,22 +71,40 @@ export function findings({campaigns,history,evidence}:Report) {
   return fold('Source findings',[...history.findings.map(line=>compact.get(line)??line),...evidence.findings])
 }
 
-export function openRows(report:Report) {
+/** Only a repeat of the same association can point back to a matched receipt.
+ * A second contact or any other finding still needs review. */
+function countedCopies({evidence}:Report) {
+  const counted = new Map<string,Match>(), copies = new Map<Match,string>()
+  for (const m of evidence.matches) if (m.campaign && m.receipt && (m.net || m.measuredZero)) counted.set(m.receipt,m)
+  for (const m of evidence.matches) {
+    if (m.campaign !== null || m.reason !== 'Repeated amount for the same ID') continue
+    const first = counted.get(m.receipt)
+    if (first && first.contact===m.contact && first.deal===m.deal && first.linkedDeal===m.linkedDeal && first.click===m.click)
+      copies.set(m,'Already counted on row '+first.row)
+  }
+  return copies
+}
+
+export function openRows(report:Report,copies=countedCopies(report)) {
   const ids = new Set(report.campaigns.map(c=>c.campaign))
   // An inquiry with a known campaign that nobody qualified has nothing left to match, and neither has a customer whom no ad brought.
-  return report.evidence.matches.filter(m=>(m.campaign===null && m.reason && !nothingOpen(m.reason)) || (m.campaign!==null && !ids.has(m.campaign)))
+  return report.evidence.matches.filter(m=>(m.campaign===null && m.reason && !copies.has(m) && !nothingOpen(m.reason)) || (m.campaign!==null && !ids.has(m.campaign)))
 }
 
 function pendingRows({evidence}:Report) {
   return new Set(evidence.exceptions?.flatMap(item=>item.pendingCampaign===undefined?[]:item.rows))
 }
 
-function trace(rows:Match[], id:string, pending:Set<number>, selected?:number, hasQualification=true) {
+function trace(rows:Match[], id:string, pending:Set<number>, selected?:number, hasQualification=true, copies?:ReadonlyMap<Match,string>) {
   const labels = ['Click','Contact','Deal','Receipt','Amount','Status']
   const uncounted = hasQualification ? 'Not qualified' : 'Qualification unknown'
   return `<div class="scroll" tabindex="0"><table class="trace"><thead><tr><th>Row</th>${labels.map(label=>`<th>${label}</th>`).join('')}</tr></thead><tbody>${rows.map(m=>{
-    const status = m.campaign===null ? m.reason?.includes(countedElsewhere)?'Counted in another month':withoutAd(m)&&nothingOpen(m.reason)?'No ad':nothingOpen(m.reason)?uncounted:m.reason?'Unresolved':'No credit' : m.net<0?'Matched (refund)':'Matched'
-    return `<tr${selected===m.row?' aria-current="true"':''}><th scope="row"><a href="/app?id=${id}&amp;step=3&amp;row=${m.row}#source">Row ${m.row}</a></th>${[m.click,m.contact,m.deal,m.receipt,pending.has(m.row)?'—':amount(m.currency)(m.net),pending.has(m.row)?status+' · Receipt incomplete':status].map((v,i)=>
+    const counted = copies?.get(m)
+    const status = counted ?? (m.campaign!==null ? m.net<0?'Matched (refund)':'Matched'
+      : m.reason?.includes(countedElsewhere) ? 'Counted in another month'
+      : nothingOpen(m.reason) ? withoutAd(m)?'No ad':uncounted
+      : m.reason?'Unresolved':'No credit')
+    return `<tr${selected===m.row?' aria-current="true"':''}><th scope="row"><a href="/app?id=${id}&amp;step=3&amp;row=${m.row}#source">Row ${m.row}</a></th>${[m.click,m.contact,m.deal,m.receipt,counted||pending.has(m.row)?'—':amount(m.currency)(m.net),pending.has(m.row)?status+' · Receipt incomplete':status].map((v,i)=>
       `<td data-label="${labels[i]}">${escape(v||'—')}</td>`).join('')}</tr>`
   }).join('')}</tbody></table></div>`
 }
@@ -94,7 +112,7 @@ function trace(rows:Match[], id:string, pending:Set<number>, selected?:number, h
 export function matchSales({id,report:r}:Decision,row:number,current=true) {
   const {evidence:e,period:p} = r
   const money = amount(p.currency)
-  const open = openRows(r), pending = pendingRows(r)
+  const copies = countedCopies(r), open = openRows(r,copies), pending = pendingRows(r)
   const net = (m:Match) => pending.has(m.row)?'—':money(m.net,m.currency)
   const selected = row || open[0]?.row || pending.values().next().value
   const focus = e.matches.filter(m=>m.row===selected)
@@ -104,11 +122,11 @@ export function matchSales({id,report:r}:Decision,row:number,current=true) {
   const lead = r.reasons.find(reason=>reason.startsWith('Qualified-lead coverage'))
   return `<h3>Unmatched business</h3>${summary.join('')||'<p>No unresolved totals in the supplied records.</p>'}${data.noAd.map(line('. These customers came without an ad.')).join('')}
     ${lead?`<p>${escape(lead)}</p>`:''}
-    <div class="grid"><div><h3>Source rows</h3>${trace(e.matches,id,pending,focus[0]?.row,e.stages?.qualified)}</div>
-    ${focus.length ? `<section class="source" id="source" tabindex="-1">${focus.map(m=>`<h3>Row ${m.row} · ${escape(m.receipt||m.deal||m.contact)} · ${net(m)}</h3>
+    <div class="grid"><div><h3>Source rows</h3>${trace(e.matches,id,pending,focus[0]?.row,e.stages?.qualified,copies)}</div>
+    ${focus.length ? `<section class="source" id="source" tabindex="-1">${focus.map(m=>`<h3>Row ${m.row} · ${escape(m.receipt||m.deal||m.contact)} · ${escape(copies.get(m) ?? net(m))}</h3>
       <p>${escape(m.reason || (m.campaign?'Campaign '+m.campaign:'No credit on this row.'))}</p>
       ${pending.has(m.row)?'<p>Check the payment date, signed amount and currency for this receipt ID before counting it.</p>':''}`).join('')}
-      ${focus.some(m=>m.campaign===null && m.reason && !nothingOpen(m.reason))?'<p>If somebody finds out which ad it was, correct the sales file. Until then the row stays open. A matching UTM label alone is not enough.</p>':''}
+      ${focus.some(m=>m.campaign===null && open.includes(m))?'<p>If somebody finds out which ad it was, correct the sales file. Until then the row stays open. A matching UTM label alone is not enough.</p>':''}
       ${current?`<a href="/app?id=${id}&amp;revise#evidenceCsv">Edit sales evidence</a>`:''}</section>`:''}</div>
     ${fold('Unmatched source rows',open.map(m=>`Row ${m.row} · ${m.receipt||m.deal||m.contact} · ${net(m)} · ${m.reason||'Campaign absent from spend'}`))}
     ${fold('Withheld qualified contacts',(e.withheldQualified??[]).map(x=>`Records ${x.rows.join(', ')} · ${x.reason}`))}

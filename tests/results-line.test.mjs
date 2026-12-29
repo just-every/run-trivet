@@ -68,6 +68,7 @@ test('orders posted by any payment tool make one line per advert or letter',asyn
     assert.deepEqual([line.campaign,line.spent,line.visits,line.requests,line.paidOrders,line.buyers,line.money,line.oneBuyerCost],
       ['search',[{currency:'USD',amount:'100.00'}],null,null,null,null,null,null])
     assert.equal(answer.unknownSource,null)
+    assert.equal(answer.omittedOrders,null)
     assert.deepEqual([answer.connect.length,answer.window.timeZone],[3,'UTC'])
     assert.match(answer.connect[0],/TRIVET_ORDERS_KEY.*\/api\/orders/)
   })
@@ -188,6 +189,55 @@ test('orders posted by any payment tool make one line per advert or letter',asyn
     } finally { globalThis.fetch = sent }
     assert.equal((await read()).lines.find(line=>line.campaign==='spring').buyers,2)
   })
+})
+
+test('omitted labels reconcile separately as a refund is revised',async t=>{
+  const settings = {TRIVET_ORDERS_KEY:secret(key),TRIVET_TIME_ZONE:'UTC'}
+  const worker = await campaignWorker(t,undefined,'2027-02-28T12:00:00Z',false,{settings})
+  const {paid,refunded,ok} = sender(worker)
+  const read = (days=window) => worker.call('campaigns:read','results.read',days)
+  const keptUSD = ({lines,omittedOrders}) => [...lines,omittedOrders].flatMap(row=>row.money)
+    .reduce((sum,row)=>row.currency==='USD' ? sum+Number(row.kept) : sum,0)
+  const orders = Array.from({length:201},(_,i)=>({orderId:'order-'+i,source:'letter',campaign:'label-'+String(i+1).padStart(3,'0'),
+    paidAt:i<2?'2027-03-02':'2027-03-03',currency:'USD',amountMinor:1000}))
+  for (const order of orders) assert.deepEqual(await paid(order),ok)
+  assert.deepEqual(await paid({orderId:'loose',paidAt:'2027-03-10',currency:'USD',amountMinor:725}),ok)
+
+  assert.deepEqual(await paid(orders[0]),ok)
+  const small = await read({from:'2027-03-02',to:'2027-03-03'})
+  assert.deepEqual(small.lines.map(line=>line.paidOrders),[1,1])
+  assert.deepEqual([small.moreLines,small.omittedOrders.paidOrders,small.omittedOrders.money],[0,0,[]])
+  assert.deepEqual([small.unknownSource.paidOrders,keptUSD(small),small.gaps],[0,20,[]])
+
+  let answer = await read()
+  assert.equal(answer.gaps.length,1)
+  assert.equal(answer.unknownSource.orders.length,answer.unknownSource.paidOrders)
+  const missing = orders.filter(order=>!answer.lines.some(line=>line.source===order.source && line.campaign===order.campaign))
+  assert.equal(missing.length,1)
+  const {orderId,campaign} = missing[0]
+  for (const [refundRevision,refundedMinor,kept,total] of [[0,0,'10.00',2010],[1,1000,'0.00',2000],[2,400,'6.00',2006]]) {
+    if (refundRevision) {
+      assert.deepEqual(await refunded({orderId,currency:'USD',refundedMinor,refundRevision}),ok)
+      answer = await read()
+    }
+    const {lines,moreLines,omittedOrders,unknownSource} = answer
+    assert.deepEqual([lines.length,moreLines],[200,1])
+    assert.ok(lines.every(line=>line.campaign!==campaign && line.paidOrders===1))
+    const refundedInFull = Number(kept==='0.00')
+    assert.deepEqual(omittedOrders,{paidOrders:1,buyers:1-refundedInFull,laterPayments:0,refundedInFull,
+      money:[{currency:'USD',received:'10.00',refunded:(refundedMinor/100).toFixed(2),kept}]})
+    assert.equal(keptUSD(answer),total)
+    assert.deepEqual([unknownSource.paidOrders,unknownSource.money],[1,[{currency:'USD',received:'7.25',refunded:'0.00',kept:'7.25'}]])
+  }
+
+  // Extend the window to before the first message. Group known payments by currency and keep the coverage warning.
+  for (const [campaign,currency,amountMinor] of [['spring','USD',325],['winter','JPY',900]])
+    assert.deepEqual(await paid({orderId:campaign,source:'letter',campaign,paidAt:'2027-02-27',currency,amountMinor}),ok)
+  const partial = await read({...window,from:'2027-02-27'})
+  assert.ok(partial.gaps.length > answer.gaps.length)
+  assert.deepEqual(partial.unknownSource,answer.unknownSource)
+  assert.deepEqual([partial.moreLines,partial.omittedOrders.paidOrders,partial.omittedOrders.money],[3,3,[
+    {currency:'JPY',received:'900',refunded:'0',kept:'900'},{currency:'USD',received:'13.25',refunded:'4.00',kept:'9.25'}]])
 })
 
 const april = {from:'2025-04-01',to:'2025-05-01'}

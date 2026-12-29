@@ -6,6 +6,7 @@ import { reconcile } from '../src/trivet/store.ts'
 import { exportComparison } from '../src/trivet/decision.ts'
 import { applyReview } from '../src/trivet/decision/review.ts'
 import { decisionView } from '../src/trivet/close/decision.ts'
+import { matchSales, openRows } from '../src/trivet/close/evidence.ts'
 import { balances } from '../src/trivet/evidence/owed.ts'
 
 test('a closed period reconciles two campaigns, shared invoice, late refund and unresolved cash', () => {
@@ -141,4 +142,25 @@ test('two orders agree on the ad for a refund, or else its effect on return stay
   const maybePaid = run(unpaid, competing, loose.slice(1), 'A,,P1,,,7123456789,,,,,,,USD', unpaid.replace('A,D1','B,D3'))
   assert.deepEqual([...balances(maybePaid).uncertain], ['321'])
   assert.deepEqual([...balances(maybePaid).owed], [['321',750_000_000]])
+})
+
+test('a repeated refund points to the counted row, a second one counts and a conflicting one stays open', () => {
+  const payment = 'B,D2,P2,,321,7123456789,2025-04-02,,,2025-04-04,,99,USD'
+  const refund = 'B,D2,R2,,321,7123456789,2025-04-02,,,2025-04-08,,-19,USD'
+  // The net counted for the ad, the rows still open and the row that the last one refers back to.
+  const read = last => {
+    const report = reconcile(april(payment,refund,last)), decision = {id:'d',report}
+    const cells = matchSales(decision,4).split('<tr').find(row => row.includes('row=4#')).split('<td')
+    const earlier = cells.at(-1).match(/^[^>]*>[^<]*?(\d+)/)
+    const warned = new Set([...decisionView(decision,false).matchAll(/step=3&amp;row=(\d+)/g)].map(link => +link[1]))
+    const open = openRows(report).map(match => match.row)
+    assert.equal(warned.size > 0, open.length > 0)
+    return [report.campaigns[0].net, open, earlier && +earlier[1]]
+  }
+  assert.deepEqual(read(refund), [80_000_000,[],3])
+  assert.deepEqual(read(refund.replace('R2','R3').replace('04-08','04-10')), [61_000_000,[],null])
+  assert.deepEqual(read(refund.replace('B,','C,')), [80_000_000,[4],null])
+  // Nobody knows which date or amount is right, so neither row of that refund counts yet.
+  assert.deepEqual(read(refund.replace('04-08','04-10')), [99_000_000,[3,4],null])
+  assert.deepEqual(read(refund.replace('-19','-9')), [99_000_000,[3,4],null])
 })

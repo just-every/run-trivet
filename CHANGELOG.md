@@ -1,5 +1,15 @@
 # Changes
 
+## 0.1.51 · 2026-12-29
+
+**Count the orders beyond the first 200 labels.** In `trivet.results.read`, add `omittedOrders.money` to the displayed lines once per currency. With $2,000 visible, a $10 order on label 201 brings the labelled total to $2,010. A full refund takes it to $2,000. Correcting that refund to $4 leaves $2,006. A separate $7.25 without a label stays in `unknownSource`. Its examples already count in that subtotal. Check `gaps` before comparing totals. Missing evidence stays unknown.
+
+**Check a repeated refund in Match sales evidence.** A copy that matches a counted receipt and has no other finding points to the row that counted it. The copy leaves the open list. Three $99 payments less $99 and $19 still leave $179 when the $19 row repeats. A separate $23 refund with its own ID leaves $156. Conflicting payment dates or amounts still need review.
+
+Check the original files against billing. Missing contact or deal details can leave a repeat open. A changed inquiry day in the same month can still look like a copy. Never replay a payment or refund to correct a report.
+
+No migration, new permission or reimport from 0.1.50. [Update and return](OPERATIONS.md#trivet-0151) keep later work on the same store. Signed 0.1.50 omits the extra subtotal and can warn about an already counted row again.
+
 ## 0.1.50 · 2026-12-28
 
 An ad with an incomplete receipt can now be distinguished from one with a measured zero. On $100 of spend, an undated $120 receipt used to show $0 received. The monthly comparison also hid the return of a second ad with complete receipts.

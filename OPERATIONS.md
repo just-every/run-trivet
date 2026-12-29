@@ -126,6 +126,16 @@ Trivet has one job of its own, at minute 23 of every hour. Since 0.1.40 it first
 
 Read the ones after the version you have, up to the one you take. A release that is not listed needs nothing but the steps above.
 
+### Trivet 0.1.51
+
+From 0.1.50 follow [Update](#update) on the same database and bindings. Keep the files and receipt revisions. There is no migration, new permission or reimport. For earlier versions also read each intervening entry.
+
+1. Repeat the [results read](docs/results.md#read-the-line) for the same company days. For each currency, add the `received`, `refunded` and `kept` amounts in `omittedOrders.money` to the corresponding displayed totals **once**. `moreLines` counts labels. It tells you neither how many orders they had nor which ad to credit. Keep `unknownSource` separate and count its examples only through its subtotal. Check `gaps`. With incomplete coverage, known receipts can be short and `null` means unknown.
+2. Reopen saved comparisons by ID. In **Match sales evidence**, follow a repeated row to the row that counted it. Check both against billing by receipt ID, deal, contact, campaign, payment date, signed amount and currency. A different contact can leave a row open. Conflicting payment dates or amounts can withhold the refund. Missing identity or extra sales stages can leave a copy open. A changed inquiry day in the same month or a blank campaign or payment date can pass as a repeat.
+3. Compare like periods. Orders use payment days and cumulative refund revisions. A saved comparison uses the interaction month and one negative receipt per actual refund, each with its own ID. If the file was wrong, [revise the sources](docs/revisions.md#revise-sources) and check both saved IDs. Preserve the original decision. Reconcile with billing before acting. Do not replay payments, refunds or imports to recover a missing subtotal or clear a warning.
+
+**Undo.** Pause incoming changes, let work finish and back up the latest store. Follow [Go back](#go-back) with signed 0.1.50 on that store. Keep later decisions, the current order records and migration 0038 with its `refund_revision` column and `trivet_preserve_refund` trigger. The extra subtotal disappears and the repeated row can look unmatched again. Use billing for the full figures. On returning to 0.1.51, reopen the same IDs and check the same days and currencies before resuming.
+
 ### Trivet 0.1.50
 
 From 0.1.49 follow [Update](#update) on the same database and bindings. No migration, reimport or new permission is needed. From an earlier version read the entries you crossed and apply every missing migration through `0038_refund_revision.sql`.
