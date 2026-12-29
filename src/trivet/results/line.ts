@@ -11,7 +11,8 @@ const definition = 'One line per advert or letter, by the utm_source and utm_cam
   + 'This does not prove that the advert caused it. Orders count on the company day they were paid, refunds on the order they belong to, whenever the money went back. '
   + 'buyers are first orders not refunded in full. A later payment by the same buyer is money on the line, never another buyer. oneBuyerCost is spent divided by buyers. '
   + 'requests are visits in which the request goal was counted on the website, so someone who only wrote by mail is not in it. '
-  + 'Amounts stay in their own currency and are never converted or added together. null is unknown, never zero.'
+  + 'moreLines counts labels left out of lines. For recorded labelled receipts, add omittedOrders.money to the displayed amounts once per currency. Keep unknownSource separate and check gaps for missing orders. '
+  + 'Amounts in different currencies are never converted or added together. null is unknown, never zero.'
 
 /** Exact decimal text for whole smallest units. */
 function decimal(minor: number, currency: string) {
@@ -79,13 +80,15 @@ export function rankedLabels({campaigns, from, spend, visits, orders}: Evidence)
   }).filter(({bought, rows, visited, sums}) => !bought.length || visited || sums.length || rows.some(row => row.spendMicros)
     || bought.some(row => row.created >= from || row.status !== 'stopped'))
     .sort((a, b) => Number(b.bought.length > 0) - Number(a.bought.length > 0) || b.paid - a.paid || b.visited - a.visited || a.key.localeCompare(b.key))
-  return {labels: ranked.slice(0, mostLines), more: Math.max(0, ranked.length - mostLines)}
+  const omitted = ranked.slice(mostLines)
+  return {labels: ranked.slice(0, mostLines), more: omitted.length, omittedSums: omitted.flatMap(label => label.sums)}
 }
 
-export function resultLines({spend, visits, orders, wholeOrders}: Evidence, {labels, more}: ReturnType<typeof rankedLabels>, saved: Map<string, SavedSpend>) {
+export function resultLines({spend, visits, orders, wholeOrders}: Evidence, {labels, more, omittedSums}: ReturnType<typeof rankedLabels>, saved: Map<string, SavedSpend>) {
   const unconfirmed = new Set('coverage' in spend ? spend.coverage?.unconfirmed ?? [] : [])
+  const knownOrders = (sums: OrderSum[]) => wholeOrders || sums.length ? orderFigures(sums) : null
   const lines = labels.map(({key, source, campaign, bought, sums, rows}) => {
-    const figures = wholeOrders || sums.length ? orderFigures(sums) : noOrders
+    const figures = knownOrders(sums) ?? noOrders
     const partly = bought.some(row => unconfirmed.has(row.id))
     // A campaign bought here has the network's figure and no other, so a saved month that holds it too adds nothing.
     const outside = bought.length ? undefined : saved.get(key), kept = outside && 'micros' in outside ? outside : null
@@ -111,9 +114,9 @@ export function resultLines({spend, visits, orders, wholeOrders}: Evidence, {lab
     return {source, campaign, name, boughtHere: bought.length > 0, spent, spentFrom: !spent ? null : kept ? 'saved_months' as const : 'ad_network' as const,
       visits: visited, requests, ...figures, oneBuyerCost: cost, says}
   })
-  const unlabelled = orders.sums.filter(row => !row.source), loose = wholeOrders || unlabelled.length ? orderFigures(unlabelled) : null
+  const loose = knownOrders(orders.sums.filter(row => !row.source))
   return {
-    definition, lines, moreLines: more,
+    definition, lines, moreLines: more, omittedOrders: knownOrders(omittedSums),
     unknownSource: loose && {...loose, says: loose.paidOrders
       ? `${orderWords(loose)} came without a label. They belong to no line and are not shared out, so any line can be short by some of them.` : 'Every order carried a label.',
       orders: orders.loose.map(({reference, paidAt, currency, amount, refunded, later}) =>
