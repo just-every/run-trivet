@@ -1,7 +1,7 @@
 {
-  "version": "0.1.51",
-  "previousVersion": "0.1.50",
-  "publicReleaseNotes": "The results report now includes receipts beyond the first 200 labels. With $2,000 visible, a $10 payment followed by a full refund and a correction to $4 gives labelled totals of $2,010, $2,000 and $2,006. Keep unlabelled receipts separate. Match sales evidence points a repeated refund back to the counted row. A distinct refund still counts. Check conflicting copies with billing. No migration or reimport from 0.1.50.",
+  "version": "0.1.52",
+  "previousVersion": "0.1.51",
+  "publicReleaseNotes": "The results report now says how much of a campaign’s money came from later payments without a label, which only follow the buyer’s first order. An example with invented orders: campaign A shows $125 and B $80, but $100 of A is a repeat purchase that nobody labelled. Up to 0.1.51 the report did not say so, and an old campaign could look like the winner. Totals, buyers and cost per buyer were right before and stay the same. Advice already given on those lines is not repaired, so read the same days again. Lines stay ordered by number of paid orders, so the first line is not the winner. The Claude Code command for your own agent no longer holds the key. No migration or reimport from 0.1.51.",
   "migrations": [
     "0001_owner.sql",
     "0002_outbox.sql",
@@ -43,5 +43,5 @@
     "0038_refund_revision.sql"
   ],
   "breaking": false,
-  "agentUpdateInstructions": "Follow Update in OPERATIONS.md. Reread the same company days with trivet.results.read. Add omittedOrders.money once per currency to displayed labelled receipts. Keep unknownSource separate. Its examples are already included. Check gaps and leave missing evidence unknown. Reopen saved IDs and check repeated rows with billing. Missing identities can leave a copy open. A changed inquiry day can go unnoticed. Check cumulative revisions against individual receipts without replay. To undo, follow Go back with signed 0.1.50 on the latest store. Keep migration 0038 and all later work. The subtotal disappears and the duplicate warning can return."
+  "agentUpdateInstructions": "Follow Update in OPERATIONS.md. Reread the days on which campaigns were compared with trivet.results.read. On each line and in omittedOrders take keptInherited off kept, per currency. It is already part of kept, so never add it. If another campaign now leads, tell the owner. Advice already given and saved comparisons are not changed. Lines are listed by paid orders, so the first is not the winner. Send a payment again with its label only when the payment tool knows it. To undo, follow Go back with signed 0.1.51 on the latest store. Keep migration 0038 and restore or replay nothing. The two new figures disappear. Make no new Claude Code connection there, because its command holds the key."
 }

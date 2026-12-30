@@ -507,7 +507,26 @@
         "modules/agent-door/visible-text.ts",
         "modules/agent-door/waiting.ts",
         "modules/agent-door/wire.ts"
-      ]
+      ],
+      "adapted": {
+        "src/modules/agent-door/own-key-connection.ts": "a4492b07312521036c1ae6f57fa4bc959d7721fc",
+        "src/modules/agent-door/own-keys.ts": "a4492b07312521036c1ae6f57fa4bc959d7721fc",
+        "src/modules/agent-door/own-keys-page.ts": "a4492b07312521036c1ae6f57fa4bc959d7721fc"
+      },
+      "acknowledged": {
+        "src/modules/agent-door/own-key-connection.ts": {
+          "sha256": "4d8b8c0735b4745587c746cd46890de07b0ebc2f0eb43f7bc54b09f19c24723e",
+          "mode": "100644"
+        },
+        "src/modules/agent-door/own-keys.ts": {
+          "sha256": "f7faaf02d4907286bd8bb4ad0362e57d9399c594517eb12df715b9e6a8b633a5",
+          "mode": "100644"
+        },
+        "src/modules/agent-door/own-keys-page.ts": {
+          "sha256": "a78a0661c5473500d648885e997b090340c356acc13c7f3b9c2cafc35b4ea6a6",
+          "mode": "100644"
+        }
+      }
     },
     {
       "path": "src/modules/ai",

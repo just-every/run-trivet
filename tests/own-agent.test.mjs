@@ -58,7 +58,8 @@ test('an owner without a Business and without mail lets two agents in, says yes,
     await page.locator('#made-title').waitFor()
     const [address,token,claude,codex] = await Promise.all(['address','token','claude-code','codex'].map(id => page.locator('#key-'+id).innerText()))
     assert.equal(address,hosted.origin+'/mcp')
-    for (const words of [claude,codex]) assert.ok(words.includes(address) && words.includes(token))
+    assert.ok(claude.includes(address) && !claude.includes(token))
+    assert.ok(codex.includes(address) && codex.includes(token))
     await page.locator('[data-own-key-done]').click()
     await page.locator('#key-name').waitFor()
     // It is shown once, and the page lists the agent.

@@ -126,6 +126,17 @@ Trivet has one job of its own, at minute 23 of every hour. Since 0.1.40 it first
 
 Read the ones after the version you have, up to the one you take. A release that is not listed needs nothing but the steps above.
 
+### Trivet 0.1.52
+
+From 0.1.51 follow [Update](#update) on the same database and bindings. There is no migration, new permission or reimport. For earlier versions also read each entry in between.
+
+1. Repeat the [results read](docs/results.md#read-the-line) for the days on which you compared campaigns. On each line take `keptInherited` off `kept`, per currency. What is left came with the campaign's own label. `keptInherited` is already part of `kept`, so never add it. `omittedOrders` has the same two figures.
+2. If that changes which campaign leads, tell the owner. Advice already given and saved comparisons are not changed by the update. Lines are listed by number of paid orders, inherited ones included, so the first line is not the winner.
+3. If the payment tool knows the label a buyer came back on, [send that payment again with it](docs/results.md#get-the-label-onto-the-order). Never send it with a guess, because a label cannot be replaced.
+4. The Claude Code block on `/agents/keys` no longer holds the key. Keys and connections made before go on working. A new key gets a connection name of its own, so [remove the old connection](docs/connect-agent.md#make-a-key-for-your-own-agent) yourself after you stop its key.
+
+**Undo.** Pause incoming changes, let work finish and back up the latest store. Follow [Go back](#go-back) with signed 0.1.51 on that store. Keep migration 0038 and restore or replay nothing. `inheritedPayments` and `keptInherited` disappear and the other figures stay the same. The older `/agents/keys` puts the key in the Claude Code command again, so make no new connection there. Keys made on 0.1.52 go on working.
+
 ### Trivet 0.1.51
 
 From 0.1.50 follow [Update](#update) on the same database and bindings. Keep the files and receipt revisions. There is no migration, new permission or reimport. For earlier versions also read each intervening entry.

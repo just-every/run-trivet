@@ -1,5 +1,17 @@
 # Changes
 
+## 0.1.52 · 2026-12-30
+
+**See which money only follows a buyer's first order.** A later payment without a label joins the line of its first order. `trivet.results.read` now says how much of a line that is: `inheritedPayments` counts those payments, and `keptInherited` in each `money` row is their part of `kept`. Take it off `kept` before you call a campaign the winner. An example with invented orders: campaign A brought $25 in January and B brought $80. A buyer whose December order came from A bought again for $100 after a refund, without a label. A showed $125 against $80. Now A also shows that $100 of it is inherited.
+
+Up to 0.1.51 that money looked like money the campaign's own label had brought in, so an old campaign could lead on a repeat purchase. Totals, buyers and cost per buyer were right and stay the same.
+
+**Read the same days again if you compared campaigns on these lines.** Advice already given on them is not repaired, and saved comparisons keep their own files. If a buyer came back on another label, [send that payment again with it](docs/results.md#get-the-label-onto-the-order). The money then moves to that line. A payment that came with a wrong label still cannot be given another one. Lines are still listed by number of paid orders, inherited ones included, so the first line is not the winner.
+
+**Connect Claude Code without the key in the command.** The block on `/agents/keys` now asks for the key at a hidden prompt. Run the whole block in interactive Bash or zsh, wait for **Paste key (hidden)**, then copy **Key** and paste it there. [Each key gets its own connection name](docs/connect-agent.md#make-a-key-for-your-own-agent). Keys and connections you already have go on working. Right after you make a key, the list below it still shows the old state until you choose **I have saved it**.
+
+No migration, new permission or reimport from 0.1.51. [Update and return](OPERATIONS.md#trivet-0152) keep all work on the same store. On signed 0.1.51 the two new figures disappear and the command holds the key again.
+
 ## 0.1.51 · 2026-12-29
 
 **Count the orders beyond the first 200 labels.** In `trivet.results.read`, add `omittedOrders.money` to the displayed lines once per currency. With $2,000 visible, a $10 order on label 201 brings the labelled total to $2,010. A full refund takes it to $2,000. Correcting that refund to $4 leaves $2,006. A separate $7.25 without a label stays in `unknownSource`. Its examples already count in that subtotal. Check `gaps` before comparing totals. Missing evidence stays unknown.

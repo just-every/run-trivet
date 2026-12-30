@@ -12,8 +12,13 @@ Your agent works through `/mcp` on your own installation, with a key of its own.
 
 1. Sign in as the owner and open `/agents/keys`. **Your own agent** on the **Agents** page leads there.
 2. Name the agent. Choose **Look only** or **Look and work**, and 7, 30 or 90 days. Select **Make key**.
-3. Copy the line for Claude Code or the lines for Codex into your agent. Any other MCP client takes the address and sends the key as a bearer token. The key is shown this once. Keep it out of chats and shared files.
+3. Connect your agent. The key is shown this once. Keep it out of chats and shared files.
+   - **Claude Code.** Run the whole block in an interactive Bash or zsh terminal. Wait for **Paste key (hidden)**, then copy **Key** from the page, paste it there and press Enter. Nothing shows as you paste. Never paste the key at a shell prompt. If `claude mcp add-json --help` does not offer `-` for standard input, update Claude Code.
+   - **Codex.** Add the lines to `~/.codex/config.toml`. They hold the key.
+   - **Any other MCP client** takes the address and sends the key as a bearer token.
 4. Ask the agent to make the first call, as shown further down.
+
+Both clients keep the key in plain text in your user settings, so protect those and their backups. Each new key is a new agent with its own connection, even under the same name. **Stop** does not remove the old connection from your client. Check its address and name, then use `claude mcp remove --scope user NAME`, or delete its lines from the Codex file.
 
 **A copy on your own computer** works the same way. Its address opens only on that computer and while Trivet runs, so the agent must run there too. An agent in the cloud cannot reach it.
 
